@@ -92,6 +92,71 @@ export function SocialPagePicker({ clientId, pages }: { clientId: string; pages:
   );
 }
 
+interface OrganizationOption {
+  urn: string;
+  name: string;
+  pictureUrl: string | null;
+}
+
+/** Depois do login no LinkedIn: escolher qual Organization (Página de empresa) é deste cliente. */
+export function LinkedInOrganizationPicker({ clientId, organizations }: { clientId: string; organizations: OrganizationOption[] }) {
+  const router = useRouter();
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(organizationUrn: string) {
+    if (saving) return;
+    setSaving(organizationUrn);
+    setError(null);
+    const res = await fetch("/api/social/linkedin/finalize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId, organizationUrn }),
+    });
+    setSaving(null);
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      setError(body?.error ?? "Não foi possível conectar.");
+      return;
+    }
+    router.replace(`/clientes/${clientId}#redes`);
+    router.refresh();
+  }
+
+  return (
+    <div className="mb-4 rounded-xl border border-[#FF2B00]/30 bg-[#FFF9F7] p-3">
+      <p className="text-sm font-semibold text-[#101828]">Qual Página do LinkedIn é deste cliente?</p>
+      {organizations.length === 0 && (
+        <p className="text-sm text-[#B42318]">
+          Nenhuma Página encontrada. Você precisa ser administrador aprovado da Página no LinkedIn.
+        </p>
+      )}
+      <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
+        {organizations.map((org) => (
+          <li key={org.urn}>
+            <button
+              type="button"
+              disabled={saving !== null}
+              onClick={() => void choose(org.urn)}
+              className="flex w-full items-center gap-3 rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-left hover:border-[#FF2B00] disabled:opacity-60"
+            >
+              <span className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[#F2F4F7]">
+                {org.pictureUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={org.pictureUrl} alt="" className="h-full w-full object-cover" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#101828]">{org.name}</span>
+              {saving === org.urn ? <span className="text-xs text-[#667085]">Conectando...</span> : <Check size={16} className="text-[#98A2B3]" aria-hidden />}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="mt-2 text-sm font-medium text-[#D94343]">{error}</p>}
+    </div>
+  );
+}
+
 export function DisconnectSocialButton({ connectionId, label }: { connectionId: string; label: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);

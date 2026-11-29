@@ -14,7 +14,7 @@ export const QUICK_POST_AUDIT_ACTION = "content.quick_post_created";
 
 export const QUICK_POST_FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels", STORY: "Stories" };
 
-const PLATFORM_LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google" };
+const PLATFORM_LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", GOOGLE_BUSINESS: "Google" };
 
 /** Título do cartão: o digitado; senão a 1ª linha da legenda; senão "Instagram · 25/10". */
 export function quickPostTitle(input: { title: string; caption: string; platforms: SocialPlatform[]; date: string }): string {

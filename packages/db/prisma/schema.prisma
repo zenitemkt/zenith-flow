@@ -3072,6 +3072,7 @@ enum SocialPlatform {
   FACEBOOK
   INSTAGRAM
   GOOGLE_BUSINESS
+  LINKEDIN
 }
 
 enum SocialConnectionStatus {
@@ -3088,7 +3089,7 @@ model SocialConnection {
   clientId          String
   client            Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
   platform          SocialPlatform
-  /// ID da Página (Facebook), do usuário IG Business (Instagram) ou da location (Google).
+  /// ID da Página (Facebook), do usuário IG Business (Instagram), da location (Google) ou URN da Organization (LinkedIn).
   externalId        String
   name              String
   username          String?

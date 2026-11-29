@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ExternalLink, Facebook, Instagram, MapPin } from "lucide-react";
+import { ExternalLink, Facebook, Instagram, Linkedin, MapPin } from "lucide-react";
 import { prisma, type SocialPlatform, type SocialPostFormat, type SocialPostStatus } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
@@ -10,8 +10,8 @@ import { PublishNowPanel } from "./PublishNowPanel";
 import { getHiddenClientIds, visibleByClientWhere } from "@/lib/client-access";
 
 const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels", STORY: "Story" };
-const ICON: Record<SocialPlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: MapPin };
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google" };
+const ICON: Record<SocialPlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, GOOGLE_BUSINESS: MapPin };
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", GOOGLE_BUSINESS: "Google" };
 const STATUS: Record<SocialPostStatus, { label: string; cls: string }> = {
   SCHEDULED: { label: "Agendado", cls: "bg-[#EEF4FF] text-[#3538CD]" },
   PUBLISHING: { label: "Publicando", cls: "bg-[#FEF3C7] text-[#92600A]" },

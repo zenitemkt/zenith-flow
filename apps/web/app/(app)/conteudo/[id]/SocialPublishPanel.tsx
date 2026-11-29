@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Facebook,
   Instagram,
+  Linkedin,
   Send,
   Zap,
 } from "lucide-react";
@@ -61,11 +62,13 @@ export interface PanelPost {
 const ICON = {
   INSTAGRAM: Instagram,
   FACEBOOK: Facebook,
+  LINKEDIN: Linkedin,
   GOOGLE_BUSINESS: Send,
 } as const;
 const LABEL: Record<SocialPlatform, string> = {
   INSTAGRAM: "Instagram",
   FACEBOOK: "Facebook",
+  LINKEDIN: "LinkedIn",
   GOOGLE_BUSINESS: "Google",
 };
 const FORMAT_LABEL: Record<SocialPostFormat, string> = {

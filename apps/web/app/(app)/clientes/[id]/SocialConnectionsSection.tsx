@@ -1,22 +1,26 @@
 import { cookies } from "next/headers";
-import { Facebook, Instagram, MapPin } from "lucide-react";
+import { Facebook, Instagram, Linkedin, MapPin } from "lucide-react";
 import { prisma, type SocialPlatform } from "@zenite-mkt/db";
 import { fetchMetaPages, type MetaPageOption } from "@/lib/meta-social";
+import { fetchLinkedInOrganizations } from "@/lib/linkedin-social";
 import { SOCIAL_OAUTH_PENDING_COOKIE, decodeSocialOAuthPending } from "@/lib/social-oauth-pending";
-import { DisconnectSocialButton, SocialPagePicker, SocialSettingsForm } from "./SocialConnectionsClient";
+import { LINKEDIN_OAUTH_PENDING_COOKIE, decodeLinkedInOAuthPending } from "@/lib/linkedin-oauth-pending";
+import { DisconnectSocialButton, LinkedInOrganizationPicker, SocialPagePicker, SocialSettingsForm } from "./SocialConnectionsClient";
 import { GoogleBusinessLocationPicker } from "./GoogleBusinessLocationPicker";
 import { googleBusinessConfigured } from "@/lib/google-business";
 
 const ERROR_TEXT: Record<string, string> = {
-  authorization_denied: "A autorização foi cancelada na Meta.",
-  missing_code: "A Meta não devolveu a autorização. Tente de novo.",
+  authorization_denied: "A autorização foi cancelada.",
+  missing_code: "Não recebemos a autorização. Tente de novo.",
   client_not_found: "Cliente não encontrado.",
   meta_api_error: "A Meta recusou a conexão. Confira se o app tem as permissões de Páginas e Instagram e tente de novo.",
+  linkedin_api_error: "O LinkedIn recusou a conexão. Confira se você é administrador aprovado da Página e tente de novo.",
 };
 
 const PLATFORMS: { id: SocialPlatform; label: string; icon: typeof Facebook }[] = [
   { id: "INSTAGRAM", label: "Instagram", icon: Instagram },
   { id: "FACEBOOK", label: "Facebook", icon: Facebook },
+  { id: "LINKEDIN", label: "LinkedIn", icon: Linkedin },
   { id: "GOOGLE_BUSINESS", label: "Google Meu Negócio", icon: MapPin },
 ];
 
@@ -59,6 +63,21 @@ export async function SocialConnectionsSection({
     }
   }
 
+  let linkedinOrgs: { urn: string; name: string; pictureUrl: string | null }[] | null = null;
+  let linkedinOrgsError: string | null = null;
+  if (socialParam === "choose-linkedin") {
+    const pending = decodeLinkedInOAuthPending(cookies().get(LINKEDIN_OAUTH_PENDING_COOKIE)?.value);
+    if (pending && pending.clientId === clientId) {
+      try {
+        linkedinOrgs = await fetchLinkedInOrganizations(pending.userAccessToken);
+      } catch (error) {
+        linkedinOrgsError = error instanceof Error ? error.message : "Não foi possível listar as Páginas do LinkedIn.";
+      }
+    } else {
+      linkedinOrgsError = "A autorização expirou. Clique em Conectar de novo.";
+    }
+  }
+
   const hasMeta = byPlatform.has("FACEBOOK") || byPlatform.has("INSTAGRAM");
   const googleLocation = googleBusinessConfigured()
     ? await prisma.googleBusinessLocation.findFirst({ where: { clientId }, select: { name: true } })
@@ -71,13 +90,21 @@ export async function SocialConnectionsSection({
           <h2 className="text-sm font-semibold text-[#101828]">Redes conectadas</h2>
           <p className="text-xs text-[#667085]">Para agendar e publicar direto pelo sistema.</p>
         </div>
-        <a
-          href={`/api/social/meta/start?clientId=${clientId}`}
-          className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-white"
-          style={{ backgroundColor: "#FF2B00" }}
-        >
-          {hasMeta ? "Reconectar Facebook/Instagram" : "Conectar Facebook/Instagram"}
-        </a>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/social/meta/start?clientId=${clientId}`}
+            className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-white"
+            style={{ backgroundColor: "#FF2B00" }}
+          >
+            {hasMeta ? "Reconectar Facebook/Instagram" : "Conectar Facebook/Instagram"}
+          </a>
+          <a
+            href={`/api/social/linkedin/start?clientId=${clientId}`}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
+          >
+            {byPlatform.has("LINKEDIN") ? "Reconectar LinkedIn" : "Conectar LinkedIn"}
+          </a>
+        </div>
       </div>
 
       {socialParam === "error" && (
@@ -92,6 +119,8 @@ export async function SocialConnectionsSection({
           pages={pages.map((p) => ({ id: p.id, name: p.name, pictureUrl: p.pictureUrl, instagram: p.instagram ? { username: p.instagram.username, pictureUrl: p.instagram.pictureUrl } : null }))}
         />
       )}
+      {linkedinOrgsError && <p className="mb-3 rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm text-[#B42318]">{linkedinOrgsError}</p>}
+      {linkedinOrgs && <LinkedInOrganizationPicker clientId={clientId} organizations={linkedinOrgs} />}
 
       <ul className="flex flex-col gap-2">
         {PLATFORMS.map(({ id, label, icon: Icon }) => {

@@ -3,7 +3,7 @@ import type { QuickPostClient } from "@/app/(app)/operacao/_components/QuickPost
 import { visibleClientWhere } from "@/lib/client-access";
 
 /**
- * Clientes com Instagram/Facebook conectado — os únicos que aparecem na
+ * Clientes com Instagram/Facebook/LinkedIn conectado — os únicos que aparecem na
  * publicação direta (Calendário e Operação > Publicação). O cliente do filtro
  * sempre entra (mesmo sem redes), para o formulário abrir já nele e avisar.
  */
@@ -12,7 +12,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
     where: { AND: [visibleClientWhere(hidden)],
       agencyId,
       OR: [
-        { socialConnections: { some: { platform: { in: ["INSTAGRAM", "FACEBOOK"] }, status: { not: "REVOKED" } } } },
+        { socialConnections: { some: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN"] }, status: { not: "REVOKED" } } } },
         { googleBusinessLocations: { some: { connection: { status: "ACTIVE" } } } },
       ],
     },
@@ -23,7 +23,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
       avatarKey: true,
       collabHandles: true,
       socialConnections: {
-        where: { platform: { in: ["INSTAGRAM", "FACEBOOK"] }, status: { not: "REVOKED" } },
+        where: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN"] }, status: { not: "REVOKED" } },
         select: { platform: true, name: true, username: true, pictureUrl: true, status: true },
         orderBy: { platform: "desc" },
       },

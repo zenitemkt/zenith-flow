@@ -5,12 +5,13 @@ import { prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/
  * cartão (Agendar / Publicar agora) e pelo agendamento automático quando o
  * cliente aprova no portal.
  */
-export const SCHEDULABLE_PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS"];
+export const SCHEDULABLE_PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "GOOGLE_BUSINESS"];
 export const CAPTION_MAX = 2200;
 
 export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   INSTAGRAM: "Instagram",
   FACEBOOK: "Facebook",
+  LINKEDIN: "LinkedIn",
   GOOGLE_BUSINESS: "Google Meu Negócio",
 };
 
@@ -18,6 +19,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
 export function platformForChannel(channel: string): SocialPlatform | null {
   if (channel === "INSTAGRAM") return "INSTAGRAM";
   if (channel === "FACEBOOK") return "FACEBOOK";
+  if (channel === "LINKEDIN") return "LINKEDIN";
   return null;
 }
 

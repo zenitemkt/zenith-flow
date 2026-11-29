@@ -116,7 +116,7 @@ export async function ContentDetailView({ id, showBack = true }: { id: string; s
     getAgencyMembers(membership.agencyId),
     // Tarefa comum não publica nas redes: não precisa das conexões.
     !design ? Promise.resolve([]) : prisma.socialConnection.findMany({
-      where: { AND: [visibleByClientWhere(hidden)], clientId: item.client.id, platform: { in: ["INSTAGRAM", "FACEBOOK"] }, status: { not: "REVOKED" } },
+      where: { AND: [visibleByClientWhere(hidden)], clientId: item.client.id, platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN"] }, status: { not: "REVOKED" } },
       select: { platform: true, name: true, username: true, pictureUrl: true, status: true },
       orderBy: { platform: "desc" },
     }),

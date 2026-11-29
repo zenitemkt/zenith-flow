@@ -11,6 +11,7 @@ import {
   publishToInstagram,
   type PublishResult,
 } from "@/lib/meta-social";
+import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
 import { deleteTempCopies, driveIdOfKey, moveSocialDriveFiles, publicUrlForDriveFile } from "@/lib/social-drive";
@@ -74,11 +75,13 @@ async function markContentPublishedIfDone(contentItemId: string | null) {
 
 function friendlyError(error: unknown): string {
   if (error instanceof MetaApiError) return `Meta: ${error.message}`;
+  if (error instanceof LinkedInApiError) return `LinkedIn: ${error.message}`;
   if (error instanceof Error) return error.message;
   return "Erro desconhecido.";
 }
 
 function isTokenError(error: unknown): boolean {
+  if (error instanceof LinkedInApiError) return error.status === 401 || error.status === 403;
   if (!(error instanceof MetaApiError)) return false;
   const code = (error.body as { error?: { code?: number } } | null)?.error?.code;
   return code === 190 || code === 10 || code === 200;
@@ -198,6 +201,10 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         full.format === "STORY"
           ? await publishFacebookStory({ pageId: connection.externalId, token, media })
           : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media });
+    } else if (full.platform === "LINKEDIN") {
+      const connection = full.connection!;
+      const token = decryptSecret(connection.accessTokenEnc!);
+      result = await publishToLinkedInOrganization({ organizationUrn: connection.externalId, token, caption, media });
     } else {
       const location = full.googleBusinessLocation;
       if (!location || location.connection.status !== "ACTIVE") throw new Error("O Google Meu Negócio deste cliente não está conectado.");
@@ -249,7 +256,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       });
     }
     // Erros de validação nossos (Error comum) não adiantam repetir; erros da Meta/rede sim.
-    const retryable = (error instanceof MetaApiError || error instanceof RetryableSocialError) && !isTokenError(error);
+    const retryable = (error instanceof MetaApiError || error instanceof RetryableSocialError || error instanceof LinkedInApiError) && !isTokenError(error);
     if (retryable && full.attempts < MAX_ATTEMPTS) {
       const delay = RETRY_DELAYS_MIN[Math.min(full.attempts - 1, RETRY_DELAYS_MIN.length - 1)] ?? 15;
       await prisma.socialPost.update({

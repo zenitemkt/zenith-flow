@@ -1,11 +1,11 @@
 "use client";
 
-import { Facebook, Instagram, Sparkles } from "lucide-react";
+import { Facebook, Instagram, Linkedin, Sparkles } from "lucide-react";
 import type { SocialPlatform } from "@zenite-mkt/db";
 import { WEEKDAY_NAMES, bestTimeFor, weekdayOf } from "@/lib/best-times";
 
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google" };
-const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: null } as const;
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", GOOGLE_BUSINESS: "Google" };
+const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, GOOGLE_BUSINESS: null } as const;
 
 /**
  * Um campo de hora (Brasília) por rede marcada, cada um com o botão discreto

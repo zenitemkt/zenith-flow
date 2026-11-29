@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CalendarClock, Facebook, Film, ImagePlus, Instagram, MapPin, MessageCircle, X, Zap } from "lucide-react";
+import { CalendarClock, Facebook, Film, ImagePlus, Instagram, Linkedin, MapPin, MessageCircle, X, Zap } from "lucide-react";
 import type { SocialPlatform, SocialPostFormat } from "@zenite-mkt/db";
 import { CONTENT_MEDIA_MAX_FILES, isVideoType, validateContentMediaFile } from "@/lib/content-media";
 import { uploadSocialMedia, type UploadedMedia } from "@/lib/content-media-upload";
@@ -45,8 +45,8 @@ interface PendingQuickPost {
   media: PendingMedia[];
 }
 
-const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: MapPin } as const;
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google" };
+const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, GOOGLE_BUSINESS: MapPin } as const;
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", GOOGLE_BUSINESS: "Google" };
 const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels", STORY: "Story" };
 const CAPTION_MAX = 2200;
 
