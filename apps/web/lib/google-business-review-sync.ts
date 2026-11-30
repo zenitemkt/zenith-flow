@@ -6,6 +6,15 @@ import { raiseSystemAlert, resolveSystemAlert } from "@/lib/system-alerts";
 
 /** Cada localização é relida do Google no máximo uma vez por hora. */
 export const REVIEW_SYNC_INTERVAL_MS = 60 * 60_000;
+/** Resposta automática só sai 1h depois da avaliação (resposta instantânea parece robô). Aprovadas pela equipe saem na hora. */
+export const AUTO_REPLY_DELAY_MS = 60 * 60_000;
+
+function sendableWhere(now: Date) {
+  return {
+    replyText: { not: null },
+    OR: [{ status: "APPROVED" as const }, { status: "PENDING_AUTO" as const, reviewedAt: { lte: new Date(now.getTime() - AUTO_REPLY_DELAY_MS) } }],
+  };
+}
 const API = "https://mybusiness.googleapis.com/v4";
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
@@ -101,7 +110,7 @@ export async function syncGoogleBusinessReviews(budgetMs: number, now = new Date
   }
 
   const toSend = await prisma.googleBusinessReview.findMany({
-    where: { replyText: { not: null }, status: { in: ["PENDING_AUTO", "APPROVED"] }, location: { connection: { status: "ACTIVE" } } },
+    where: { ...sendableWhere(new Date()), location: { connection: { status: "ACTIVE" } } },
     select: { id: true, agencyId: true, externalReviewId: true, replyText: true, status: true, location: { select: { accountId: true, locationId: true, name: true } } },
     take: 20,
   });
@@ -131,12 +140,14 @@ export async function syncGoogleBusinessReviews(budgetMs: number, now = new Date
 
 /** Próximos horários de trabalho, para o acordador do cron de minuto em minuto. */
 export async function nextGoogleReviewWorkAt(): Promise<Date[]> {
-  const [pending, oldest] = await Promise.all([
-    prisma.googleBusinessReview.findFirst({ where: { replyText: { not: null }, status: { in: ["PENDING_AUTO", "APPROVED"] } }, select: { id: true } }),
+  const [approved, firstAuto, oldest] = await Promise.all([
+    prisma.googleBusinessReview.findFirst({ where: { replyText: { not: null }, status: "APPROVED" }, select: { id: true } }),
+    prisma.googleBusinessReview.aggregate({ where: { replyText: { not: null }, status: "PENDING_AUTO" }, _min: { reviewedAt: true } }),
     prisma.googleBusinessLocation.findFirst({ where: { connection: { status: "ACTIVE" } }, orderBy: { lastSyncAt: { sort: "asc", nulls: "first" } }, select: { lastSyncAt: true } }),
   ]);
   const out: Date[] = [];
-  if (pending) out.push(new Date());
+  if (approved) out.push(new Date());
+  if (firstAuto._min.reviewedAt) out.push(new Date(firstAuto._min.reviewedAt.getTime() + AUTO_REPLY_DELAY_MS));
   if (oldest) out.push(oldest.lastSyncAt ? new Date(oldest.lastSyncAt.getTime() + REVIEW_SYNC_INTERVAL_MS) : new Date());
   return out;
 }
