@@ -6,6 +6,7 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   EM_ANDAMENTO: "Em andamento",
   QUALIFICADO: "Qualificado",
   DESQUALIFICADO: "Desqualificado",
+  ENCERRADO: "Encerrado",
   CONVERTIDO: "Convertido",
 };
 
@@ -14,14 +15,16 @@ export const LEAD_STATUS_BADGE_CLASS: Record<LeadStatus, string> = {
   EM_ANDAMENTO: "bg-[#EEF2FF] text-[#3730A3]",
   QUALIFICADO: "bg-[#DCFCE7] text-[#166534]",
   DESQUALIFICADO: "bg-[#FEE4E2] text-[#B42318]",
+  ENCERRADO: "bg-[#E4E7EC] text-[#344054]",
   CONVERTIDO: "bg-[#DCFCE7] text-[#166534]",
 };
 
 export const LEAD_STATUS_TRANSITIONS: Record<LeadStatus, LeadStatus[]> = {
-  NOVO: ["EM_ANDAMENTO", "DESQUALIFICADO"],
-  EM_ANDAMENTO: ["QUALIFICADO", "DESQUALIFICADO"],
-  QUALIFICADO: ["CONVERTIDO", "DESQUALIFICADO"],
+  NOVO: ["EM_ANDAMENTO", "ENCERRADO", "DESQUALIFICADO"],
+  EM_ANDAMENTO: ["QUALIFICADO", "ENCERRADO", "DESQUALIFICADO"],
+  QUALIFICADO: ["CONVERTIDO", "ENCERRADO", "DESQUALIFICADO"],
   DESQUALIFICADO: ["EM_ANDAMENTO"],
+  ENCERRADO: ["EM_ANDAMENTO"],
   CONVERTIDO: [],
 };
 

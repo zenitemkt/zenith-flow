@@ -1960,6 +1960,8 @@ enum LeadStatus {
   EM_ANDAMENTO
   QUALIFICADO
   DESQUALIFICADO
+  /// Sem interesse ou sem resposta — diferente de desqualificado (fora do perfil). Pode ser reaberto.
+  ENCERRADO
   CONVERTIDO
 }
 

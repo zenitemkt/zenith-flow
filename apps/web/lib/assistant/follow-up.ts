@@ -9,7 +9,7 @@ import { firstName } from "./form-outreach";
 export const FOLLOW_UP_AFTER_HOURS = 48;
 
 /** Status em que não faz sentido cobrar resposta. */
-export const CLOSED_LEAD_STATUSES = new Set(["DESQUALIFICADO", "CONVERTIDO"]);
+export const CLOSED_LEAD_STATUSES = new Set(["DESQUALIFICADO", "ENCERRADO", "CONVERTIDO"]);
 
 /**
  * Retomada automática (seção combinada com o Gabriel em 2026-11-20): 23h ainda está dentro da

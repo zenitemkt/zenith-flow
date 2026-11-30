@@ -15,7 +15,7 @@ export const ALL_CLIENT_STATUSES: ClientStatus[] = [
 ];
 
 /** CONVERTIDO nunca entra aqui — quem converteu já é listado do lado de Clientes, sem duplicar a pessoa. */
-export const ALL_LEAD_STATUSES: LeadStatus[] = ["NOVO", "EM_ANDAMENTO", "QUALIFICADO", "DESQUALIFICADO"];
+export const ALL_LEAD_STATUSES: LeadStatus[] = ["NOVO", "EM_ANDAMENTO", "QUALIFICADO", "DESQUALIFICADO", "ENCERRADO"];
 
 export interface MarketingFilters {
   clientStatuses: ClientStatus[];

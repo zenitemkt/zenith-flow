@@ -7,6 +7,8 @@ import { advanceLeadCommercialFlow } from "@/lib/commercial-flow";
 import { dispatchCommercialMetaEvent } from "@/lib/commercial-meta-events";
 import { prisma, type LeadStatus } from "@zenite-mkt/db";
 
+const ENCERRADO_PREFIX = "Lead encerrado";
+
 interface RouteParams {
   params: { id: string };
 }
@@ -45,6 +47,26 @@ export async function POST(request: Request, { params }: RouteParams) {
   }
 
   const flowResult = await prisma.$transaction(async (tx) => {
+    if (toStatus === "ENCERRADO") {
+      // Sai do funil sem virar "desqualificado": fecha a oportunidade aberta pra parar as pendências.
+      const open = await tx.opportunity.findMany({ where: { agencyId: membership.agencyId, leadId: lead.id, status: "OPEN" }, select: { id: true } });
+      const lostReason = `${ENCERRADO_PREFIX}${reason ? `: ${reason}` : ""}`.slice(0, 500);
+      for (const opportunity of open) {
+        await tx.opportunity.update({ where: { id: opportunity.id }, data: { status: "LOST", lostReason } });
+        await tx.opportunityStatusHistory.create({ data: { opportunityId: opportunity.id, toStatus: "LOST", reason: lostReason, actorUserId: session.user.id } });
+      }
+      await tx.lead.update({ where: { id: lead.id }, data: { status: "ENCERRADO", disqualifiedReason: null } });
+      await tx.leadStatusHistory.create({ data: { leadId: lead.id, fromStatus: lead.status, toStatus, reason, actorUserId: session.user.id } });
+      return;
+    }
+    if (lead.status === "ENCERRADO" && toStatus === "EM_ANDAMENTO") {
+      // Reabrir devolve ao funil a oportunidade que o encerramento fechou.
+      const closed = await tx.opportunity.findFirst({ where: { agencyId: membership.agencyId, leadId: lead.id, status: "LOST", lostReason: { startsWith: ENCERRADO_PREFIX } }, orderBy: { updatedAt: "desc" }, select: { id: true } });
+      if (closed) {
+        await tx.opportunity.update({ where: { id: closed.id }, data: { status: "OPEN", lostReason: null } });
+        await tx.opportunityStatusHistory.create({ data: { opportunityId: closed.id, toStatus: "OPEN", reason: "Lead reaberto", actorUserId: session.user.id } });
+      }
+    }
     if (toStatus === "EM_ANDAMENTO" || toStatus === "QUALIFICADO") {
       return advanceLeadCommercialFlow(tx, {
         agencyId: membership.agencyId,
