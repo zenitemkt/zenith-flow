@@ -20,7 +20,7 @@ export type CronJob = "social" | "assistant";
 
 /** Tabelas cujas escritas podem criar trabalho para cada cron. */
 export const CRON_JOB_MODELS: Record<CronJob, readonly string[]> = {
-  social: ["SocialPost", "InstagramFlowSession"],
+  social: ["SocialPost", "InstagramFlowSession", "GoogleBusinessReview", "GoogleBusinessLocation"],
   assistant: ["AssistantConversation", "AssistantBooking", "AssistantSettings"],
 };
 

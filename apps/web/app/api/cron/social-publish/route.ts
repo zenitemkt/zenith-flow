@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { nextSocialPostWorkAt, publishDueSocialPosts } from "@/lib/social-publisher";
 import { nextFlowSessionWorkAt, processDueFlowSessions } from "@/lib/instagram-flow";
 import { checkCronWake, refreshCronPlan } from "@/lib/cron-wake";
+import { nextGoogleReviewWorkAt, syncGoogleBusinessReviews } from "@/lib/google-business-review-sync";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -36,11 +37,13 @@ async function handle(request: Request) {
   // Mesmo cron de minuto em minuto retoma as sequências do mini-chat de Instagram (atrasos e perguntas sem resposta).
   const started = Date.now();
   const flows = await processDueFlowSessions(12_000).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
-  const summary = await publishDueSocialPosts(Math.max(20_000, 50_000 - (Date.now() - started)));
+  const summary = await publishDueSocialPosts(Math.max(20_000, 42_000 - (Date.now() - started)));
+  // Avaliações do Google: leitura de hora em hora por localização + publicação das respostas prontas.
+  const googleReviews = await syncGoogleBusinessReviews(Math.max(5_000, 52_000 - (Date.now() - started))).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
   // Se as sequências falharam, não grava plano: o próximo minuto tenta de novo.
   const nextDueAt =
-    "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt())]);
-  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
+    "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt()), ...(await nextGoogleReviewWorkAt())]);
+  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, googleReviews, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
 }
 
 export const GET = handle;
