@@ -19,7 +19,7 @@ describe("tipos de alerta", () => {
     for (const file of [...sourceFiles(join(root, "lib")), ...sourceFiles(join(root, "app"))]) {
       const text = readFileSync(file, "utf8");
       if (!text.includes("raiseSystemAlert")) continue;
-      for (const match of text.matchAll(/(?:key|_KEY)\s*[:=]\s*[`"]([a-z0-9-]+:[a-z0-9:-]*)/g)) keys.add(match[1]);
+      for (const match of text.matchAll(/(?:key|_KEY)\s*[:=]\s*[`"]([a-z0-9-]+:[a-z0-9:-]*)/g)) if (match[1]) keys.add(match[1]);
     }
     expect(keys.size).toBeGreaterThan(10);
     expect([...keys].filter((key) => !alertTypeOfKey(`${key}x`) && !alertTypeOfKey(key))).toEqual([]);
