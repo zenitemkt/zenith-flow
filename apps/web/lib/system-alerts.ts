@@ -8,22 +8,24 @@ import type { SystemAlertCategory, SystemAlertSeverity } from "@prisma/client";
  */
 /** Tipos de alerta que a agência pode ligar/desligar. Cada tipo cobre uma ou mais chaves (por prefixo). */
 export const SYSTEM_ALERT_TYPES = [
-  { id: "commercial", category: "COMMERCIAL", label: "Pendências comerciais", description: "Lead sem resposta, lead quente, formulário abandonado e retornos.", prefixes: [] as string[] },
+  { id: "commercial", category: "COMMERCIAL", label: "Pendências comerciais", description: "Lead novo ou sem atendimento, qualificado sem proposta, proposta vencida/não vista/sem resposta, pagamento pendente, lead quente e retornos.", prefixes: [] as string[] },
   { id: "site-down", category: "SITE", label: "Páginas fora do ar", description: "Home, páginas do sitemap e links internos quebrados (checagem às 7h e às 10h).", prefixes: ["site:home", "site:pages", "site:blog-no-slash"] },
   { id: "site-sitemap", category: "SITE", label: "Sitemap indisponível", description: "O arquivo que o Google usa para achar as páginas não abre.", prefixes: ["site:sitemap"] },
   { id: "tracking-script", category: "TRACKING", label: "Script de traqueamento", description: "O tracking.js do site não carrega.", prefixes: ["tracking:script"] },
   { id: "tracking-events", category: "TRACKING", label: "Site sem eventos em 24 h", description: "Nenhuma visita chegou ao coletor em um dia inteiro.", prefixes: ["tracking:no-events"] },
   { id: "meta-leads", category: "TRACKING", label: "Lead da Meta não entrou", description: "Formulário nativo da Meta que falhou ao virar lead no CRM.", prefixes: ["meta-leads:"] },
-  { id: "blog-publish", category: "BLOG", label: "Artigo não publicado", description: "Falha ao publicar um artigo do blog no site.", prefixes: ["blog:publish:"] },
-  { id: "social-post", category: "SOCIAL", label: "Publicação nas redes falhou", description: "Post agendado que não saiu no Instagram ou no Facebook.", prefixes: ["social:post:"] },
+  { id: "blog-publish", category: "BLOG", label: "Artigo não publicado", description: "Falha ao publicar um artigo do blog no site ou ao disparar o deploy do site.", prefixes: ["blog:publish:", "blog:deploy-hook"] },
+  { id: "social-post", category: "SOCIAL", label: "Publicação nas redes falhou", description: "Post agendado que não saiu no Instagram, Facebook, LinkedIn ou Google Meu Negócio.", prefixes: ["social:post:"] },
   { id: "instagram-chat", category: "SOCIAL", label: "Mini-chat do Instagram", description: "Resposta automática de gatilho, comentário ou direct que falhou.", prefixes: ["instagram:send:"] },
-  { id: "assistant", category: "AUTOMATION", label: "Assistente virtual (Milena)", description: "Falhou duas vezes com um lead e passou a conversa para a equipe.", prefixes: ["assistant:"] },
-  { id: "prospecting", category: "AUTOMATION", label: "Prospecção automática", description: "Busca de leads no Google Maps (Apify) falhou ou a chave está inválida.", prefixes: ["prospecting:"] },
+  { id: "assistant", category: "AUTOMATION", label: "Assistente virtual (Milena)", description: "Falhou duas vezes com um lead e passou a conversa para a equipe.", prefixes: ["assistant:failed:"] },
+  { id: "assistant-whatsapp", category: "INTEGRATION", label: "WhatsApp da Milena", description: "Aviso de novo contato que não chegou aos sócios, retomada automática sem modelo aprovado ou mensagens recusadas pela assinatura do webhook.", prefixes: ["assistant:partner-notify", "assistant:followup-template:", "assistant:webhook-signature"] },
+  { id: "prospecting", category: "AUTOMATION", label: "Prospecção automática", description: "Busca de leads no Google Maps (Apify) que falhou ou não começou, chave inválida, ou e-mails do dia que não saíram.", prefixes: ["prospecting:"] },
   { id: "ads-creative", category: "INTEGRATION", label: "Criativo de anúncio com problema", description: "Criativo reprovado pela Meta, que falhou ao subir, ou campanha que não subiu.", prefixes: ["ads:creative:", "ads:campaign:"] },
   { id: "traffic-recommendations", category: "AUTOMATION", label: "Recomendações de tráfego", description: "Sugestões diárias do Tráfego - Raio X: pausar anúncio caro, ajustar verba, trocar criativo cansado ou reprovado.", prefixes: ["traffic:rec:"] },
   { id: "social-connection", category: "INTEGRATION", label: "Conexão de rede social expirou", description: "Acesso a um perfil expirou ou foi removido.", prefixes: ["social:connection:"] },
-  { id: "google-reviews", category: "INTEGRATION", label: "Avaliações negativas no Google", description: "Avaliações de 1 a 3 estrelas aguardando resposta manual.", prefixes: ["google-review:", "google-review-ai:", "google-review-sync:", "google-review-reply:"] },
-  { id: "competitor", category: "AUTOMATION", label: "Movimentos dos concorrentes", description: "Posts acima da média, saltos de seguidores, mudanças de cadência e novos formatos.", prefixes: ["competitor:"] },
+  { id: "google-reviews", category: "INTEGRATION", label: "Avaliações negativas no Google", description: "Avaliações de 1 a 3 estrelas aguardando resposta manual.", prefixes: ["google-review:"] },
+  { id: "google-review-automation", category: "INTEGRATION", label: "Resposta automática no Google", description: "Falha ao ler as avaliações do Google, ao gerar a resposta com IA ou ao publicá-la.", prefixes: ["google-review-ai:", "google-review-sync:", "google-review-reply:"] },
+  { id: "competitor", category: "AUTOMATION", label: "Movimentos dos concorrentes", description: "Posts acima da média, saltos de seguidores, mudanças de cadência, novos formatos e anúncios novos na Biblioteca de Anúncios.", prefixes: ["competitor:"] },
 ] as const;
 export type SystemAlertTypeId = (typeof SYSTEM_ALERT_TYPES)[number]["id"];
 
