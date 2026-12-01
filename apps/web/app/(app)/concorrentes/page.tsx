@@ -69,7 +69,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
 
   const days = [30, 90, 180, 365].includes(Number(searchParams.dias)) ? Number(searchParams.dias) : 90;
   const tableType: CompetitorTableType = ["client", "direct", "reference", "all"].includes(searchParams.tipo ?? "") ? searchParams.tipo as CompetitorTableType : "competitive";
-  const tab: CompetitorTab = ["geral", "instagram", "google", "site"].includes(searchParams.aba ?? "") ? searchParams.aba as CompetitorTab : "geral";
+  const tab: CompetitorTab = ["geral", "instagram", "google", "site", "relatorios"].includes(searchParams.aba ?? "") ? searchParams.aba as CompetitorTab : "geral";
   const since = new Date(Date.now() - days * 86_400_000);
   const picked = searchParams.c ? await prisma.competitor.findFirst({ where: { id: searchParams.c, agencyId }, select: { clientId: true } }) : null;
   const clientId = clients.find((c) => c.id === (picked?.clientId ?? searchParams.cliente))?.id ?? clients[0]!.id;
@@ -85,7 +85,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
     },
   });
   const agencyIntegration = await prisma.agency.findUnique({ where: { id: agencyId }, select: { competitorAdsTokenHash: true } });
-  const reportRows = await prisma.competitorReport.findMany({ where: { clientId }, orderBy: { month: "desc" }, take: 12 });
+  const reportRows = await prisma.competitorReport.findMany({ where: { clientId }, orderBy: { month: "desc" } });
   const monthlyReports = reportRows.flatMap((report) => {
     try {
       return [{ id: report.id, monthLabel: monthLabel(report.month), generatedLabel: report.generatedAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }), content: parseMonthlyCompetitorReport(report.content) }];
@@ -175,8 +175,6 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
 
       {tab === "geral" && (
         <>
-          <CompetitorMonthlyReports clientId={clientId} targetMonth={monthKey(targetMonth)} targetLabel={monthLabel(targetMonth)} reports={monthlyReports} />
-
           <CompetitorContentIdeas clientId={clientId} clientName={clients.find((client) => client.id === clientId)?.name ?? "o cliente"} days={days} />
 
           {comparison ? (
@@ -574,7 +572,11 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
         </>
       )}
 
-      {tab !== "geral" && !current && <p className={`${CARD} text-sm text-[#667085]`}>Adicione um perfil acima para ver esta aba.</p>}
+      {tab === "relatorios" && (
+        <CompetitorMonthlyReports clientId={clientId} targetMonth={monthKey(targetMonth)} targetLabel={monthLabel(targetMonth)} reports={monthlyReports} />
+      )}
+
+      {tab !== "geral" && tab !== "relatorios" && !current &&<p className={`${CARD} text-sm text-[#667085]`}>Adicione um perfil acima para ver esta aba.</p>}
     </div>
   );
 }

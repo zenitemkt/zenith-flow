@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-export type CompetitorTab = "geral" | "instagram" | "google" | "site";
+export type CompetitorTab = "geral" | "instagram" | "google" | "site" | "relatorios";
 export const COMPETITOR_TABS: { id: CompetitorTab; label: string }[] = [
   { id: "geral", label: "Visão geral" },
   { id: "instagram", label: "Instagram" },
   { id: "google", label: "Google Meu Negócio" },
   { id: "site", label: "Site" },
+  { id: "relatorios", label: "Relatórios" },
 ];
 
 /** Abas da Análise de Concorrentes (navegação por link, sem JS: o estado vive na URL). */
