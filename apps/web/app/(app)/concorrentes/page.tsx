@@ -17,6 +17,7 @@ import { CompetitorWebsiteEditor } from "./CompetitorWebsiteEditor";
 import { GoogleProfileCard, WebsiteSeoCard } from "./CompetitorSeoPanel";
 import { CompetitorContentIdeas } from "./CompetitorContentIdeas";
 import { CompetitorTabs, type CompetitorTab } from "./CompetitorTabs";
+import { ScoreExplainer } from "./ScoreExplainer";
 import { CompetitorProfileSwitcher } from "./CompetitorProfileSwitcher";
 import { CompetitorBulkSyncButton } from "./CompetitorBulkSyncButton";
 import { monthKey, monthLabel, parseMonthlyCompetitorReport, previousClosedMonth } from "@/lib/competitor-reports";
@@ -217,7 +218,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
                         <Link href={href(p.id)} className="font-medium hover:underline">@{p.igUsername}</Link>
                         {p.isOwn ? <span className="ml-1.5 rounded-full bg-[#EFF8FF] px-1.5 py-0.5 text-[10px] font-medium text-[#175CD3]">Cliente</span> : p.category === "REFERENCE" ? <span className="ml-1.5 rounded-full bg-[#F4F3FF] px-1.5 py-0.5 text-[10px] font-medium text-[#5925DC]">Referência</span> : <span className="ml-1.5 rounded-full bg-[#FFF4ED] px-1.5 py-0.5 text-[10px] font-medium text-[#C4320A]">Direto</span>}
                       </td>
-                      <td className={TD}><ScoreBadge score={overall.score} /></td>
+                      <td className={TD}><div className="flex items-start"><ScoreBadge score={overall.score} /><ScoreExplainer result={overall} /></div></td>
                       <td className={TD}>{p.followers !== null ? pct(rows.find((r) => r.p.id === p.id)!.stats.engagementRate) : "—"}</td>
                       <td className={TD}>
                         {p.googlePlaceId ? (p.googleRating ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 1 }) : "—"}
