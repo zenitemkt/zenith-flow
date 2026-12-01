@@ -1,15 +1,14 @@
 import { prisma } from "@zenite-mkt/db";
 import { raiseSystemAlert } from "@/lib/system-alerts";
 import { mergeProspectingConfig } from "./config";
-import { sendDueProspectEmails } from "./outreach";
 import { checkProspectSearch, startProspectSearch } from "./search";
 
 const INTERVAL_MS = { daily: 20 * 3_600_000, weekly: 6.5 * 86_400_000 } as const;
 
 /**
- * Rotina da manhã (Vercel Cron às 7h e 7h40): importa buscas que terminaram no Apify, inicia a busca
- * automática quando vence (diária ou semanal, se ligada) e envia os e-mails do dia (se o envio automático estiver ligado). A segunda rodada
- * importa o resultado das buscas iniciadas na primeira. O WhatsApp fica de fora: é manual.
+ * Rotina da manhã (Vercel Cron às 7h e 7h40): importa buscas que terminaram no Apify e inicia a busca
+ * automática quando vence (diária ou semanal, se ligada). A segunda rodada importa o resultado das
+ * buscas iniciadas na primeira. WhatsApp e e-mail ficam de fora: saem só pelos botões da tela.
  */
 export async function runDailyProspecting(now = new Date()): Promise<Record<string, unknown>[]> {
   const all = await prisma.prospectingSettings.findMany({ select: { agencyId: true, config: true, apifyTokenEnc: true, pendingRuns: true, lastSearchAt: true } });
@@ -30,14 +29,6 @@ export async function runDailyProspecting(now = new Date()): Promise<Record<stri
       entry.search = await startProspectSearch(settings.agencyId).catch(async (e) => {
         const detail = e instanceof Error ? e.message : String(e);
         await raiseSystemAlert({ agencyId: settings.agencyId, key: "prospecting:auto-search", category: "AUTOMATION", severity: "WARNING", title: "Prospecção automática: a busca do dia não começou", detail, href: "/prospeccao?aba=busca" });
-        return { error: detail };
-      });
-    }
-
-    if (config.email.enabled && config.email.autoSend) {
-      entry.emails = await sendDueProspectEmails(settings.agencyId, now).catch(async (e) => {
-        const detail = e instanceof Error ? e.message : String(e);
-        await raiseSystemAlert({ agencyId: settings.agencyId, key: "prospecting:emails", category: "AUTOMATION", severity: "WARNING", title: "Prospecção automática: e-mails do dia não saíram", detail, href: "/prospeccao?aba=contato" });
         return { error: detail };
       });
     }

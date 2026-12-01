@@ -3,14 +3,23 @@ import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { convertProspectToLead } from "@/lib/prospecting/search";
+import { saveProspectOwner } from "@/lib/prospecting/owner-store";
+import { removeFromRoutine } from "@/lib/prospecting/outreach";
 
-/** Ação manual num prospect: virar lead, descartar ou voltar pra lista. */
+/** Ação manual num prospect: virar lead, descartar, voltar pra lista, dados do proprietário ou tirar da rotina de hoje. */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const { session, membership } = await requireSessionAndMembership();
   if (!session || !membership || isClientRole(membership.role)) return NextResponse.json({ error: "Acesso restrito à equipe." }, { status: 403 });
   const body = await request.json().catch(() => null);
   const action = body?.action;
 
+  if (action === "owner") {
+    const result = await saveProspectOwner(membership.agencyId, params.id, body?.owner, session.user.id);
+    return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json({ ok: true });
+  }
+  if (action === "unroutine") {
+    return (await removeFromRoutine(membership.agencyId, params.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Prospect não encontrado." }, { status: 404 });
+  }
   if (action === "lead") {
     try {
       const leadId = await convertProspectToLead(membership.agencyId, params.id, session.user.id);

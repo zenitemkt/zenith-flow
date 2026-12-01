@@ -38,10 +38,12 @@ interface SendEmailArgs {
   from?: string;
   replyTo?: string;
   headers?: Record<string, string>;
+  /** Anexos: `path` é um link que o Resend baixa na hora do envio. */
+  attachments?: { filename: string; path: string; contentType?: string }[];
 }
 
 /** Núcleo genérico — todo template específico do produto chama esta função. */
-export async function sendEmail({ to, cc, bcc, subject, html, text, from, replyTo, headers }: SendEmailArgs): Promise<void> {
+export async function sendEmail({ to, cc, bcc, subject, html, text, from, replyTo, headers, attachments }: SendEmailArgs): Promise<void> {
   if (!isEmailConfigured()) {
     throw new EmailNotConfiguredError();
   }
@@ -57,6 +59,7 @@ export async function sendEmail({ to, cc, bcc, subject, html, text, from, replyT
     ...(text ? { text } : {}),
     ...(replyTo ? { replyTo } : {}),
     ...(headers ? { headers } : {}),
+    ...(attachments && attachments.length > 0 ? { attachments } : {}),
   });
 
   if (error) {

@@ -24,6 +24,8 @@ const PUBLIC_PATH_PREFIXES = [
   "/api/public/blog-views",
   // "Sair da lista" dos e-mails de prospecção: quem recebe não tem login.
   "/api/public/prospect-optout",
+  // Imagens e anexos dos modelos de prospecção: abrem na caixa de e-mail de quem recebe (chave com UUID).
+  "/api/public/prospect-media",
   // Respostas aos e-mails de prospecção (webhook do Resend, protegido pela assinatura Svix na rota).
   "/api/public/prospect-inbound",
   // Rotina diária da prospecção: chamada pelo Vercel Cron, protegida por CRON_SECRET na própria rota.

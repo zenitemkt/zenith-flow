@@ -1,6 +1,7 @@
 /**
- * Textos da prospecção. Variáveis: {empresa}, {nicho}, {cidade}, {gancho}. O {gancho} é montado por
- * empresa a partir do que o Google Maps mostra (sem site, nota, nº de avaliações).
+ * Textos da prospecção. Variáveis: {nome}, {empresa}, {nicho}, {cidade}, {gancho}. O {gancho} é montado por
+ * empresa a partir do que o Google Maps mostra (sem site, nota, nº de avaliações). O {nome} é o primeiro
+ * nome do proprietário; sem nome, some junto com a vírgula ("Olá, {nome}, tudo bem?" → "Olá, tudo bem?").
  */
 export interface ProspectCopyInput {
   name: string;
@@ -29,8 +30,20 @@ export function emailHook(p: ProspectCopyInput): string {
   return `A ${p.name} já tem ${p.reviewCount ?? 0} avaliações no Google. Dá pra transformar essa presença em mais clientes com anúncios bem direcionados.`;
 }
 
-export function renderCopy(template: string, p: ProspectCopyInput, hook: string): string {
-  return template
+/** Primeiro nome, com só a inicial maiúscula (a base pública costuma vir em CAIXA ALTA). */
+export function firstName(fullName: string | null | undefined): string {
+  const first = fullName?.trim().split(/\s+/)[0] ?? "";
+  return first ? first.charAt(0).toLocaleUpperCase("pt-BR") + first.slice(1).toLocaleLowerCase("pt-BR") : "";
+}
+
+/** Troca o {nome}; sem nome, tira a variável e a vírgula/espaço que vinham antes dela. */
+export function fillName(template: string, name: string): string {
+  if (name) return template.replaceAll("{nome}", name);
+  return template.replace(/[ \t]*,?[ \t]*\{nome\}/g, "").replace(/(^|\n|>)[ \t]*,[ \t]*/g, "$1");
+}
+
+export function renderCopy(template: string, p: ProspectCopyInput, hook: string, ownerName?: string | null): string {
+  return fillName(template, firstName(ownerName))
     .replaceAll("{empresa}", p.name)
     .replaceAll("{nicho}", p.segment)
     .replaceAll("{cidade}", cityName(p.city))

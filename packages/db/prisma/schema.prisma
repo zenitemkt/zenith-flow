@@ -158,6 +158,7 @@ model Agency {
   assistantSettings             AssistantSettings?
   prospectingSettings           ProspectingSettings?
   prospects                     Prospect[]
+  prospectTemplates             ProspectTemplate[]
   assistantConversations        AssistantConversation[]
   assistantBookings             AssistantBooking[]
   instagramAutomationLogs       InstagramAutomationLog[]
@@ -3547,44 +3548,93 @@ enum ProspectStatus {
 }
 
 model Prospect {
-  id                 String              @id @default(cuid())
-  agencyId           String
-  agency             Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  name               String
-  phone              String?
-  email              String?
-  website            String?
-  address            String?
-  segment            String
-  city               String
-  category           String?
-  mapsUrl            String?
-  rating             Float?
-  reviewCount        Int?
-  score              Float               @default(0)
-  temperature        ProspectTemperature @default(FRIO)
-  potential          String?
-  status             ProspectStatus      @default(NOVO)
-  optOut             Boolean             @default(false)
+  id                      String              @id @default(cuid())
+  agencyId                String
+  agency                  Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name                    String
+  phone                   String?
+  email                   String?
+  website                 String?
+  address                 String?
+  segment                 String
+  city                    String
+  category                String?
+  mapsUrl                 String?
+  rating                  Float?
+  reviewCount             Int?
+  score                   Float               @default(0)
+  temperature             ProspectTemperature @default(FRIO)
+  potential               String?
+  status                  ProspectStatus      @default(NOVO)
+  optOut                  Boolean             @default(false)
   /// Token do link "sair da lista" nos e-mails (gerado no primeiro envio).
-  optOutToken        String?             @unique
-  lastContactedAt    DateTime?
+  optOutToken             String?             @unique
+  lastContactedAt         DateTime?
   /// Primeiro contato manual no WhatsApp ("Já enviei"); a Milena assume se responder.
-  whatsappSentAt     DateTime?
+  whatsappSentAt          DateTime?
   /// Follow-up manual no WhatsApp (rotina da manhã, 3 dias depois do primeiro contato sem resposta).
-  whatsappFollowUpAt DateTime?
+  whatsappFollowUpAt      DateTime?
   /// E-mails da sequência já enviados (0, 1 = primeiro, 2 = lembrete do dia 3).
-  emailStep          Int                 @default(0)
-  nextEmailAt        DateTime?
+  emailStep               Int                 @default(0)
+  nextEmailAt             DateTime?
+  /// Modelo de e-mail usado no primeiro e-mail pra empresa (o lembrete usa o mesmo modelo).
+  emailTemplateId         String?
+  /// Lista de e-mails exportada (envio fora do sistema, em CCO): conta como contatado e o sistema não manda a sequência.
+  emailExportedAt         DateTime?
+  /// Dados do proprietário, preenchidos à mão (consulta do CNPJ em base pública). Telefone em dígitos com 55.
+  cnpj                    String?
+  ownerName               String?
+  ownerPhone              String?
+  ownerEmail              String?
+  /// Mesmo ciclo da empresa, mas no contato do proprietário: o follow-up vai pro mesmo destino do primeiro contato.
+  ownerWhatsappSentAt     DateTime?
+  ownerWhatsappFollowUpAt DateTime?
+  ownerEmailStep          Int                 @default(0)
+  ownerNextEmailAt        DateTime?
+  ownerEmailTemplateId    String?
+  ownerEmailExportedAt    DateTime?
+  /// Dia (Brasília) em que a empresa entrou na Rotina do dia.
+  routineDay              DateTime?           @db.Date
   /// Preenchido quando o prospect engaja e vira Lead no Comercial.
-  leadId             String?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  contacts           ProspectContact[]
+  leadId                  String?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+  contacts                ProspectContact[]
 
   @@index([agencyId, status])
   @@index([agencyId, score])
+  @@index([agencyId, routineDay])
   @@map("prospect")
+}
+
+/// Modelos salvos de mensagem da prospecção (WhatsApp ou e-mail), normalmente um por nicho.
+model ProspectTemplate {
+  id              String   @id @default(cuid())
+  agencyId        String
+  agency          Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  /// whatsapp | email
+  channel         String
+  name            String
+  /// Nicho (termo buscado) em que o modelo vem selecionado.
+  segment         String?
+  /// E-mail: assunto do primeiro e-mail e do lembrete.
+  subject         String?
+  followUpSubject String?
+  /// WhatsApp: texto com *negrito* e _itálico_. E-mail: HTML já higienizado.
+  body            String
+  followUpBody    String?
+  /// WhatsApp: imagem (chave no R2) e como enviar ("caption" = imagem com legenda, "separate" = imagem e depois o texto).
+  imageKey        String?
+  imageMode       String?
+  /// E-mail: anexos [{ key, fileName, contentType, sizeBytes }].
+  attachments     Json?
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([agencyId, channel, name])
+  @@index([agencyId, channel])
+  @@map("prospect_template")
 }
 
 /// Dedupe de telefone/e-mail entre buscas (mesma ideia de LeadPhone/LeadEmail).

@@ -155,6 +155,17 @@ export async function checkProspectSearch(agencyId: string): Promise<{ pending: 
 }
 
 /** Prospect engajou: entra no funil Comercial como Lead (origem "Prospecção automática"). */
+/** Contatos que não viraram o principal do lead (recepção, CNPJ), pra não se perderem. */
+function ownerSummary(p: { ownerName: string | null; ownerPhone: string | null; phone: string | null; email: string | null; ownerEmail: string | null; cnpj: string | null }): string {
+  if (!p.ownerName && !p.ownerPhone && !p.ownerEmail && !p.cnpj) return "";
+  const parts = [
+    p.cnpj ? `CNPJ ${p.cnpj}` : null,
+    p.ownerPhone && p.phone ? `telefone da empresa (Google) ${p.phone}` : null,
+    p.ownerEmail && p.email ? `e-mail da empresa (Google) ${p.email}` : null,
+  ].filter(Boolean);
+  return parts.length ? ` Proprietário preenchido à mão. ${parts.join(", ")}.` : " Proprietário preenchido à mão.";
+}
+
 export async function convertProspectToLead(agencyId: string, prospectId: string, actorUserId: string | null): Promise<string> {
   const prospect = await prisma.prospect.findFirst({ where: { id: prospectId, agencyId } });
   if (!prospect) throw new Error("Prospect não encontrado.");
@@ -162,14 +173,15 @@ export async function convertProspectToLead(agencyId: string, prospectId: string
   const { lead } = await prisma.$transaction((tx) =>
     upsertLeadSubmission(tx, {
       agencyId,
-      name: prospect.name,
+      // Com proprietário preenchido, o lead é ele (quem decide); o número da recepção fica no resumo.
+      name: prospect.ownerName?.trim() || prospect.name,
       company: prospect.name,
-      phone: prospect.phone,
-      email: prospect.email,
+      phone: prospect.ownerPhone ?? prospect.phone,
+      email: prospect.ownerEmail ?? prospect.email,
       city: prospect.city,
       interest: prospect.segment,
       source: PROSPECTING_LEAD_SOURCE,
-      summary: `Prospecção automática: ${prospect.segment} em ${prospect.city}. Nota no Google ${prospect.rating ?? "—"} (${prospect.reviewCount ?? 0} avaliações). ${prospect.potential ?? ""}`.trim(),
+      summary: `Prospecção automática: ${prospect.segment} em ${prospect.city}. Nota no Google ${prospect.rating ?? "—"} (${prospect.reviewCount ?? 0} avaliações). ${prospect.potential ?? ""}${ownerSummary(prospect)}`.trim(),
       actorUserId,
     }),
   );

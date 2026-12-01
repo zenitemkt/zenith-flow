@@ -41,11 +41,11 @@ describe("telefone de prospect", () => {
 });
 
 describe("configuração", () => {
-  it("valida e-mails e mantém os textos padrão quando vazio", () => {
-    const config = mergeProspectingConfig({ email: { enabled: true, fromEmail: "invalido", replyTo: "eu@zenite.com", steps: [{ subject: "", body: "" }] } });
-    expect(config.email.enabled).toBe(true);
-    expect(config.email.fromEmail).toBe("");
-    expect(config.email.replyTo).toBe("eu@zenite.com");
-    expect(config.email.steps).toEqual(DEFAULT_EMAIL_STEPS);
+  it("valida e-mails, limites e tamanho da rotina", () => {
+    const config = mergeProspectingConfig({ email: { enabled: true, autoSend: true, fromEmail: "invalido", replyTo: "eu@zenite.com" }, routineSize: 500, dailyLimits: { whatsapp: 60 } });
+    expect(config.email).toEqual({ fromEmail: "", replyTo: "eu@zenite.com", forwardTo: "" });
+    expect(config.routineSize).toBe(100);
+    expect(config.dailyLimits.whatsapp).toBe(60);
+    expect(mergeProspectingConfig({}).routineSize).toBe(30);
   });
 });

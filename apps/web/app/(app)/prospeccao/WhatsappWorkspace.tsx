@@ -1,0 +1,338 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bold, Check, Copy, ExternalLink, ImagePlus, Italic, Strikethrough, Trash2 } from "lucide-react";
+import { alertDialog } from "@/lib/dialogs";
+import { renderCopy, whatsappHook } from "@/lib/prospecting/copy";
+import { prospectMediaPath, type ImageMode, type ProspectTemplateData } from "@/lib/prospecting/templates";
+import { TemplateHeader } from "./TemplateHeader";
+import { uploadProspectFile, useTemplateEditor } from "./useTemplateEditor";
+import { BTN, CARD, FIELD, LABEL, dateShort, formatPhone, isMobile, postJson, tempOf, type ClientProspect } from "./shared";
+
+type Target = "owner" | "maps";
+type Step = "first" | "followup";
+const VARIABLES = ["{nome}", "{empresa}", "{nicho}", "{cidade}", "{gancho}"];
+
+/** Negrito/itálico/tachado do WhatsApp em volta da seleção do textarea. */
+function wrapSelection(el: HTMLTextAreaElement | null, value: string, marker: string, onChange: (v: string) => void) {
+  if (!el) return;
+  const { selectionStart: a, selectionEnd: b } = el;
+  const selected = value.slice(a, b) || "texto";
+  onChange(value.slice(0, a) + marker + selected + marker + value.slice(b));
+  requestAnimationFrame(() => {
+    el.focus();
+    el.setSelectionRange(a + marker.length, a + marker.length + selected.length);
+  });
+}
+
+function insertAtCursor(el: HTMLTextAreaElement | null, value: string, text: string, onChange: (v: string) => void) {
+  const at = el?.selectionStart ?? value.length;
+  onChange(value.slice(0, at) + text + value.slice(el?.selectionEnd ?? at));
+}
+
+/** Prévia com a formatação do WhatsApp (*negrito*, _itálico_, ~tachado~). */
+function WhatsappPreview({ text }: { text: string }) {
+  const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const html = escaped
+    .replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])_([^_\n]+)_/g, "$1<em>$2</em>")
+    .replace(/~([^~\n]+)~/g, "<s>$1</s>")
+    .replace(/\n/g, "<br>");
+  return <div className="rounded-lg rounded-tl-none bg-[#DCF8C6] px-3 py-2 text-[13px] leading-snug text-[#111B21] shadow-sm" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function MessageField({ label, value, onChange, rows }: { label: string; value: string; onChange: (v: string) => void; rows: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const tool = "rounded p-1.5 text-[#475467] hover:bg-[#F2F4F7]";
+  return (
+    <div className={LABEL}>
+      <span>{label}</span>
+      <div className="rounded-lg border border-[#D0D5DD] bg-white focus-within:border-[#FF2B00]">
+        <div className="flex flex-wrap items-center gap-0.5 border-b border-[#EAECF0] px-1.5 py-1">
+          <button type="button" title="Negrito (*texto*)" aria-label="Negrito" onClick={() => wrapSelection(ref.current, value, "*", onChange)} className={tool}>
+            <Bold size={14} />
+          </button>
+          <button type="button" title="Itálico (_texto_)" aria-label="Itálico" onClick={() => wrapSelection(ref.current, value, "_", onChange)} className={tool}>
+            <Italic size={14} />
+          </button>
+          <button type="button" title="Tachado (~texto~)" aria-label="Tachado" onClick={() => wrapSelection(ref.current, value, "~", onChange)} className={tool}>
+            <Strikethrough size={14} />
+          </button>
+          <span className="mx-1 h-4 w-px bg-[#EAECF0]" />
+          {VARIABLES.map((v) => (
+            <button key={v} type="button" onClick={() => insertAtCursor(ref.current, value, v, onChange)} className="rounded px-1.5 py-1 text-[11px] font-medium text-[#475467] hover:bg-[#F2F4F7]">
+              {v}
+            </button>
+          ))}
+        </div>
+        <textarea ref={ref} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} className="w-full resize-y rounded-b-lg px-3 py-2 text-sm font-normal text-[#101828] outline-none" />
+      </div>
+    </div>
+  );
+}
+
+function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor: ReturnType<typeof useTemplateEditor>; templates: ProspectTemplateData[]; niches: string[]; sample: ClientProspect | null }) {
+  const { draft, update } = editor;
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const preview = sample ? renderCopy(draft.body, sample, whatsappHook(sample), sample.ownerName ?? "Carlos") : draft.body;
+
+  async function pickImage(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const uploaded = await uploadProspectFile(file);
+      update({ imageKey: uploaded.key });
+    } catch (e) {
+      await alertDialog(e instanceof Error ? e.message : "Não foi possível enviar a imagem.", { title: "Imagem não enviada" });
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  return (
+    <section className={`${CARD} flex flex-col gap-4`}>
+      <div>
+        <h2 className="text-sm font-semibold text-[#101828]">Mensagem</h2>
+        <p className="text-xs text-[#667085]">Escolha o modelo do nicho ou escreva um novo e salve no disquete. {"{nome}"} vira o primeiro nome do proprietário (some na mensagem da recepção).</p>
+      </div>
+      <TemplateHeader editor={editor} templates={templates} niches={niches} />
+      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <div className="flex flex-col gap-3">
+          <MessageField label="Primeira mensagem" value={draft.body} onChange={(body) => update({ body })} rows={5} />
+          <MessageField label="Follow-up (3 dias depois, se não respondeu)" value={draft.followUpBody} onChange={(followUpBody) => update({ followUpBody })} rows={3} />
+        </div>
+        <div className="flex flex-col gap-3">
+          <div className={LABEL}>
+            <span>Imagem (opcional)</span>
+            {draft.imageKey ? (
+              <div className="flex items-start gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={prospectMediaPath(draft.imageKey)} alt="Imagem da mensagem" className="h-24 w-24 rounded-lg border border-[#EAECF0] object-cover" />
+                <button type="button" onClick={() => update({ imageKey: null })} className={`${BTN} text-[#B42318]`}>
+                  <Trash2 size={13} aria-hidden /> Tirar
+                </button>
+              </div>
+            ) : (
+              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className={`${BTN} w-fit`}>
+                <ImagePlus size={14} aria-hidden /> {uploading ? "Enviando..." : "Adicionar imagem"}
+              </button>
+            )}
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void pickImage(e.target.files?.[0])} />
+          </div>
+          {draft.imageKey && (
+            <fieldset className="flex flex-col gap-1.5 text-xs text-[#344054]">
+              <legend className="mb-1 font-medium">Como enviar</legend>
+              {(
+                [
+                  ["caption", "Imagem com o texto como legenda"],
+                  ["separate", "Imagem e depois o texto, em outra mensagem"],
+                ] as [ImageMode, string][]
+              ).map(([mode, text]) => (
+                <label key={mode} className="flex items-center gap-2">
+                  <input type="radio" name="imageMode" checked={draft.imageMode === mode} onChange={() => update({ imageMode: mode })} /> {text}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className={LABEL}>
+            <span>Prévia{sample ? ` (${sample.name})` : ""}</span>
+            <div className="rounded-lg bg-[#EFEAE2] p-3">
+              <WhatsappPreview text={preview} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Converte a imagem pra PNG (único formato que o navegador aceita copiar) e põe na área de transferência. */
+async function copyImage(key: string) {
+  const blob = await fetch(prospectMediaPath(key)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("Imagem não encontrada."))));
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Não deu pra converter a imagem."))), "image/png"));
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+}
+
+function SendLine({ prospect, target, step, template }: { prospect: ClientProspect; target: Target; step: Step; template: ProspectTemplateData }) {
+  const router = useRouter();
+  const [opened, setOpened] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<"text" | "image" | null>(null);
+  const owner = target === "owner";
+  const phone = owner ? prospect.ownerPhone : prospect.phone;
+  const sentAt = owner ? (step === "first" ? prospect.ownerWhatsappSentAt : prospect.ownerWhatsappFollowUpAt) : step === "first" ? prospect.whatsappSentAt : prospect.whatsappFollowUpAt;
+  const label = owner ? `Proprietário${prospect.ownerName ? ` · ${prospect.ownerName}` : ""}` : "Maps (recepção)";
+
+  if (!phone || !isMobile(phone)) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs text-[#98A2B3]">
+        <span>{label}</span>
+        <span>{phone ? `${formatPhone(phone)} é fixo, sem WhatsApp` : owner ? "Sem WhatsApp do proprietário" : "Sem telefone"}</span>
+      </div>
+    );
+  }
+
+  const body = step === "followup" ? template.followUpBody || template.body : template.body;
+  const text = renderCopy(body, prospect, whatsappHook(prospect), owner ? prospect.ownerName : null);
+  const withImage = step === "first" && Boolean(template.imageKey);
+  // "Imagem e depois o texto": abre a conversa vazia (o texto colado junto da imagem viraria legenda).
+  const url = `https://wa.me/${phone}${withImage && template.imageMode === "separate" ? "" : `?text=${encodeURIComponent(text)}`}`;
+
+  async function copy(kind: "text" | "image") {
+    try {
+      if (kind === "text") await navigator.clipboard.writeText(text);
+      else await copyImage(template.imageKey!);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2500);
+    } catch (e) {
+      await alertDialog(e instanceof Error ? e.message : "Não foi possível copiar.", { title: "Não copiou" });
+    }
+  }
+
+  async function done() {
+    setBusy(true);
+    const { ok, data } = await postJson(`/api/prospecting/${prospect.id}/whatsapp`, { target, step, templateId: template.id, text });
+    setBusy(false);
+    if (!ok) return void alertDialog(String(data?.error ?? "Não foi possível registrar."), { title: "Não registrou" });
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+      <span className="text-xs text-[#344054]">
+        <span className="font-medium">{label}</span> <span className="text-[#667085]">{formatPhone(phone)}</span>
+      </span>
+      {sentAt ? (
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#027A48]">
+          <Check size={13} aria-hidden /> Enviado {dateShort(sentAt)}
+        </span>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {withImage && (
+            <button type="button" onClick={() => void copy("image")} className={BTN} title="Copia a imagem; cole no WhatsApp com Ctrl+V">
+              <Copy size={13} aria-hidden /> {copied === "image" ? "Imagem copiada" : "Copiar imagem"}
+            </button>
+          )}
+          <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)} className={`${BTN} border-[#12B76A] text-[#027A48]`}>
+            <ExternalLink size={13} aria-hidden /> Abrir WhatsApp
+          </a>
+          <button type="button" onClick={() => void copy("text")} className={BTN}>
+            <Copy size={13} aria-hidden /> {copied === "text" ? "Texto copiado" : "Copiar texto"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void done()} className={`${BTN} ${opened ? "border-[#12B76A] bg-[#12B76A] text-white hover:bg-[#0E9F5D]" : ""}`}>
+            {busy ? "Salvando..." : "Já enviei"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProspectBlock({ prospect, step, template, targets }: { prospect: ClientProspect; step: Step; template: ProspectTemplateData; targets: Target[] }) {
+  const t = tempOf(prospect.temperature);
+  return (
+    <li className="border-b border-[#F2F4F7] py-3 last:border-0">
+      <p className="text-sm font-medium text-[#101828]">
+        {prospect.name} <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.className}`}>{prospect.score.toLocaleString("pt-BR")} · {t.label}</span>
+      </p>
+      <p className="text-xs text-[#667085]">
+        {prospect.segment} · {prospect.city}
+        {step === "followup" && " · follow-up"}
+      </p>
+      <div className="mt-1 divide-y divide-dashed divide-[#EAECF0]">
+        {targets.map((target) => (
+          <SendLine key={target} prospect={prospect} target={target} step={step} template={template} />
+        ))}
+      </div>
+    </li>
+  );
+}
+
+const imageHelp: Record<ImageMode, string> = {
+  caption: "Com imagem: clique em Copiar imagem, depois em Abrir WhatsApp e cole (Ctrl+V) na conversa; o texto que já está escrito vai como legenda. Se não for, use Copiar texto e cole na legenda.",
+  separate: "Com imagem: clique em Copiar imagem, Abrir WhatsApp, cole (Ctrl+V) e envie. Depois clique em Copiar texto, cole e envie.",
+};
+
+/** Aba WhatsApp: modelo de mensagem + envio manual por empresa, pro proprietário e/ou pra recepção (Maps). */
+export function WhatsappWorkspace({
+  routine,
+  followUps,
+  templates,
+  initialTemplateId,
+  niches,
+  sentToday,
+  limit,
+}: {
+  routine: ClientProspect[];
+  followUps: ClientProspect[];
+  templates: ProspectTemplateData[];
+  initialTemplateId: string;
+  niches: string[];
+  sentToday: number;
+  limit: number;
+}) {
+  const editor = useTemplateEditor("whatsapp", templates, initialTemplateId);
+  const template = editor.draft;
+  const dueFollowUps = (p: ClientProspect): Target[] =>
+    (
+      [
+        ["owner", p.ownerWhatsappSentAt, p.ownerWhatsappFollowUpAt],
+        ["maps", p.whatsappSentAt, p.whatsappFollowUpAt],
+      ] as [Target, string | null, string | null][]
+    )
+      .filter(([, sent, fu]) => sent && !fu && Date.now() - new Date(sent).getTime() >= 3 * 86_400_000)
+      .map(([target]) => target);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <WhatsappTemplateEditor editor={editor} templates={templates} niches={niches} sample={routine[0] ?? null} />
+
+      <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-[#475467]">
+        Envie pelo WhatsApp Business do número da Milena: Abrir WhatsApp, enviar e voltar pra clicar em Já enviei. Quem responder vira lead e a Milena assume. {template.imageKey ? imageHelp[template.imageMode] : ""}
+      </p>
+
+      <section className={CARD}>
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#101828]">Primeiros contatos da rotina de hoje ({routine.length})</h2>
+          <span className="text-[11px] text-[#667085]">
+            {sentToday} de {limit} mensagens hoje
+          </span>
+        </div>
+        {routine.length ? (
+          <ul>
+            {routine.map((p) => (
+              <ProspectBlock key={p.id} prospect={p} step="first" template={template} targets={["owner", "maps"]} />
+            ))}
+          </ul>
+        ) : (
+          <p className="py-3 text-sm text-[#667085]">Monte a rotina na aba Rotina do dia.</p>
+        )}
+      </section>
+
+      <section className={CARD}>
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#101828]">Follow-ups ({followUps.length})</h2>
+          <span className="text-[11px] text-[#667085]">Primeiro contato há 3 dias ou mais, sem resposta. Vai pro mesmo número do primeiro contato.</span>
+        </div>
+        {followUps.length ? (
+          <ul>
+            {followUps.map((p) => (
+              <ProspectBlock key={p.id} prospect={p} step="followup" template={template} targets={dueFollowUps(p)} />
+            ))}
+          </ul>
+        ) : (
+          <p className="py-3 text-sm text-[#667085]">Nenhum follow-up pra hoje.</p>
+        )}
+      </section>
+    </div>
+  );
+}

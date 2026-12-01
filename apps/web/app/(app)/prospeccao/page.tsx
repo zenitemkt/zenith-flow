@@ -1,65 +1,58 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { prisma, type ProspectStatus, type ProspectTemperature } from "@zenite-mkt/db";
+import { prisma, type ProspectStatus } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { mergeProspectingConfig, type ProspectingConfig } from "@/lib/prospecting/config";
 import { MAX_SEARCH_COMBINATIONS } from "@/lib/prospecting/search";
-import { getMorningRoutine, sentToday, whatsappFollowUpFor, whatsappLink, whatsappOpenerFor } from "@/lib/prospecting/outreach";
-import { isMobileBr } from "@/lib/assistant/form-outreach";
+import { countEmailReminders, firstEmailDue, getDailyRoutine, getWhatsappFollowUps, sentToday } from "@/lib/prospecting/outreach";
+import { listTemplates } from "@/lib/prospecting/template-store";
+import { pickTemplate } from "@/lib/prospecting/templates";
 import { ProspectingSettingsForm } from "./ProspectingSettingsForm";
 import { ProspectSearchButton } from "./ProspectSearchButton";
 import { ProspectRowActions } from "./ProspectRowActions";
-import { ProspectOutreachForm } from "./ProspectOutreachForm";
-import { ProspectEmailSendButton } from "./ProspectEmailSendButton";
-import { ProspectWhatsappButtons } from "./ProspectWhatsappButtons";
+import { ProspectOwnerForm } from "./ProspectOwnerForm";
+import { RemoveFromRoutineButton, RoutineFillButton, RoutineLimitsForm } from "./RoutineControls";
+import { WhatsappWorkspace } from "./WhatsappWorkspace";
+import { EmailWorkspace } from "./EmailWorkspace";
 import { PendingSearchWatcher } from "./PendingSearchWatcher";
+import { CARD, TEMPS, contactSummary, formatPhone, tempOf, toClientProspect } from "./shared";
 
 export const dynamic = "force-dynamic";
 
-const CARD = "rounded-xl border border-[#E4E7EC] bg-white p-4";
-type Tab = "busca" | "hoje" | "empresas" | "contato";
-/** Busca vem primeiro: é onde tudo começa (e é a aba padrão). Contato é a configuração dos textos. */
+type Tab = "busca" | "empresas" | "hoje" | "whatsapp" | "email";
+/** Na ordem do fluxo: busca → empresas classificadas → rotina do dia (dados do dono) → WhatsApp → e-mail. */
 const TABS: { id: Tab; label: string }[] = [
   { id: "busca", label: "Busca" },
-  { id: "hoje", label: "Rotina do dia" },
   { id: "empresas", label: "Empresas" },
-  { id: "contato", label: "Contato" },
+  { id: "hoje", label: "Rotina do dia" },
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "email", label: "E-mail" },
 ];
+/** Links antigos (aba Contato) caem na aba E-mail. */
+const LEGACY_TABS: Record<string, Tab> = { contato: "email" };
 /** Abas que trabalham um nicho por vez (o filtro vai junto ao trocar de aba). */
-const NICHO_TABS: Tab[] = ["hoje", "empresas"];
+const NICHO_TABS: Tab[] = ["empresas", "hoje", "whatsapp", "email"];
 const FILTERS: Record<string, { label: string; statuses: ProspectStatus[] }> = {
   lista: { label: "Na lista", statuses: ["NOVO", "CONTATADO", "RESPONDEU"] },
   leads: { label: "Viraram lead", statuses: ["VIROU_LEAD"] },
   descartados: { label: "Descartados", statuses: ["DESQUALIFICADO"] },
 };
-const TEMPS: { id: ProspectTemperature; label: string; className: string }[] = [
-  { id: "QUENTE", label: "Quente", className: "bg-[#FEF3F2] text-[#B42318]" },
-  { id: "MORNO", label: "Morno", className: "bg-[#FFFAEB] text-[#B54708]" },
-  { id: "FRIO", label: "Frio", className: "bg-[#EFF8FF] text-[#175CD3]" },
-];
 const STATUS_LABEL: Record<ProspectStatus, string> = { NOVO: "Novo", CONTATADO: "Contatado", RESPONDEU: "Respondeu", DESQUALIFICADO: "Descartado", VIROU_LEAD: "Virou lead" };
-
-const dateShort = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
-
-function formatPhone(digits: string | null) {
-  if (!digits) return "—";
-  const m = digits.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
-  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : digits;
-}
 
 export default async function ProspeccaoPage({ searchParams }: { searchParams: { aba?: string; filtro?: string; temp?: string; nicho?: string } }) {
   const { session, membership } = await requireSessionAndMembership();
   if (!session || !membership) redirect("/login");
   if (isClientRole(membership.role)) redirect("/");
   const agencyId = membership.agencyId;
-  const tab: Tab = TABS.find((t) => t.id === searchParams.aba)?.id ?? "busca";
+  const tab: Tab = TABS.find((t) => t.id === searchParams.aba)?.id ?? LEGACY_TABS[searchParams.aba ?? ""] ?? "busca";
 
   const [settings, niches] = await Promise.all([prisma.prospectingSettings.findUnique({ where: { agencyId } }), loadNiches(agencyId)]);
   const config = mergeProspectingConfig(settings?.config);
   const pendingRuns = Array.isArray(settings?.pendingRuns) ? settings.pendingRuns.length : 0;
   // Nicho = o termo buscado no Google Maps (ex.: "imobiliária"). Cada busca vira uma categoria pra trabalhar separado.
   const nicho = niches.find((n) => n.segment === searchParams.nicho)?.segment ?? null;
+  const nicheNames = niches.map((n) => n.segment);
   const tabHref = (id: Tab) => {
     const params = new URLSearchParams();
     if (id !== "busca") params.set("aba", id);
@@ -76,12 +69,13 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: {
       </div>
 
       <div className="flex flex-wrap gap-1 border-b border-[#E4E7EC]">
-        {TABS.map((t) => (
+        {TABS.map((t, i) => (
           <Link
             key={t.id}
             href={tabHref(t.id)}
             className={`-mb-px rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? "border-[#FF2B00] text-[#FF2B00]" : "border-transparent text-[#667085] hover:text-[#344054]"}`}
           >
+            <span className="mr-1 text-[11px] opacity-60">{i + 1}.</span>
             {t.label}
             {t.id === "busca" && pendingRuns > 0 && <span className="ml-1.5 rounded-full bg-[#FFF4ED] px-1.5 py-0.5 text-[10px] text-[#C4320A]">buscando</span>}
           </Link>
@@ -91,10 +85,6 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: {
       {pendingRuns > 0 && tab !== "busca" && <PendingSearchWatcher />}
 
       {NICHO_TABS.includes(tab) && niches.length > 0 && <NichoFilter niches={niches} current={nicho} tab={tab} />}
-
-      {tab === "hoje" && <RotinaTab agencyId={agencyId} config={config} nicho={nicho} />}
-
-      {tab === "empresas" && <EmpresasTab agencyId={agencyId} config={config} nicho={nicho} filtro={searchParams.filtro} temp={searchParams.temp} pendingRuns={pendingRuns} lastSearchAt={settings?.lastSearchAt ?? null} />}
 
       {tab === "busca" && (
         <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
@@ -112,12 +102,18 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: {
         </div>
       )}
 
-      {tab === "contato" && <ContatoTab agencyId={agencyId} config={config} />}
+      {tab === "empresas" && <EmpresasTab agencyId={agencyId} nicho={nicho} filtro={searchParams.filtro} temp={searchParams.temp} pendingRuns={pendingRuns} lastSearchAt={settings?.lastSearchAt ?? null} />}
+
+      {tab === "hoje" && <RotinaTab agencyId={agencyId} config={config} nicho={nicho} />}
+
+      {tab === "whatsapp" && <WhatsappTab agencyId={agencyId} config={config} rawConfig={settings?.config ?? null} nicho={nicho} niches={nicheNames} />}
+
+      {tab === "email" && <EmailTab agencyId={agencyId} config={config} rawConfig={settings?.config ?? null} nicho={nicho} niches={nicheNames} />}
     </div>
   );
 }
 
-async function EmpresasTab({ agencyId, config, nicho, filtro, temp: tempParam, pendingRuns, lastSearchAt }: { agencyId: string; config: ProspectingConfig; nicho: string | null; filtro?: string; temp?: string; pendingRuns: number; lastSearchAt: Date | null }) {
+async function EmpresasTab({ agencyId, nicho, filtro, temp: tempParam, pendingRuns, lastSearchAt }: { agencyId: string; nicho: string | null; filtro?: string; temp?: string; pendingRuns: number; lastSearchAt: Date | null }) {
   const filter = filtro && FILTERS[filtro] ? filtro : "lista";
   const temp = TEMPS.find((t) => t.id === tempParam)?.id ?? null;
   const scope = { agencyId, ...(nicho ? { segment: nicho } : {}) };
@@ -189,12 +185,12 @@ async function EmpresasTab({ agencyId, config, nicho, filtro, temp: tempParam, p
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="text-xs text-[#667085]">
                 <tr className="border-b border-[#EAECF0]">
-                  <th className="py-2 pr-3 font-medium">Empresa</th>
+                  <th className="py-2 pr-3 font-medium">Empresa / proprietário</th>
                   <th className="py-2 pr-3 font-medium">Nicho / cidade</th>
-                  <th className="py-2 pr-3 font-medium">Telefone</th>
+                  <th className="py-2 pr-3 font-medium">Telefone (Google)</th>
                   <th className="py-2 pr-3 font-medium">Google</th>
                   <th className="py-2 pr-3 font-medium">Site</th>
                   <th className="py-2 pr-3 font-medium">Nota</th>
@@ -205,14 +201,16 @@ async function EmpresasTab({ agencyId, config, nicho, filtro, temp: tempParam, p
               </thead>
               <tbody>
                 {prospects.map((p) => {
-                  const t = TEMPS.find((x) => x.id === p.temperature)!;
-                  const whatsappUrl = !p.whatsappSentAt && !p.optOut && isMobileBr(p.phone) ? `https://wa.me/${p.phone}?text=${encodeURIComponent(whatsappOpenerFor(config, p))}` : null;
-                  const contact = [p.whatsappSentAt ? `WhatsApp ${dateShort(p.whatsappSentAt)}` : null, p.emailStep > 0 ? `E-mail ${p.emailStep}/2` : null, botProspects.has(p.id) ? "Robô de atendimento" : p.optOut ? "Saiu da lista" : null].filter(Boolean);
+                  const t = tempOf(p.temperature);
+                  const contact = contactSummary(toClientProspect(p), botProspects.has(p.id));
                   return (
                     <tr key={p.id} className="border-b border-[#F2F4F7] align-top last:border-0">
                       <td className="py-2.5 pr-3">
                         <p className="font-medium text-[#101828]">{p.mapsUrl ? <a href={p.mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.name}</a> : p.name}</p>
                         <p className="text-[11px] text-[#98A2B3]">{p.potential}</p>
+                        <div className="mt-1">
+                          <ProspectOwnerForm id={p.id} companyName={p.name} city={p.city} owner={p} />
+                        </div>
                       </td>
                       <td className="py-2.5 pr-3 text-xs text-[#475467]">{p.segment}<br />{p.city}</td>
                       <td className="py-2.5 pr-3 text-xs text-[#344054]">{formatPhone(p.phone)}{p.email && <><br /><span className="text-[#667085]">{p.email}</span></>}</td>
@@ -221,7 +219,7 @@ async function EmpresasTab({ agencyId, config, nicho, filtro, temp: tempParam, p
                       <td className="py-2.5 pr-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${t.className}`}>{p.score.toLocaleString("pt-BR")} · {t.label}</span></td>
                       <td className="py-2.5 pr-3 text-xs text-[#475467]">{contact.length ? contact.join(" · ") : "—"}</td>
                       <td className="py-2.5 pr-3 text-xs text-[#475467]">{STATUS_LABEL[p.status]}</td>
-                      <td className="py-2.5"><ProspectRowActions id={p.id} status={p.status} leadId={p.leadId} whatsappUrl={whatsappUrl} /></td>
+                      <td className="py-2.5"><ProspectRowActions id={p.id} status={p.status} leadId={p.leadId} /></td>
                     </tr>
                   );
                 })}
@@ -234,89 +232,99 @@ async function EmpresasTab({ agencyId, config, nicho, filtro, temp: tempParam, p
   );
 }
 
-async function ContatoTab({ agencyId, config }: { agencyId: string; config: ProspectingConfig }) {
+async function RotinaTab({ agencyId, config, nicho }: { agencyId: string; config: ProspectingConfig; nicho: string | null }) {
   const now = new Date();
-  const [dueEmails, today] = await Promise.all([
-    prisma.prospect.count({
-      where: { agencyId, optOut: false, email: { not: null }, status: { in: ["NOVO", "CONTATADO"] }, OR: [{ emailStep: 0 }, { emailStep: 1, nextEmailAt: { lte: now } }] },
-    }),
-    sentToday(agencyId, now),
-  ]);
+  const [routine, total] = await Promise.all([getDailyRoutine(agencyId, now, nicho), nicho ? getDailyRoutine(agencyId, now).then((r) => r.length) : null]);
+  const inRoutine = total ?? routine.length;
+  const withOwner = routine.filter((p) => p.ownerPhone || p.ownerEmail).length;
   return (
-    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-      <section className={CARD}>
-        <h2 className="mb-3 text-sm font-semibold text-[#101828]">Textos e e-mails</h2>
-        <ProspectOutreachForm config={config} />
-      </section>
-      <section className={`${CARD} flex flex-col gap-4 self-start`}>
+    <div className="flex flex-col gap-4">
+      <section className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
         <div>
-          <h2 className="mb-1 text-sm font-semibold text-[#101828]">Envios de hoje</h2>
-          <p className="text-xs text-[#667085]">
-            WhatsApp: {today.whatsapp} de {config.dailyLimits.whatsapp} primeiros contatos · E-mail: {today.email} de {config.dailyLimits.email}
+          <h2 className="text-sm font-semibold text-[#101828]">
+            Rotina de hoje: {inRoutine} de {config.routineSize} empresas{nicho ? ` (${routine.length} em ${nicho})` : ""}
+          </h2>
+          <p className="max-w-3xl text-xs text-[#667085]">
+            Entram as de maior nota que ainda não receberam nada{nicho ? `, do nicho ${nicho}` : " (escolha um nicho acima pra puxar só dele)"}. Consulte o CNPJ, preencha o proprietário e siga pras abas WhatsApp e E-mail.
+            {routine.length > 0 && ` ${withOwner} de ${routine.length} com proprietário preenchido.`}
           </p>
         </div>
-        <div className="rounded-lg bg-[#F9FAFB] p-3 text-xs text-[#475467]">
-          <p className="mb-1 font-semibold text-[#344054]">Como funciona o WhatsApp</p>
-          <p>1. Toda manhã, na aba Rotina do dia, abra cada empresa no WhatsApp: a mensagem já vem pronta. Envie pelo WhatsApp Business do número da Milena e clique em Já enviei.</p>
-          <p>2. Se a empresa responder, vira lead e a Milena continua a conversa sozinha.</p>
-          <p>3. Quem não respondeu em 3 dias aparece na rotina pro follow-up, também manual. Depois disso, mais nada.</p>
-        </div>
-        <ProspectEmailSendButton due={dueEmails} enabled={config.email.enabled} />
+        <RoutineFillButton count={inRoutine} size={config.routineSize} segment={nicho} />
       </section>
+
+      <section className={CARD}>
+        {routine.length ? (
+          <ul>
+            {routine.map((p) => {
+              const t = tempOf(p.temperature);
+              const done = contactSummary(toClientProspect(p));
+              return (
+                <li key={p.id} className="flex flex-col gap-2 border-b border-[#F2F4F7] py-3 last:border-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#101828]">
+                        {p.mapsUrl ? <a href={p.mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.name}</a> : p.name}{" "}
+                        <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.className}`}>{p.score.toLocaleString("pt-BR")} · {t.label}</span>
+                      </p>
+                      <p className="text-xs text-[#667085]">
+                        {p.segment} · {p.city} · Google: {formatPhone(p.phone)}
+                        {p.email ? ` · ${p.email}` : ""}
+                        {done.length ? ` · ${done.join(" · ")}` : ""}
+                      </p>
+                    </div>
+                    <RemoveFromRoutineButton id={p.id} />
+                  </div>
+                  <ProspectOwnerForm id={p.id} companyName={p.name} city={p.city} owner={p} startOpen />
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="py-3 text-sm text-[#667085]">Rotina vazia{nicho ? ` em ${nicho}` : ""}. Clique em Montar rotina do dia.</p>
+        )}
+      </section>
+
+      <details className={CARD}>
+        <summary className="cursor-pointer text-sm font-semibold text-[#101828]">Tamanho da rotina e limites diários</summary>
+        <div className="mt-3">
+          <RoutineLimitsForm config={config} />
+        </div>
+      </details>
     </div>
   );
 }
 
-async function RotinaTab({ agencyId, config, nicho }: { agencyId: string; config: ProspectingConfig; nicho: string | null }) {
-  const routine = await getMorningRoutine(agencyId, config, new Date(), nicho);
-  const row = (p: (typeof routine.firstContacts)[number], step: "first" | "followup") => {
-    const t = TEMPS.find((x) => x.id === p.temperature)!;
-    const text = step === "first" ? whatsappOpenerFor(config, p) : whatsappFollowUpFor(config, p);
-    return (
-      <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F2F4F7] py-3 last:border-0">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-[#101828]">
-            {p.name} <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.className}`}>{p.score.toLocaleString("pt-BR")} · {t.label}</span>
-          </p>
-          <p className="text-xs text-[#667085]">
-            {p.segment} · {p.city} · {formatPhone(p.phone)}
-            {step === "followup" && p.whatsappSentAt ? ` · primeiro contato em ${dateShort(p.whatsappSentAt)}` : ""}
-          </p>
-        </div>
-        <ProspectWhatsappButtons id={p.id} url={whatsappLink(p.phone!, text)} step={step} />
-      </li>
-    );
-  };
-
+async function WhatsappTab({ agencyId, config, rawConfig, nicho, niches }: { agencyId: string; config: ProspectingConfig; rawConfig: unknown; nicho: string | null; niches: string[] }) {
+  const now = new Date();
+  const [routine, followUps, templates, today] = await Promise.all([
+    getDailyRoutine(agencyId, now, nicho),
+    getWhatsappFollowUps(agencyId, now, nicho),
+    listTemplates(agencyId, "whatsapp", config, rawConfig),
+    sentToday(agencyId, now),
+  ]);
   return (
-    <div className="flex flex-col gap-4">
-      <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-[#475467]">
-        Envie tudo pelo WhatsApp Business do número da Milena: clique em Abrir no WhatsApp, envie a mensagem e volte pra clicar em Já enviei. Quem responder vira lead e a Milena assume a conversa.
-      </p>
-      <section className={CARD}>
-        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#101828]">Follow-ups de hoje ({routine.followUps.length})</h2>
-          <span className="text-[11px] text-[#667085]">Primeiro contato há 3 dias ou mais, sem resposta. Último toque.</span>
-        </div>
-        {routine.followUps.length ? <ul>{routine.followUps.map((p) => row(p, "followup"))}</ul> : <p className="py-3 text-sm text-[#667085]">Nenhum follow-up pra hoje.</p>}
-      </section>
-      <section className={CARD}>
-        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#101828]">Primeiros contatos de hoje ({routine.firstContacts.length})</h2>
-          <span className="text-[11px] text-[#667085]">
-            {routine.sentToday} de {config.dailyLimits.whatsapp} enviados hoje · maior pontuação primeiro, só celular
-          </span>
-        </div>
-        {routine.firstContacts.length ? (
-          <ul>{routine.firstContacts.map((p) => row(p, "first"))}</ul>
-        ) : (
-          <p className="py-3 text-sm text-[#667085]">
-            {routine.remaining === 0 ? "Limite de primeiros contatos de hoje atingido." : <>Nenhuma empresa nova com celular{nicho ? ` em ${nicho}` : ""}. <Link href="/prospeccao?aba=busca" className="font-semibold text-[#FF2B00] hover:underline">Buscar mais empresas</Link>.</>}
-          </p>
-        )}
-      </section>
-    </div>
+    <WhatsappWorkspace
+      routine={routine.filter((p) => !p.optOut && (p.status === "NOVO" || p.status === "CONTATADO")).map(toClientProspect)}
+      followUps={followUps.map(toClientProspect)}
+      templates={templates}
+      initialTemplateId={pickTemplate(templates, nicho)!.id}
+      niches={niches}
+      sentToday={today.whatsapp}
+      limit={config.dailyLimits.whatsapp}
+    />
   );
+}
+
+async function EmailTab({ agencyId, config, rawConfig, nicho, niches }: { agencyId: string; config: ProspectingConfig; rawConfig: unknown; nicho: string | null; niches: string[] }) {
+  const now = new Date();
+  const [routine, reminders, templates, today] = await Promise.all([
+    getDailyRoutine(agencyId, now, nicho),
+    countEmailReminders(agencyId, now, nicho),
+    listTemplates(agencyId, "email", config, rawConfig),
+    sentToday(agencyId, now),
+  ]);
+  const first = { owner: routine.filter((p) => firstEmailDue(p, "owner")).length, company: routine.filter((p) => firstEmailDue(p, "company")).length };
+  return <EmailWorkspace templates={templates} niches={niches} segment={nicho} counts={{ first, reminders }} config={config} sentToday={today.email} />;
 }
 
 type Niche = { segment: string; total: number; onList: number; leads: number };
@@ -379,11 +387,11 @@ function NichesCard({ niches }: { niches: Niche[] }) {
                 </p>
               </div>
               <div className="flex gap-2">
-                <Link href={nichoHref("hoje", n.segment)} className="rounded-lg bg-[#FF2B00] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#E62700]">
-                  Trabalhar hoje
-                </Link>
                 <Link href={nichoHref("empresas", n.segment)} className="rounded-lg border border-[#D0D5DD] px-3 py-1.5 text-xs font-semibold text-[#344054] hover:bg-[#F9FAFB]">
                   Ver empresas
+                </Link>
+                <Link href={nichoHref("hoje", n.segment)} className="rounded-lg bg-[#FF2B00] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#E62700]">
+                  Trabalhar hoje
                 </Link>
               </div>
             </li>

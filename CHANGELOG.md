@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Prospecção — proprietário, WhatsApp e e-mail por botão
+
+- Abas na ordem do fluxo: **Busca → Empresas → Rotina do dia → WhatsApp → E-mail**. A antiga aba Contato virou as abas WhatsApp e E-mail (links antigos `?aba=contato` abrem E-mail).
+- **Rotina do dia**: botão "Montar rotina do dia" puxa as empresas de maior nota (30 por padrão, ajustável) que ainda não receberam nada, do nicho escolhido. Em cada uma dá pra preencher **CNPJ, nome, WhatsApp e e-mail do proprietário** (consulta manual do CNPJ), com atalho "Achar o CNPJ no Google". Os mesmos dados podem ser editados na aba Empresas.
+- **WhatsApp**: por empresa, envio pro **proprietário** e/ou pro **número do Maps (recepção)**, cada um com seu "Já enviei" e seu follow-up de 3 dias (vai pro mesmo número do primeiro contato). Editor com negrito, itálico, tachado, variáveis, prévia e **imagem** (com legenda ou imagem e depois o texto), com botões "Copiar imagem" e "Copiar texto".
+- **E-mail**: só sai por botão (**Só proprietários**, **Só empresas**, **Enviar os dois**); acabou o envio automático das 7h. Editor estilo Gmail (negrito, itálico, sublinhado, link, listas, imagem no texto, anexos), lembrete de 3 dias por modelo, **exportar a lista da rotina pro CCO** (copiar ou baixar .txt; quem é exportado conta como contatado) e **e-mail de teste** pra qualquer endereço, com o que está no editor.
+- **Modelos salvos** (disquete) de WhatsApp e de e-mail, por nicho: ao abrir um nicho, o modelo dele já vem selecionado.
+- Nova variável **{nome}**: primeiro nome do proprietário; sem nome, some junto com a vírgula ("Olá, {nome}, tudo bem?" → "Olá, tudo bem?").
+- Quando a empresa responde, o lead nasce com o nome/telefone/e-mail do proprietário (quando preenchidos) e guarda o contato da recepção e o CNPJ no resumo.
+
 ### Central de alertas — limpar
 
 - No sino do cabeçalho, cada alerta de sistema tem um **×** para limpar, e o topo ganha **Limpar tudo** (ou **Limpar aba**, na aba aberta). Some na hora, sem recarregar.

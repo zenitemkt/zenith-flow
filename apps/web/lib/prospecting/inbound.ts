@@ -61,11 +61,11 @@ export async function handleProspectEmailReply(event: { emailId: string; from: s
   let leadId: string | null = null;
   if (prospect && prospect.status !== "VIROU_LEAD" && prospect.status !== "DESQUALIFICADO") {
     if (OPT_OUT_REPLY.test(body)) {
-      await prisma.prospect.update({ where: { id: prospect.id }, data: { optOut: true, nextEmailAt: null, status: "DESQUALIFICADO" } });
+      await prisma.prospect.update({ where: { id: prospect.id }, data: { optOut: true, nextEmailAt: null, ownerNextEmailAt: null, status: "DESQUALIFICADO" } });
       outcome = "Pediu pra sair: saiu da lista.";
     } else {
       leadId = await convertProspectToLead(owner.agencyId, prospect.id, null);
-      await prisma.prospect.update({ where: { id: prospect.id }, data: { nextEmailAt: null } });
+      await prisma.prospect.update({ where: { id: prospect.id }, data: { nextEmailAt: null, ownerNextEmailAt: null } });
       outcome = "Virou lead no Comercial.";
     }
   } else if (prospect) {

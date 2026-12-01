@@ -1,9 +1,11 @@
 # Status de implementação — ZENITE MKT
 
-Última atualização: 2026-11-23.
+Última atualização: 2026-12-01.
 
 ## Implementado
 
+- **Prospecção: proprietário, WhatsApp e e-mail por botão (2026-12-01)**: migration `20261201120000_prospect_owner_templates` (campos do proprietário e de envio por destino em `prospect`, `routineDay`, tabela `prospect_template`). `/prospeccao` com abas Busca → Empresas → Rotina do dia → WhatsApp → E-mail. Rotina do dia persistida por dia (`fillDailyRoutine`/`getDailyRoutine`), dados do proprietário com auditoria (`prospect.owner.updated`) e entrada em `prospect_contact` (casa resposta de e-mail). WhatsApp manual em dois destinos (`markWhatsappSent` com `target: maps | owner`), e-mail só por botão (`sendProspectEmails`, `exportProspectEmails`, `sendProspectTestEmail`), modelos salvos por nicho (`/api/prospecting/templates`), imagens/anexos no R2 servidos por `/api/public/prospect-media` (chave com UUID). Cron da prospecção não envia mais e-mail. Ver `docs/DECISIONS.md` (2026-12-01).
+  - Testado: `vitest lib/prospecting` (23: `{nome}`, higienização do HTML, proprietário, modelos), `tsc --noEmit`, `next lint` e `next build`. Migration conferida com `prisma migrate diff` contra o schema anterior (banco local desligado). Sem teste de ponta a ponta com Resend/R2 reais: conferir com o botão "E-mail de teste" após o deploy.
 - **Robô de atendimento detectado por regra (2026-11-23)**: `lib/assistant/bot-detection.ts` roda no webhook antes da IA e antes de a resposta da prospecção virar lead. Marca `counterpartBot` quando chega menu com botões (tipo `unsupported`) numa conversa de prospecção, frase típica de menu ("mensagem inválida", "selecione uma das opções", "com qual setor você gostaria de falar", "atendimento automático"...) ou a mesma mensagem longa repetida. Depois disso, mensagens novas só ficam registradas (sem lead e sem resposta). Saudação/ausência do WhatsApp Business não conta. Botão **É robô** em Conversas marca na mão (com auditoria `assistant.counterpart_bot`); Empresas da prospecção mostra "Robô de atendimento". A ferramenta `detected_bot` da Milena continua para o resto.
   - Testado: `vitest lib/assistant/bot-detection.test.ts` (5) + `lib/assistant` e `lib/prospecting` (27), `tsc`, `lint`, `next build`.
   - **Não testado ao vivo**: que todo menu interativo de outra empresa chegue como `unsupported` (é o que o print mostra). Conversas anteriores a esta mudança (ex.: Imobiliária Naidelice) precisam do botão "É robô".

@@ -1429,3 +1429,15 @@ O `zenitehub` é estático, então não pode carregar no navegador a credencial 
 **Decisão**: o nicho é o próprio termo da busca, já gravado em `Prospect.segment` a cada importação. Não há tabela nova de categorias nem migration: toda busca cria o nicho sozinha e os resultados antigos entram nele. O filtro vai pela URL (`?nicho=`) nas abas Rotina do dia e Empresas. O limite diário de primeiros contatos no WhatsApp segue global. A aba Busca passou a ser a primeira e a padrão, porque é onde o trabalho começa.
 
 **Consequência**: termos diferentes para o mesmo ramo viram nichos separados. Se isso incomodar, o próximo passo é poder renomear/juntar nichos.
+
+## 2026-12-01 — Prospecção pelo proprietário, com envio só por botão
+
+**Contexto**: o telefone do Google Maps é quase sempre da recepção, que não repassa a mensagem (mais de 500 envios com retorno quase nulo). O dono aparece no cadastro público do CNPJ, consultado à mão, o que só dá pra fazer com uns 30 por dia.
+
+**Decisão**: a Rotina do dia vira uma lista fixa do dia (`Prospect.routineDay`), montada por botão com as empresas de maior nota que não receberam nada; quem entrou e não foi trabalhado volta a concorrer no dia seguinte. Cada empresa ganha dados do proprietário (CNPJ, nome, WhatsApp, e-mail) e cada canal passa a ter dois destinos independentes, empresa (Google) e proprietário, com o próprio primeiro contato e follow-up/lembrete de 3 dias. O envio de e-mail deixa de ser automático: só pelos botões, nos destinos escolhidos. Exportar a lista pro CCO marca o destino como contatado (`*ExportedAt`) e tira a empresa da sequência do sistema. Modelos de mensagem ficam em `prospect_template` (canal, nicho, textos, imagem/anexos); o "Padrão" não fica no banco e aproveita os textos antigos do JSON de configuração.
+
+**WhatsApp continua manual** (link `wa.me` pelo celular do número da Milena): o link só leva texto, então a imagem vai por "Copiar imagem" (PNG na área de transferência) e Ctrl+V no WhatsApp. A API oficial mandaria a imagem sozinha, mas o primeiro contato exige modelo aprovado pela Meta para cada texto, o que trava a edição livre por nicho; fica para depois, só para modelos aprovados.
+
+**Segurança**: o HTML do editor é higienizado por lista fechada (`sanitizeEmailHtml`) ao colar, ao salvar e ao enviar, e as variáveis entram escapadas. Imagens e anexos ficam no R2 privado sob `<agência>/prospecting/<uuid>-arquivo` e são servidos por rota pública (precisam abrir na caixa do destinatário), aceita só com esse formato de chave. Modelos só aceitam anexos com o prefixo da própria agência. Salvar proprietário, modelos e exportar lista gravam auditoria.
+
+**Consequência**: o limite diário de WhatsApp agora conta recepção e proprietário (padrão 60) e o de e-mail conta os dois destinos (padrão 100, o grátis do Resend). Quando o proprietário responde e vira lead, o lead nasce com os dados dele.

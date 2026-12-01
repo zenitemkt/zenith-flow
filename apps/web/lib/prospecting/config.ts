@@ -1,4 +1,4 @@
-import { DEFAULT_EMAIL_STEPS, DEFAULT_WHATSAPP_FOLLOW_UP, DEFAULT_WHATSAPP_OPENER } from "./copy";
+import { DEFAULT_WHATSAPP_FOLLOW_UP, DEFAULT_WHATSAPP_OPENER } from "./copy";
 
 export type AutoSearch = "off" | "weekly" | "daily";
 const AUTO_SEARCH: AutoSearch[] = ["off", "weekly", "daily"];
@@ -11,26 +11,23 @@ export interface ProspectingConfig {
   cities: string[];
   /** Máximo de empresas por combinação segmento + cidade em cada busca. */
   maxPerSearch: number;
-  /** Teto de envios por dia. */
+  /** Quantas empresas entram por dia na Rotina do dia (as de maior nota primeiro). */
+  routineSize: number;
+  /** Teto de envios por dia (WhatsApp conta recepção e proprietário; e-mail conta os dois também). */
   dailyLimits: { whatsapp: number; email: number };
   /** Busca automática no Google Maps (rotina das 7h): cada busca é cobrada no Apify. */
   autoSearch: AutoSearch;
-  /** Mensagem pronta do primeiro contato (enviada à mão pelo celular, como a Milena). */
+  /** Texto do modelo "Padrão" de WhatsApp (os modelos salvos ficam em `prospect_template`). */
   whatsappOpener: string;
-  /** Mensagem pronta do follow-up manual (3 dias depois, se não respondeu). */
   whatsappFollowUp: string;
+  /** E-mails saem só pelos botões da aba E-mail (sem envio automático). */
   email: {
-    enabled: boolean;
-    /** Rotina das 7h envia os e-mails do dia sozinha. Desligado = só pelo botão "Enviar e-mails de hoje". */
-    autoSend: boolean;
     /** Remetente (domínio verificado no Resend). Vazio = remetente padrão do sistema. */
     fromEmail: string;
     /** Endereço que recebe as respostas. Se for um endereço de recebimento do Resend, o sistema lê a resposta sozinho. */
     replyTo: string;
     /** Caixa da equipe pra onde as respostas recebidas pelo sistema são encaminhadas. */
     forwardTo: string;
-    /** Primeiro e-mail e lembrete 3 dias depois. */
-    steps: { subject: string; body: string }[];
   };
 }
 
@@ -42,11 +39,12 @@ export const DEFAULT_PROSPECTING_CONFIG: ProspectingConfig = {
   segments: [],
   cities: ["Americana, SP"],
   maxPerSearch: 30,
-  dailyLimits: { whatsapp: 30, email: 50 },
+  routineSize: 30,
+  dailyLimits: { whatsapp: 60, email: 100 },
   autoSearch: "off",
   whatsappOpener: DEFAULT_WHATSAPP_OPENER,
   whatsappFollowUp: DEFAULT_WHATSAPP_FOLLOW_UP,
-  email: { enabled: false, autoSend: false, fromEmail: "", replyTo: "", forwardTo: "", steps: DEFAULT_EMAIL_STEPS },
+  email: { fromEmail: "", replyTo: "", forwardTo: "" },
 };
 
 const MAX_ITEMS = 10;
@@ -68,25 +66,19 @@ export function mergeProspectingConfig(stored: unknown): ProspectingConfig {
   const limits = obj(s.dailyLimits);
   const mail = obj(s.email);
   const d = DEFAULT_PROSPECTING_CONFIG;
-  const storedSteps = Array.isArray(mail.steps) ? mail.steps : [];
   return {
     segments: cleanList(s.segments, d.segments),
     cities: cleanList(s.cities, d.cities),
     maxPerSearch: clamp(s.maxPerSearch, 5, 100, d.maxPerSearch),
-    dailyLimits: { whatsapp: clamp(limits.whatsapp, 0, 100, d.dailyLimits.whatsapp), email: clamp(limits.email, 0, 500, d.dailyLimits.email) },
+    routineSize: clamp(s.routineSize, 1, 100, d.routineSize),
+    dailyLimits: { whatsapp: clamp(limits.whatsapp, 0, 200, d.dailyLimits.whatsapp), email: clamp(limits.email, 0, 500, d.dailyLimits.email) },
     autoSearch: AUTO_SEARCH.includes(s.autoSearch as AutoSearch) ? (s.autoSearch as AutoSearch) : d.autoSearch,
     whatsappOpener: text(s.whatsappOpener, 1000, d.whatsappOpener),
     whatsappFollowUp: text(s.whatsappFollowUp, 1000, d.whatsappFollowUp),
     email: {
-      enabled: mail.enabled === true,
-      autoSend: mail.autoSend === true,
       fromEmail: email(mail.fromEmail),
       replyTo: email(mail.replyTo),
       forwardTo: email(mail.forwardTo),
-      steps: d.email.steps.map((fallback, i) => {
-        const step = obj(storedSteps[i]);
-        return { subject: text(step.subject, 150, fallback.subject), body: text(step.body, 4000, fallback.body) };
-      }),
     },
   };
 }
