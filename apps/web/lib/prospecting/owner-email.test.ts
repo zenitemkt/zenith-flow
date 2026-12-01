@@ -39,6 +39,13 @@ describe("HTML do e-mail", () => {
     expect(wrapProspectEmail(clean, "https://app/sair", "https://app.zenite.com")).toContain('src="https://app.zenite.com/api/public/prospect-media');
   });
 
+  it("guarda a largura escolhida da imagem, dentro do limite", () => {
+    const ok = sanitizeEmailHtml('<img src="https://cdn.com/a.png" width="320" style="width: 320px; height: auto;">');
+    expect(ok).toContain('width="320" style="width:320px;max-width:100%;height:auto"');
+    expect(sanitizeEmailHtml('<img src="https://cdn.com/a.png" width="99999">')).not.toContain("width=");
+    expect(sanitizeEmailHtml('<img src="https://cdn.com/a.png" width="50%">')).not.toContain("width=");
+  });
+
   it("escapa os dados da empresa ao trocar as variáveis", () => {
     const html = renderEmailHtml("<p>Olá, {nome}! Vi a {empresa}.</p>", escola, "", "JOÃO");
     expect(html).toBe("<p>Olá, João! Vi a Escola &lt;Arco-íris&gt;.</p>");

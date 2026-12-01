@@ -19,7 +19,11 @@ function attr(raw: string, name: string): string | null {
   return (match[1] ?? match[2] ?? match[3] ?? "").replace(/&amp;/g, "&").trim();
 }
 
-const SAFE_HREF = /^(https?:\/\/|mailto:|tel:)/i;
+/** Largura de imagem aceita no corpo do e-mail (o e-mail tem 560px de largura). */
+export const MIN_IMG_WIDTH = 40;
+export const MAX_IMG_WIDTH = 1200;
+
+const SAFE_HREF =/^(https?:\/\/|mailto:|tel:)/i;
 /** Imagem no corpo: https ou a rota pública do sistema (o editor grava o caminho relativo; vira absoluto no envio). */
 const SAFE_SRC = /^(https:\/\/|\/api\/public\/prospect-media\?k=)/i;
 
@@ -47,7 +51,12 @@ export function sanitizeEmailHtml(html: string): string {
       const src = attr(raw, "src");
       if (!src || !SAFE_SRC.test(src)) continue;
       const alt = attr(raw, "alt") ?? "";
-      out += `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;height:auto">`;
+      // Largura escolhida no editor (em px). O atributo `width` é o que o Outlook respeita; o style cobre o resto.
+      const width = Number(attr(raw, "width"));
+      const sized = Number.isInteger(width) && width >= MIN_IMG_WIDTH && width <= MAX_IMG_WIDTH;
+      out += sized
+        ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}" style="width:${width}px;max-width:100%;height:auto">`
+        : `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;height:auto">`;
     } else {
       out += `<${tag}>`;
     }
