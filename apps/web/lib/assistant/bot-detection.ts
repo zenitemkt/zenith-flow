@@ -14,7 +14,8 @@ const MENU_PATTERNS: RegExp[] = [
   /\b(clique|toque) (em )?(um|uma|no|na)? ?(dos |das )?(botoes|botao|opcoes|opcao)\b/,
   /\b(com qual|para qual|qual) (setor|departamento|area) (voce )?(gostaria|deseja|quer)/,
   /\b(digite|responda com) (apenas |somente )?(o numero|a opcao|um numero|o codigo)/,
-  /\b(atendimento|mensagem|resposta) automatic[ao]\b/,
+  // "* Mensagem automática *" é o rótulo da ausência/saudação do WhatsApp Business: não conta (Colégio Saber, 02/12).
+  /\batendimento automatico\b/,
   /\bsou (o|a) (assistente|atendente) virtual\b/,
   /\bmenu (principal|de opcoes|inicial)\b/,
   /\bpara voltar ao menu\b/,

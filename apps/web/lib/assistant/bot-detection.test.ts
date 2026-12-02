@@ -36,6 +36,7 @@ describe("detectCounterpartBot", () => {
       "Não tenho interesse, obrigado",
       "Qual o valor do site?",
       "Me informe o número do seu CNPJ",
+      "* Mensagem automática *\n\nPara assuntos relacionados aos colégios, por favor entrar em contato com os números abaixo:\n\nColégio Master (Hortolândia) - 19 97105-1043\nColégio Saber (Nova Odessa) - 19 2217-2994",
     ]) {
       expect(detectCounterpartBot(text(t), none), t).toBeNull();
     }
