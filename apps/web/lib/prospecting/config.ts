@@ -59,6 +59,17 @@ const cleanList = (value: unknown, fallback: string[]) =>
     : fallback;
 const text = (value: unknown, max: number, fallback: string) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback);
 const email = (value: unknown) => (typeof value === "string" && EMAIL_RE.test(value.trim()) ? value.trim() : "");
+/** Remetente: aceita `email@dominio` ou `Nome <email@dominio>` / `"Nome" <email@dominio>` (formato aceito pelo Resend). */
+const sender = (value: unknown) => {
+  if (typeof value !== "string") return "";
+  const v = value.trim();
+  if (EMAIL_RE.test(v)) return v;
+  const m = /^"?([^"<>]{1,60}?)"?\s*<([^<>]+)>$/.exec(v);
+  const addr = m?.[2]?.trim() ?? "";
+  if (!EMAIL_RE.test(addr)) return "";
+  const name = (m?.[1] ?? "").trim().replace(/"/g, "");
+  return name ? `"${name}" <${addr}>` : addr;
+};
 const obj = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 
 export function mergeProspectingConfig(stored: unknown): ProspectingConfig {
@@ -76,7 +87,7 @@ export function mergeProspectingConfig(stored: unknown): ProspectingConfig {
     whatsappOpener: text(s.whatsappOpener, 1000, d.whatsappOpener),
     whatsappFollowUp: text(s.whatsappFollowUp, 1000, d.whatsappFollowUp),
     email: {
-      fromEmail: email(mail.fromEmail),
+      fromEmail: sender(mail.fromEmail),
       replyTo: email(mail.replyTo),
       forwardTo: email(mail.forwardTo),
     },

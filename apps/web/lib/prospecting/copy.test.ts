@@ -88,6 +88,9 @@ describe("configuração", () => {
   it("valida e-mails, limites e tamanho da rotina", () => {
     const config = mergeProspectingConfig({ email: { enabled: true, autoSend: true, fromEmail: "invalido", replyTo: "eu@zenite.com" }, routineSize: 500, dailyLimits: { whatsapp: 60 } });
     expect(config.email).toEqual({ fromEmail: "", replyTo: "eu@zenite.com", forwardTo: "" });
+    expect(mergeProspectingConfig({ email: { fromEmail: '"Milena da Zenite Hub" <contato@prospeccao.hubzenite.com.br>' } }).email.fromEmail).toBe('"Milena da Zenite Hub" <contato@prospeccao.hubzenite.com.br>');
+    expect(mergeProspectingConfig({ email: { fromEmail: "Milena <contato@x.com.br>" } }).email.fromEmail).toBe('"Milena" <contato@x.com.br>');
+    expect(mergeProspectingConfig({ email: { fromEmail: "Milena <invalido>" } }).email.fromEmail).toBe("");
     expect(config.routineSize).toBe(100);
     expect(config.dailyLimits.whatsapp).toBe(60);
     expect(mergeProspectingConfig({}).routineSize).toBe(30);

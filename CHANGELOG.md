@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Prospecção — remetente com nome
+
+- **Remetente aceita nome de exibição**: `Milena da Zenite Hub <contato@dominio>` (com ou sem aspas no nome). Antes o valor era descartado sem aviso e o e-mail saía pelo remetente padrão do sistema.
+
 ### Prospecção — mensagem 3 pela dor, ritmo humano e funil
 
 - **Mensagem 3 muda conforme a dor da empresa**: sem site (oferece site), tem site mas sem Instagram (oferece redes sociais e anúncios) ou geral (tem site; Instagram sim ou não verificado). Todas passam autoridade (empresas de vários segmentos da região) e terminam com "posso te mostrar alguns trabalhos que a gente fez?", sem prometer portfólio do nicho.
