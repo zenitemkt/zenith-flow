@@ -76,7 +76,7 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
   const { draft, update } = editor;
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const preview = sample ? renderCopy(draft.body, sample, whatsappHook(sample), sample.ownerName ?? "Carlos") : draft.body;
+  const render = (text: string) => (sample ? renderCopy(text, sample, whatsappHook(sample), sample.ownerName ?? "Carlos") : text);
 
   async function pickImage(file: File | undefined) {
     if (!file) return;
@@ -96,12 +96,16 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
     <section className={`${CARD} flex flex-col gap-4`}>
       <div>
         <h2 className="text-sm font-semibold text-[#101828]">Mensagem</h2>
-        <p className="text-xs text-[#667085]">Escolha o modelo do nicho ou escreva um novo e salve no disquete. {"{nome}"} vira o primeiro nome do proprietário (some na mensagem da recepção).</p>
+        <p className="text-xs text-[#667085]">
+          Escolha o modelo do nicho ou escreva um novo e salve no disquete. {"{nome}"} vira o primeiro nome do proprietário (some na mensagem da recepção). Você manda só a primeira mensagem; as mensagens 2 e 3 saem sozinhas quando a pessoa responder. {"{gancho}"} muda conforme a empresa tem site ou não.
+        </p>
       </div>
       <TemplateHeader editor={editor} templates={templates} niches={niches} />
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-3">
-          <MessageField label="Primeira mensagem" value={draft.body} onChange={(body) => update({ body })} rows={5} />
+          <MessageField label="Primeira mensagem (você envia pelo botão)" value={draft.body} onChange={(body) => update({ body })} rows={2} />
+          <MessageField label="Mensagem 2: apresentação (sai sozinha assim que a pessoa responder)" value={draft.secondBody} onChange={(secondBody) => update({ secondBody })} rows={2} />
+          <MessageField label="Mensagem 3: gancho + pergunta final (sai uns 12 segundos depois da 2)" value={draft.thirdBody} onChange={(thirdBody) => update({ thirdBody })} rows={6} />
           <MessageField label="Follow-up (3 dias depois, se não respondeu)" value={draft.followUpBody} onChange={(followUpBody) => update({ followUpBody })} rows={3} />
         </div>
         <div className="flex flex-col gap-3">
@@ -139,8 +143,12 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
           )}
           <div className={LABEL}>
             <span>Prévia{sample ? ` (${sample.name})` : ""}</span>
-            <div className="rounded-lg bg-[#EFEAE2] p-3">
-              <WhatsappPreview text={preview} />
+            <div className="flex flex-col gap-2 rounded-lg bg-[#EFEAE2] p-3">
+              <WhatsappPreview text={render(draft.body)} />
+              <p className="text-center text-[10px] text-[#667085]">a pessoa responde, e o sistema manda:</p>
+              <WhatsappPreview text={render(draft.secondBody)} />
+              {draft.thirdBody.trim() && <WhatsappPreview text={render(draft.thirdBody)} />}
+              <p className="text-center text-[10px] text-[#667085]">resposta com interesse: Milena pausa e vocês assumem (tag Lead aquecido). Resposta negativa: desqualifica.</p>
             </div>
           </div>
         </div>
@@ -297,7 +305,7 @@ export function WhatsappWorkspace({
       <WhatsappTemplateEditor editor={editor} templates={templates} niches={niches} sample={routine[0] ?? null} />
 
       <p className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-[#475467]">
-        Envie pelo WhatsApp Business do número da Milena: Abrir WhatsApp, enviar e voltar pra clicar em Já enviei. Quem responder vira lead e a Milena assume. {template.imageKey ? imageHelp[template.imageMode] : ""}
+        Envie pelo WhatsApp Business do número da Milena: Abrir WhatsApp, enviar e voltar pra clicar em Já enviei. Sai só a primeira mensagem. Quem responder vira lead e recebe na hora as mensagens 2 e 3. Se a resposta à pergunta final for de interesse, a Milena pausa e a conversa aparece em Conversas com a tag Lead aquecido (e vocês recebem aviso); se for negativa, o lead é desqualificado. {template.imageKey ? imageHelp[template.imageMode] : ""}
       </p>
 
       <section className={CARD}>

@@ -1441,3 +1441,22 @@ O `zenitehub` é estático, então não pode carregar no navegador a credencial 
 **Segurança**: o HTML do editor é higienizado por lista fechada (`sanitizeEmailHtml`) ao colar, ao salvar e ao enviar, e as variáveis entram escapadas. Imagens e anexos ficam no R2 privado sob `<agência>/prospecting/<uuid>-arquivo` e são servidos por rota pública (precisam abrir na caixa do destinatário), aceita só com esse formato de chave. Modelos só aceitam anexos com o prefixo da própria agência. Salvar proprietário, modelos e exportar lista gravam auditoria.
 
 **Consequência**: o limite diário de WhatsApp agora conta recepção e proprietário (padrão 60) e o de e-mail conta os dois destinos (padrão 100, o grátis do Resend). Quando o proprietário responde e vira lead, o lead nasce com os dados dele.
+
+## 2026-12-01 — Prospecção: saudação curta, roteiro fixo e lead aquecido pra equipe
+
+**Contexto**: o primeiro contato no WhatsApp já trazia apresentação, gancho e pergunta numa mensagem só, com cara de disparo. O Kevin quer começar só com "Olá, {nome}! Tudo bem por aí? 😊". Se a Milena (IA) respondesse livremente ao "oi, tudo e você?", podia fugir do roteiro ("em que posso ajudar?"). E quem demonstra interesse deve ir direto pra ele ou pro Gabriel.
+
+**Decisão** (fluxo):
+1. A equipe manda a saudação à mão (`wa.me` pelo celular do número da Milena + "Já enviei"). Não usamos a API da Meta pro primeiro contato: fora da janela de 24 h só sai modelo aprovado e pago.
+2. Qualquer resposta dispara, **sem IA**, a mensagem 2 (apresentação) e, 12 s depois (`SCRIPT_GAP_MS`), a mensagem 3 (gancho de dor + "você já ouviu falar sobre isso? Posso te explicar melhor…?"). Textos do modelo de WhatsApp (`prospect_template.secondBody/thirdBody`), renderizados no "Já enviei" e guardados em `assistant_conversation.prospectScript`.
+3. A resposta à pergunta final é classificada (`classifyInterest`: Claude com uma palavra POSITIVO/NEGATIVO; sem chave ou com erro, regra de texto `negativeAnswer`). **Negativa** ("não", "agora não", "já tenho agência"…): desqualifica prospect e lead, tira da retomada, pausa a Milena, sem mandar mais nada. **Qualquer outra** (sim, pergunta, preço, dúvida): **lead aquecido**: Milena pausada (`mode: human`), tag "🔥 Lead aquecido" em Conversas (`classification: "aquecido"`), aviso no WhatsApp dos sócios e alerta no sino (`prospecting-warm:`). A equipe continua dali como se tivesse mandado as mensagens 2 e 3.
+4. Recusa clara já na resposta à saudação (`refusesContact`) desqualifica sem mandar o roteiro.
+
+**Como**: `assistant_conversation.prospectStage` (`script` → `sending` → `awaiting` → nulo). Cada passo trava com `updateMany` na etapa esperada (envio único com rodadas cruzadas); resposta que chega enquanto o roteiro sai é reprocessada na rodada seguinte. Falha no envio sai do roteiro e cai no caminho normal (mensagem de segurança, sócios).
+
+**Textos**:
+- `{gancho}` (WhatsApp) é o gancho de dor, só com o que o Maps mostra: sem site → "pesquisei aqui a {empresa} e não encontrei um site de vocês na internet."; com site → "já tem site, e dá pra fazer ele trabalhar bem mais a favor de vocês no Google" (não dá pra afirmar "mal ranqueado" sem checar). Em começo de frase ganha maiúscula. `{nome}` sumindo no começo da linha deixa a frase com maiúscula.
+- A mensagem 3 padrão diz "entre os primeiros resultados do Google", não "aparecer em primeiro": primeira posição não é garantível. O Kevin pode trocar no modelo.
+- Modelos salvos antes disso usam os textos padrão das mensagens 2 e 3 até alguém editar. O modelo **Padrão** sai sempre dos textos do código, não mais de `config.whatsappOpener/whatsappFollowUp` da antiga aba Contato.
+
+**Milena (IA)**: nas conversas de prospecção que voltarem pra ela ("Devolver para a Milena") entra a seção "Conversa de prospecção ativa" do prompt, com o resumo do cadastro (`lib/prospecting/brief.ts`), os 3 serviços, as etapas e as objeções. **Persona** (pedido explícito do Kevin, vale pra todas as conversas): conversa como alguém da equipe comercial, uns 23 anos, e nunca diz por conta própria que é IA. Se perguntarem de verdade, confirma ("sou a assistente virtual da Zenite, tô aqui pra agilizar o atendimento. Quer falar com alguém da equipe?") e chama `request_human` se a pessoa quiser. Nunca mente quando perguntada.

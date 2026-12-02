@@ -1,4 +1,4 @@
-import { DEFAULT_EMAIL_STEPS, DEFAULT_WHATSAPP_FOLLOW_UP, DEFAULT_WHATSAPP_OPENER } from "./copy";
+import { DEFAULT_EMAIL_STEPS, DEFAULT_WHATSAPP_FOLLOW_UP, DEFAULT_WHATSAPP_OPENER, DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD } from "./copy";
 import { sanitizeEmailHtml, textToEmailHtml } from "./email-html";
 
 /**
@@ -27,6 +27,9 @@ export interface ProspectTemplateData {
   subject: string;
   followUpSubject: string;
   body: string;
+  /** WhatsApp: mensagens 2 (apresentação) e 3 (gancho), que o sistema manda quando a pessoa responde a saudação. */
+  secondBody: string;
+  thirdBody: string;
   followUpBody: string;
   imageKey: string | null;
   imageMode: ImageMode;
@@ -37,7 +40,7 @@ export const MAX_ATTACHMENTS = 5;
 /** Soma dos anexos de um e-mail: provedores recusam acima de ~25MB e e-mail pesado cai no spam. */
 export const MAX_ATTACHMENTS_BYTES = 10 * 1024 * 1024;
 
-export function defaultTemplate(channel: TemplateChannel, opener = DEFAULT_WHATSAPP_OPENER, followUp = DEFAULT_WHATSAPP_FOLLOW_UP): ProspectTemplateData {
+export function defaultTemplate(channel: TemplateChannel): ProspectTemplateData {
   const [first, reminder] = DEFAULT_EMAIL_STEPS;
   return {
     id: DEFAULT_TEMPLATE_ID,
@@ -46,8 +49,10 @@ export function defaultTemplate(channel: TemplateChannel, opener = DEFAULT_WHATS
     segment: null,
     subject: channel === "email" ? first!.subject : "",
     followUpSubject: channel === "email" ? reminder!.subject : "",
-    body: channel === "email" ? textToEmailHtml(first!.body) : opener,
-    followUpBody: channel === "email" ? textToEmailHtml(reminder!.body) : followUp,
+    body: channel === "email" ? textToEmailHtml(first!.body) : DEFAULT_WHATSAPP_OPENER,
+    secondBody: channel === "email" ? "" : DEFAULT_WHATSAPP_SECOND,
+    thirdBody: channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD,
+    followUpBody: channel === "email" ? textToEmailHtml(reminder!.body) : DEFAULT_WHATSAPP_FOLLOW_UP,
     imageKey: null,
     imageMode: "caption",
     attachments: [],
@@ -67,9 +72,12 @@ export function parseTemplateInput(channel: TemplateChannel, input: unknown, age
   if (channel === "whatsapp") {
     const body = str(o.body, 2000);
     if (!body) return { error: "Escreva a primeira mensagem." };
+    const secondBody = str(o.secondBody, 2000);
+    if (!secondBody) return { error: "Escreva a mensagem 2 (apresentação que sai quando a pessoa responder)." };
+    const thirdBody = str(o.thirdBody, 2000);
     const imageKey = typeof o.imageKey === "string" && o.imageKey.startsWith(keyPrefix) ? o.imageKey : null;
     return {
-      data: { name, segment, subject: "", followUpSubject: "", body, followUpBody: str(o.followUpBody, 2000), imageKey, imageMode: o.imageMode === "separate" ? "separate" : "caption", attachments: [] },
+      data: { name, segment, subject: "", followUpSubject: "", body, secondBody, thirdBody, followUpBody: str(o.followUpBody, 2000), imageKey, imageMode: o.imageMode === "separate" ? "separate" : "caption", attachments: [] },
     };
   }
 
@@ -89,6 +97,8 @@ export function parseTemplateInput(channel: TemplateChannel, input: unknown, age
       subject,
       followUpSubject: str(o.followUpSubject, 150),
       body,
+      secondBody: "",
+      thirdBody: "",
       followUpBody: sanitizeEmailHtml(str(o.followUpBody, 50_000)),
       imageKey: null,
       imageMode: "caption",
@@ -106,6 +116,8 @@ export function toTemplateData(row: {
   subject: string | null;
   followUpSubject: string | null;
   body: string;
+  secondBody: string | null;
+  thirdBody: string | null;
   followUpBody: string | null;
   imageKey: string | null;
   imageMode: string | null;
@@ -119,6 +131,10 @@ export function toTemplateData(row: {
     subject: row.subject ?? "",
     followUpSubject: row.followUpSubject ?? "",
     body: row.body,
+    // Modelo salvo antes da mensagem 2 existir: usa o texto padrão até alguém editar.
+    secondBody: row.secondBody?.trim() || (row.channel === "email" ? "" : DEFAULT_WHATSAPP_SECOND),
+    // Mensagem 3 vazia de propósito = só a apresentação; nula (modelo antigo) = texto padrão.
+    thirdBody: row.thirdBody ?? (row.channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD),
     followUpBody: row.followUpBody ?? "",
     imageKey: row.imageKey,
     imageMode: row.imageMode === "separate" ? "separate" : "caption",

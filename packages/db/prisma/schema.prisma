@@ -3503,6 +3503,12 @@ model AssistantConversation {
   counterpartBot Boolean            @default(false)
   /// Conversa aberta pela prospecção automática (primeiro contato manual): ao responder, o prospect vira Lead.
   prospectId     String?
+  /// Roteiro da prospecção ainda não enviado (mensagens 2 e 3, já com as variáveis). Sai sozinho, sem IA,
+  /// na primeira resposta da pessoa à saudação; esvaziado na hora (garante envio único).
+  prospectScript String[]           @default([])
+  /// Etapa do roteiro: script (esperando a resposta à saudação) | sending | awaiting (esperando a resposta à
+  /// pergunta da mensagem 3: positiva vai pra equipe com a tag "aquecido", negativa desqualifica). Nulo = fora do roteiro.
+  prospectStage  String?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   messages       AssistantMessage[]
@@ -3622,6 +3628,9 @@ model ProspectTemplate {
   followUpSubject String?
   /// WhatsApp: texto com *negrito* e _itálico_. E-mail: HTML já higienizado.
   body            String
+  /// WhatsApp: mensagem 2 (apresentação) e 3 (gancho), que o sistema manda quando a pessoa responde a saudação.
+  secondBody      String?
+  thirdBody       String?
   followUpBody    String?
   /// WhatsApp: imagem (chave no R2) e como enviar ("caption" = imagem com legenda, "separate" = imagem e depois o texto).
   imageKey        String?

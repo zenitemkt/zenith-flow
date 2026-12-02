@@ -42,7 +42,9 @@ const CHANNEL_STYLE = {
   MESSENGER: { label: "Messenger", cls: "bg-[#EFF8FF] text-[#175CD3]", Icon: MessageCircle },
 } as const;
 
-const CLASS_LABEL: Record<string, string> = { icp: "No perfil", fora_icp: "Fora do perfil", vendedor: "Vendedor", indefinido: "Em triagem" };
+const CLASS_LABEL: Record<string, string> = { icp: "No perfil", fora_icp: "Fora do perfil", vendedor: "Vendedor", indefinido: "Em triagem", aquecido: "🔥 Lead aquecido", desqualificado: "Desqualificado" };
+/** Prospecção: "aquecido" pede que a equipe assuma, então chama atenção; "desqualificado" fica apagado. */
+const CLASS_STYLE: Record<string, string> = { aquecido: "bg-[#FEF0C7] font-semibold text-[#B54708]", desqualificado: "bg-[#F2F4F7] text-[#667085]" };
 
 function when(iso: string) {
   // Sempre no fuso de Brasília (servidor e navegador iguais, sem erro de hidratação).
@@ -215,7 +217,7 @@ export function InboxView({ items, selected, messages, followUp = null, channel 
                     <span className="text-[10px] text-[#98A2B3]">{i.account}</span>
                     {i.mode && !i.counterpartBot && <span className={`rounded-full px-1.5 text-[10px] font-medium ${i.mode === "bot" ? "bg-[#FFF4ED] text-[#C42100]" : "bg-[#F2F4F7] text-[#344054]"}`}>{i.mode === "bot" ? "Milena" : "Equipe"}</span>}
                     {i.counterpartBot && <span title="A Milena identificou um robô do outro lado e parou de responder" className="rounded-full bg-[#F2F4F7] px-1.5 text-[10px] font-medium text-[#344054]">Robô detectado</span>}
-                    {i.classification && <span className="rounded-full bg-[#EFF8FF] px-1.5 text-[10px] text-[#175CD3]">{CLASS_LABEL[i.classification] ?? i.classification}</span>}
+                    {i.classification && <span className={`rounded-full px-1.5 text-[10px] ${CLASS_STYLE[i.classification] ?? "bg-[#EFF8FF] text-[#175CD3]"}`}>{CLASS_LABEL[i.classification] ?? i.classification}</span>}
                   </div>
                 </Link>
               </li>
@@ -305,6 +307,9 @@ export function InboxView({ items, selected, messages, followUp = null, channel 
               )}
               {current.mode === "bot" && current.counterpartBot && (
                 <p className="mb-2 text-[11px] text-[#667085]">A Milena identificou um robô de atendimento do outro lado e parou de responder aqui. Clique em &quot;Religar a Milena&quot; se for engano.</p>
+              )}
+              {current.mode === "human" && current.classification === "aquecido" && (
+                <p className="mb-2 rounded-lg bg-[#FEF0C7] px-2 py-1.5 text-[11px] font-medium text-[#B54708]">Lead aquecido: respondeu com interesse depois da apresentação. A Milena pausou, continuem o atendimento daqui.</p>
               )}
               {current.mode === "bot" && !current.counterpartBot && <p className="mb-2 text-[11px] text-[#667085]">A Milena está respondendo. Se você mandar mensagem, a conversa passa para a equipe.</p>}
               <div className="flex items-end gap-2">

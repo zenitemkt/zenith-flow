@@ -15,7 +15,7 @@ describe("variável {nome}", () => {
   it("sem nome, some junto com a vírgula", () => {
     expect(fillName("Olá, {nome}, tudo bem?", "")).toBe("Olá, tudo bem?");
     expect(fillName("Oi {nome}!", "")).toBe("Oi!");
-    expect(fillName("{nome}, tudo bem?", "")).toBe("tudo bem?");
+    expect(fillName("{nome}, tudo bem?", "")).toBe("Tudo bem?");
     expect(fillName("<p>Olá, {nome}, tudo bem?</p>", "")).toBe("<p>Olá, tudo bem?</p>");
   });
 });

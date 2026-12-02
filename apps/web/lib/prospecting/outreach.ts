@@ -102,6 +102,13 @@ const waFields = (target: WhatsappTarget) =>
   target === "owner" ? ({ sent: "ownerWhatsappSentAt", followUp: "ownerWhatsappFollowUpAt" } as const) : ({ sent: "whatsappSentAt", followUp: "whatsappFollowUpAt" } as const);
 
 /** Texto do WhatsApp já personalizado (o {nome} só vale pro proprietário). */
+/**
+ * Nota "[sistema]" gravada no primeiro contato. A primeira mensagem é só a saudação; a apresentação
+ * (mensagem 2) e o gancho (mensagem 3) saem pelo sistema, sem IA, na primeira resposta da pessoa.
+ */
+export const PROSPECTING_NOTE = (who: string) =>
+  `[sistema] Conversa de prospecção ativa com ${who} e recebeu a primeira mensagem desta conversa, enviada pela equipe: só uma saudação, sem apresentação. Não pediu contato. Quando a pessoa responder, o sistema manda sozinho a sua apresentação e o gancho (aparecem no histórico como mensagens suas). A resposta seguinte é classificada pelo sistema: com interesse a equipe assume, sem interesse a conversa é encerrada. Se a conversa voltar pra você, não se apresente de novo e siga o roteiro de prospecção.`;
+
 export function whatsappTextFor(template: ProspectTemplateData, prospect: Prospect, target: WhatsappTarget, step: "first" | "followup"): string {
   const body = step === "followup" ? template.followUpBody || template.body : template.body;
   return renderCopy(body, prospect, whatsappHook(prospect), target === "owner" ? prospect.ownerName : null);
@@ -168,7 +175,10 @@ export async function markWhatsappSent(
   const profileName = owner && ownerName ? `${ownerName} (${prospect.name})` : prospect.name;
 
   const existing = await conversation();
-  const linking = { prospectId: prospect.id, profileName, mode: "bot", autoTakeoverAt: now, replyDueAt: null, failures: 0, followUpStage: 0, followUpOptOut: false };
+  // Mensagens 2 e 3 já renderizadas: saem sozinhas (sem IA) na primeira resposta da pessoa.
+  const render = (text: string) => renderCopy(text, prospect, whatsappHook(prospect), owner ? ownerName : null);
+  const prospectScript = [template.secondBody, template.thirdBody].map((t) => (t.trim() ? render(t) : "")).filter(Boolean);
+  const linking = { prospectId: prospect.id, profileName, prospectScript, prospectStage: prospectScript.length ? "script" : null, mode: "bot", autoTakeoverAt: now, replyDueAt: null, failures: 0, followUpStage: 0, followUpOptOut: false };
   const conv = existing
     ? await prisma.assistantConversation.update({ where: { id: existing.id }, data: linking })
     : await prisma.assistantConversation.create({ data: { agencyId, phone, ...linking } });
@@ -184,7 +194,7 @@ export async function markWhatsappSent(
       conversationId: conv.id,
       role: "user",
       createdAt: new Date(now.getTime() - 1),
-      content: `[sistema] Conversa de prospecção ativa com ${who} e recebeu a primeira mensagem desta conversa, enviada por você. Não pediu contato. Se responder, qualifique com calma, sem empurrar reunião logo de cara.`,
+      content: PROSPECTING_NOTE(who),
     },
   });
   // Ainda não chegou o eco do celular: registra o texto preparado (o eco depois só ganha o id da Meta).
@@ -415,7 +425,7 @@ export async function onProspectReply(agencyId: string, conv: { id: string; pros
  * Pediu pra parar (stop_follow_up da Milena) numa conversa de prospecção: sai da lista de vez e, se a
  * resposta já tinha virado lead, o lead é desqualificado — pedir pra parar não é engajamento.
  */
-export async function onProspectStop(agencyId: string, conv: { prospectId: string | null; leadId: string | null }): Promise<void> {
+export async function onProspectStop(agencyId: string, conv: { prospectId: string | null; leadId: string | null }, reason = "Prospecção: pediu pra não receber mais mensagens."): Promise<void> {
   if (!conv.prospectId) return;
   await prisma.prospect.updateMany({ where: { id: conv.prospectId, agencyId }, data: { optOut: true, nextEmailAt: null, ownerNextEmailAt: null, status: "DESQUALIFICADO" } });
   if (!conv.leadId) return;
@@ -423,8 +433,26 @@ export async function onProspectStop(agencyId: string, conv: { prospectId: strin
   if (!lead || lead.status === "DESQUALIFICADO" || lead.status === "CONVERTIDO") return;
   await prisma.$transaction([
     prisma.lead.update({ where: { id: conv.leadId }, data: { status: "DESQUALIFICADO" } }),
-    prisma.leadStatusHistory.create({ data: { leadId: conv.leadId, fromStatus: lead.status, toStatus: "DESQUALIFICADO", reason: "Prospecção: pediu pra não receber mais mensagens." } }),
+    prisma.leadStatusHistory.create({ data: { leadId: conv.leadId, fromStatus: lead.status, toStatus: "DESQUALIFICADO", reason } }),
   ]);
+}
+
+/**
+ * Roteiro da prospecção: resposta negativa (à saudação ou à pergunta da mensagem 3). Desqualifica
+ * prospect e lead, tira de qualquer retomada e pausa a Milena, sem mandar mais nada.
+ */
+export async function disqualifyProspectConversation(conv: { id: string; agencyId: string; prospectId: string | null; leadId: string | null }, reply: string): Promise<void> {
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "desqualificado", mode: "human", followUpOptOut: true, prospectStage: null, prospectScript: [], replyDueAt: null } });
+  await onProspectStop(conv.agencyId, conv, `Prospecção: respondeu sem interesse ("${reply.slice(0, 120)}").`);
+}
+
+/**
+ * Roteiro da prospecção: respondeu com interesse à pergunta da mensagem 3. Lead aquecido: a Milena
+ * pausa e a conversa ganha a tag "Lead aquecido" em Conversas (o prospect já virou lead ao responder).
+ * O aviso aos sócios (WhatsApp + sino) fica com quem chama, que tem a configuração da Milena.
+ */
+export async function markProspectWarm(conv: { id: string }): Promise<void> {
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "aquecido", mode: "human", prospectStage: null, prospectScript: [], replyDueAt: null } });
 }
 
 /**

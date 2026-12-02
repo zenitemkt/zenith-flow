@@ -13,7 +13,8 @@ const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : nul
  * Contato (`config.email.steps`, que continua no JSON salvo), pra ninguém perder o que escreveu.
  */
 export function defaultTemplateFor(channel: TemplateChannel, config: ProspectingConfig, rawConfig: unknown): ProspectTemplateData {
-  const base = defaultTemplate(channel, config.whatsappOpener, config.whatsappFollowUp);
+  // WhatsApp: sempre os textos padrão do código (saudação curta + mensagem 2), não o texto antigo da aba Contato.
+  const base = defaultTemplate(channel);
   if (channel !== "email") return base;
   const steps = Array.isArray(obj(obj(rawConfig).email).steps) ? (obj(obj(rawConfig).email).steps as unknown[]) : [];
   const [first, reminder] = [obj(steps[0]), obj(steps[1])];

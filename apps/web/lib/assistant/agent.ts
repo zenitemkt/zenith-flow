@@ -7,7 +7,10 @@ import { downloadMedia, sendText, transcribeAudio } from "./whatsapp";
 import { askPartnersApproval, notifyPartners } from "./notify";
 import { brtDateString, cancelMeeting, createMeeting, findFreeSlots, formatSlot } from "./calendar";
 import { raiseSystemAlert } from "@/lib/system-alerts";
-import { onProspectBotDetected, onProspectStop } from "@/lib/prospecting/outreach";
+import { disqualifyProspectConversation, markProspectWarm, onProspectBotDetected, onProspectStop } from "@/lib/prospecting/outreach";
+import { prospectBrief } from "@/lib/prospecting/brief";
+import { SCRIPT_GAP_MS, classifyInterest, refusesContact } from "@/lib/prospecting/script";
+import { phoneVariants } from "./form-outreach";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
@@ -33,6 +36,89 @@ export async function ensureLead(conversation: Conversation): Promise<string | n
   );
   await prisma.assistantConversation.update({ where: { id: conversation.id }, data: { leadId: result.lead.id } });
   return result.lead.id;
+}
+
+/** Mensagens da pessoa depois da nossa última fala (em ordem), sem as notas "[sistema]". */
+async function pendingReplies(conversationId: string): Promise<string[]> {
+  const recent = await prisma.assistantMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 10 });
+  const replies: string[] = [];
+  for (const m of recent) {
+    if (m.role !== "user") break;
+    if (!m.content.startsWith("[sistema]")) replies.unshift(m.content);
+  }
+  return replies;
+}
+
+/** Lead aquecido: pausa a Milena, marca a tag e avisa os sócios (WhatsApp + sino). */
+async function handOffWarmLead(conv: Conversation, config: AssistantConfig, replies: string[]): Promise<void> {
+  await markProspectWarm(conv);
+  const who = `${conv.profileName ?? "Contato da prospecção"} (+${conv.phone})`;
+  const said = replies.join(" / ").slice(0, 300);
+  await notifyPartners(config, `🔥 Lead aquecido na prospecção: ${who} respondeu "${said}". A ${config.name} pausou; assumam a conversa em Conversas.`).catch(() => false);
+  await raiseSystemAlert({
+    agencyId: conv.agencyId,
+    key: `prospecting-warm:${conv.id}`,
+    category: "AUTOMATION",
+    severity: "INFO",
+    title: `Lead aquecido: ${conv.profileName ?? `+${conv.phone}`}`,
+    detail: `Respondeu "${said}" depois da apresentação. A ${config.name} pausou: continuem o atendimento.`,
+    href: `/conversas?c=wa:${conv.id}`,
+  }).catch((e) => console.error("prospect_warm_alert_failed", conv.id, e));
+}
+
+/**
+ * Roteiro fixo da prospecção (sem IA). Devolve true quando o turno foi resolvido aqui.
+ * - script: resposta à saudação → mensagem 2, espera, mensagem 3 (recusa clara desqualifica sem mandar nada).
+ * - awaiting: resposta à pergunta da mensagem 3 → negativa desqualifica; o resto é lead aquecido pra equipe.
+ * Cada etapa é "travada" com updateMany na etapa esperada: duas rodadas cruzadas nunca mandam em dobro.
+ */
+async function runProspectScript(conv: Conversation, config: AssistantConfig): Promise<boolean> {
+  const stage = conv.prospectStage;
+  if (stage === "sending") return true; // outra rodada está mandando o roteiro; ela reprocessa o que chegar
+  const replies = await pendingReplies(conv.id);
+  if (!replies.length) return true;
+  const text = replies.join(" / ");
+
+  if (stage === "awaiting") {
+    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: "awaiting" }, data: { prospectStage: null } });
+    if (claimed.count === 0) return true;
+    if ((await classifyInterest(text, config.model)) === "negative") await disqualifyProspectConversation(conv, text);
+    else await handOffWarmLead(conv, config, replies);
+    return true;
+  }
+
+  if (stage !== "script") return false;
+  const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: "script" }, data: { prospectStage: "sending" } });
+  if (claimed.count === 0) return true;
+  if (refusesContact(text)) {
+    await disqualifyProspectConversation(conv, text);
+    return true;
+  }
+  try {
+    for (const [i, message] of conv.prospectScript.entries()) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, SCRIPT_GAP_MS));
+      const waMessageId = await sendText(conv.phone, message);
+      await prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "assistant", content: message, waMessageId } });
+    }
+  } catch (error) {
+    // Falhou no meio: sai do roteiro e a conversa segue pelo caminho normal (mensagem de segurança, sócios).
+    await prisma.assistantConversation.update({ where: { id: conv.id }, data: { prospectStage: null, prospectScript: [] } });
+    throw error;
+  }
+  // Se a pessoa escreveu enquanto o roteiro saía, essa resposta já é à pergunta: processa na próxima rodada.
+  const lastSent = await prisma.assistantMessage.findFirst({ where: { conversationId: conv.id, role: "assistant" }, orderBy: { createdAt: "desc" } });
+  const answeredMeanwhile = lastSent ? await prisma.assistantMessage.count({ where: { conversationId: conv.id, role: "user", createdAt: { gt: lastSent.createdAt } } }) : 0;
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { prospectStage: "awaiting", prospectScript: [], failures: 0, replyDueAt: answeredMeanwhile ? new Date() : null } });
+  return true;
+}
+
+/** Cadastro da prospecção (conversa aberta pelo "Já enviei"), pro roteiro de prospecção da Milena. */
+async function prospectContext(prospectId: string | null, agencyId: string, phone: string): Promise<string | null> {
+  if (!prospectId) return null;
+  const p = await prisma.prospect.findFirst({ where: { id: prospectId, agencyId } });
+  if (!p) return null;
+  const talkingToOwner = Boolean(p.ownerPhone && phoneVariants(p.ownerPhone).includes(phone));
+  return prospectBrief(p, talkingToOwner);
 }
 
 async function leadSummary(leadId: string | null): Promise<string | null> {
@@ -285,6 +371,7 @@ export async function runConversationTurn(conversationId: string): Promise<void>
   const now = new Date();
 
   try {
+    if (conv.prospectId && conv.prospectStage && (await runProspectScript(conv, config))) return;
     const leadId = await ensureLead(conv);
     const history = await prisma.assistantMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 30 });
     history.reverse();
@@ -308,6 +395,7 @@ export async function runConversationTurn(conversationId: string): Promise<void>
       now,
       profileName: conv.profileName,
       leadSummary: await leadSummary(leadId),
+      prospect: await prospectContext(conv.prospectId, conv.agencyId, conv.phone),
       classification: conv.classification,
       upcomingBooking: upcoming ? `${formatSlot(upcoming.startsAt)} (${upcoming.status})` : null,
     });

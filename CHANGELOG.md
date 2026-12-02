@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Prospecção — saudação curta, roteiro automático e lead aquecido
+
+- A primeira mensagem de WhatsApp agora é só a saudação: **"Olá, {nome}! Tudo bem por aí? 😊"** (sem nome, "Olá! Tudo bem por aí? 😊"). Continua saindo pelo botão Abrir WhatsApp + Já enviei.
+- Novos campos no modelo de WhatsApp: **Mensagem 2** (apresentação) e **Mensagem 3** (gancho + pergunta final). Quando a pessoa responde a saudação, o sistema manda a 2 na hora e a 3 uns 12 segundos depois, sempre iguais ao modelo. A prévia mostra a sequência.
+- O gancho muda conforme a empresa: sem site, "pesquisei aqui a {empresa} e não encontrei um site de vocês na internet".
+- Resposta à pergunta final: **com interesse** (ou qualquer pergunta), a Milena pausa, a conversa ganha a tag **🔥 Lead aquecido** em Conversas e vocês recebem aviso no WhatsApp e no sino. **Negativa**, o lead é desqualificado e não sai mais nada.
+- "Não tenho interesse" já na resposta à saudação desqualifica sem mandar o roteiro.
+- A Milena conversa como alguém da equipe e só diz que é assistente virtual se perguntarem; aí oferece falar com uma pessoa.
+
 ### Prospecção — proprietário, WhatsApp e e-mail por botão
 
 - Abas na ordem do fluxo: **Busca → Empresas → Rotina do dia → WhatsApp → E-mail**. A antiga aba Contato virou as abas WhatsApp e E-mail (links antigos `?aba=contato` abrem E-mail).
