@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Assistente — aviso de lead quente nos Avisos
+
+- **Chave "Lead quente da prospecção"** em Automações → Assistente → Avisos (ligada por padrão). Controla a mensagem no WhatsApp dos sócios quando a resposta à mensagem 3 é positiva e o lembrete de 15 minutos sem resposta. O sino aparece sempre.
+- Texto do aviso: "🔥 Lead quente aguardando resposta no WhatsApp…", lembrando que dá pra responder direto pelo WhatsApp Business da Milena.
+
 ### WhatsApp — emojis no link pronto
 
 - **Emojis chegam inteiros no WhatsApp**: os links com texto pronto (Prospecção, primeiro contato e retomada do Lead, retomada em Conversas, propostas, convites, NPS, aprovação de conteúdo) passam a usar `api.whatsapp.com/send` em vez de `wa.me`. O redirect do `wa.me` quebrava emojis como 😊 (apareciam como "�"). Tudo sai de um helper só, `buildWhatsappLink` em `lib/whatsapp.ts`.

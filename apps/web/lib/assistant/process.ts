@@ -182,7 +182,7 @@ async function nudgeIdleWarmLeads(now: Date): Promise<number> {
     const { config } = await loadAssistant(conv.agencyId);
     const who = conv.profileName ?? `+${conv.phone}`;
     const minutes = Math.round((now.getTime() - conv.warmAt!.getTime()) / 60_000);
-    await notifyPartners(config, `⏰ ${who} demonstrou interesse há ${minutes} min e ainda está sem resposta. Lead aquecido esfria rápido: respondam em Conversas.`).catch(() => false);
+    if (config.notifications.onWarmLead) await notifyPartners(config, `⏰ Lead quente sem resposta: ${who} demonstrou interesse há ${minutes} min. Lead quente esfria rápido: respondam pelo WhatsApp Business da ${config.name} ou em Conversas.`).catch(() => false);
     await raiseSystemAlert({
       agencyId: conv.agencyId,
       key: `prospecting-warm:${conv.id}`,

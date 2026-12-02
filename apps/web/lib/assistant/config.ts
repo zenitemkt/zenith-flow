@@ -71,6 +71,8 @@ export interface AssistantConfig {
     onHumanRequest: boolean;
     onBooking: boolean;
     onCancellation: boolean;
+    /** Lead quente da prospecção (resposta positiva à mensagem 3) e lembrete se ninguém responder em 15 min. */
+    onWarmLead: boolean;
   };
   payment: {
     provider: string;
@@ -142,6 +144,7 @@ export const DEFAULT_ASSISTANT_CONFIG: AssistantConfig = {
     onHumanRequest: true,
     onBooking: true,
     onCancellation: true,
+    onWarmLead: true,
   },
   payment: {
     provider: "",

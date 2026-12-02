@@ -1,3 +1,11 @@
+## 2026-12-02 — Aviso de lead quente controlado em Avisos
+
+**Contexto**: o aviso de lead aquecido aos sócios já saía sempre, mas não aparecia entre as chaves de Avisos, e o Kevin não tinha como saber que estava ligado.
+
+**Decisão**: `notifications.onWarmLead` (padrão `true`; `mergeAssistantConfig` preenche configs antigas) controla só o WhatsApp dos sócios, no aviso e no lembrete de 15 min. O alerta do sino sai sempre, como registro no sistema. Sem migration: a config é JSON.
+
+**Diagnóstico registrado**: o roteiro que "não saiu às 8h" em 02/12 não era o agendador. O "Já enviei" da noite não foi registrado; o eco da saudação chegou como fala da equipe e a conversa ficou em modo equipe (Milena não responde). Reenviar com "Já enviei" religou a conversa e as mensagens 2 e 3 saíram.
+
 ## 2026-11-24 — Limpar alertas da Central
 
 **Contexto**: alertas já lidos ficavam no sino; só dava para resolver um por um na página `/alertas`.

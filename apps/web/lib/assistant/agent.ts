@@ -54,7 +54,10 @@ async function handOffWarmLead(conv: Conversation, config: AssistantConfig, repl
   await markProspectWarm(conv);
   const who = `${conv.profileName ?? "Contato da prospecção"} (+${conv.phone})`;
   const said = replies.join(" / ").slice(0, 300);
-  await notifyPartners(config, `🔥 Lead aquecido na prospecção: ${who} respondeu "${said}". A ${config.name} pausou; assumam a conversa em Conversas.`).catch(() => false);
+  // WhatsApp dos sócios (chave "Lead quente" em Avisos); o sino sai sempre.
+  if (config.notifications.onWarmLead) {
+    await notifyPartners(config, `🔥 Lead quente aguardando resposta no WhatsApp: ${who} respondeu "${said}". A ${config.name} pausou; respondam pelo WhatsApp Business da ${config.name} ou em Conversas.`).catch(() => false);
+  }
   await raiseSystemAlert({
     agencyId: conv.agencyId,
     key: `prospecting-warm:${conv.id}`,

@@ -360,6 +360,7 @@ export function AssistantSettingsForm({ initialEnabled, initialConfig, calendars
                 <Toggle checked={n.onHumanRequest} onChange={(v) => set("notifications", { onHumanRequest: v })} label="Pedido de atendimento humano" />
                 <Toggle checked={n.onBooking} onChange={(v) => set("notifications", { onBooking: v })} label="Reunião agendada" />
                 <Toggle checked={n.onCancellation} onChange={(v) => set("notifications", { onCancellation: v })} label="Reunião desmarcada" />
+                <Toggle checked={n.onWarmLead} onChange={(v) => set("notifications", { onWarmLead: v })} label="Lead quente da prospecção (e lembrete após 15 min sem resposta)" />
               </>
             )}
 
