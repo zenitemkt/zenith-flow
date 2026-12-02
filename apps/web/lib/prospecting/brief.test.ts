@@ -4,7 +4,9 @@ import { mergeAssistantConfig } from "@/lib/assistant/config";
 import { prospectBrief } from "./brief";
 import { DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD } from "./copy";
 import { PROSPECTING_NOTE } from "./outreach";
-import { negativeAnswer, refusesContact } from "./script";
+import { inBusinessHours, negativeAnswer, nextBusinessMoment, refusesContact, scriptSendAt } from "./script";
+import { buildFunnel } from "./funnel";
+import { thirdMessageFor } from "./templates";
 import { defaultTemplate, parseTemplateInput, toTemplateData } from "./templates";
 
 const padaria = {
@@ -64,9 +66,43 @@ describe("roteiro de prospecção da Milena", () => {
     const ok = parseTemplateInput("whatsapp", { name: "Padaria", body: "Olá, {nome}!", secondBody: "Prazer!" }, "ag1");
     expect("data" in ok && ok.data.secondBody).toBe("Prazer!");
     const padrao = defaultTemplate("whatsapp");
-    const antigo = toTemplateData({ ...padrao, subject: null, followUpSubject: null, followUpBody: null, secondBody: null, thirdBody: null, imageKey: null, imageMode: null, attachments: [] });
+    const antigo = toTemplateData({ ...padrao, subject: null, followUpSubject: null, followUpBody: null, secondBody: null, thirdBody: null, thirdSocialBody: null, thirdGeneralBody: null, receptionBody: null, imageKey: null, imageMode: null, attachments: [] });
     expect(antigo.secondBody).toBe(DEFAULT_WHATSAPP_SECOND);
     expect(antigo.thirdBody).toBe(DEFAULT_WHATSAPP_THIRD);
-    expect(toTemplateData({ ...padrao, subject: null, followUpSubject: null, followUpBody: null, secondBody: "Oi", thirdBody: "", imageKey: null, imageMode: null, attachments: [] }).thirdBody).toBe("");
+    expect(toTemplateData({ ...padrao, subject: null, followUpSubject: null, followUpBody: null, secondBody: "Oi", thirdBody: "", thirdSocialBody: null, thirdGeneralBody: null, receptionBody: null, imageKey: null, imageMode: null, attachments: [] }).thirdBody).toBe("");
+  });
+
+  it("roteiro sai de 40 a 90 s depois no horário comercial; à noite, só às 8h", () => {
+    const tarde = new Date("2026-12-01T17:00:00Z"); // 14h em Brasília
+    expect(scriptSendAt(tarde, () => 0).getTime() - tarde.getTime()).toBe(40_000);
+    expect(scriptSendAt(tarde, () => 1).getTime() - tarde.getTime()).toBe(90_000);
+    const noite = new Date("2026-12-02T01:30:00Z"); // 22h30 de 01/12 em Brasília
+    expect(scriptSendAt(noite, () => 0).toISOString()).toBe("2026-12-02T11:00:00.000Z"); // 8h de 02/12
+    const madrugada = new Date("2026-12-02T08:00:00Z"); // 5h de 02/12
+    expect(nextBusinessMoment(madrugada).toISOString()).toBe("2026-12-02T11:00:00.000Z");
+    expect(scriptSendAt(madrugada, () => 1).toISOString()).toBe("2026-12-02T11:30:00.000Z");
+    expect(inBusinessHours(new Date("2026-12-01T22:59:00Z"))).toBe(true); // 19h59
+    expect(inBusinessHours(new Date("2026-12-01T23:00:00Z"))).toBe(false); // 20h
+  });
+
+  it("mensagem 3 certa pra cada dor", () => {
+    const t = defaultTemplate("whatsapp");
+    expect(thirdMessageFor(t, "site")).toBe(t.thirdBody);
+    expect(thirdMessageFor(t, "social")).toBe(t.thirdSocialBody);
+    expect(thirdMessageFor(t, "general")).toBe(t.thirdGeneralBody);
+    expect(thirdMessageFor(t, "reception")).toBe(t.receptionBody);
+  });
+
+  it("funil agrupa por dor, nicho e modelo", () => {
+    const o = (segment: string, templateId: string | null, pain: string | null, r: boolean, w: boolean, d = false, c = false) => ({ segment, templateId, pain, replied: r, warm: w, disqualified: d, client: c });
+    const funnel = buildFunnel(
+      [o("academia", "a", "site", true, true), o("academia", "a", "social", true, false, true), o("padaria", null, null, false, false), o("padaria", "b", "site", true, true, false, true)],
+      (id) => (id ? `Modelo ${id}` : "Sem registro"),
+    );
+    expect(funnel.total).toEqual({ label: "Total", sent: 4, replied: 3, warm: 2, disqualified: 1, clients: 1 });
+    expect(funnel.byPain.find((r) => r.label === "Sem site")).toMatchObject({ sent: 2, warm: 2 });
+    expect(funnel.byPain.find((r) => r.label === "Sem registro")).toMatchObject({ sent: 1 });
+    expect(funnel.byNiche.map((r) => r.label)).toEqual(["academia", "padaria"]);
+    expect(funnel.byTemplate.find((r) => r.label === "Modelo a")).toMatchObject({ sent: 2, replied: 2 });
   });
 });

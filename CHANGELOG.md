@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Prospecção — mensagem 3 pela dor, ritmo humano e funil
+
+- **Mensagem 3 muda conforme a dor da empresa**: sem site (oferece site), tem site mas sem Instagram (oferece redes sociais e anúncios) ou geral (tem site; Instagram sim ou não verificado). Todas passam autoridade (empresas de vários segmentos da região) e terminam com "posso te mostrar alguns trabalhos que a gente fez?", sem prometer portfólio do nicho.
+- **"Tem Instagram? Sim / Não / Não sei"** em cada empresa da aba WhatsApp, com atalho pra pesquisar no Google. Mostra qual mensagem 3 o dono vai receber.
+- **Recepção** (número do Google Maps) recebe outra mensagem 3: pede o contato de quem cuida do marketing. Quem passar o contato vira lead aquecido.
+- **Saudação com variações** (separadas por uma linha "---"); cada empresa recebe sempre a mesma. Padrão com 3 variações.
+- **Ritmo humano**: a mensagem 2 sai de 40 a 90 segundos depois da resposta; fora do horário comercial (20h às 8h), só às 8h.
+- **Lead aquecido sem resposta em 15 minutos** (no horário comercial): novo aviso no WhatsApp de vocês e no sino.
+- **Funil do WhatsApp** na aba WhatsApp: saudações, responderam, aquecidos, desqualificados e clientes, por dor, por nicho e por modelo.
+
 ### Prospecção — saudação curta, roteiro automático e lead aquecido
 
 - A primeira mensagem de WhatsApp agora é só a saudação: **"Olá, {nome}! Tudo bem por aí? 😊"** (sem nome, "Olá! Tudo bem por aí? 😊"). Continua saindo pelo botão Abrir WhatsApp + Já enviei.

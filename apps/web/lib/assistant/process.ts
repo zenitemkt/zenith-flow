@@ -4,6 +4,8 @@ import { nextAutoFollowUpWakeTimes, runAutoFollowUps } from "./auto-follow-up";
 import { formatSlot, formatTimeOnly } from "./calendar";
 import { firstName } from "./form-outreach";
 import { notifyPartners } from "./notify";
+import { raiseSystemAlert } from "@/lib/system-alerts";
+import { WARM_NUDGE_MS, inBusinessHours, nextBusinessMoment } from "@/lib/prospecting/script";
 import { sendButtonTemplate, sendButtons, sendText } from "./whatsapp";
 
 /** Agenda a resposta da assistente para daqui a `seconds` (cada mensagem nova empurra o prazo). */
@@ -72,6 +74,9 @@ export async function nextAssistantWorkAt(now = new Date()): Promise<Date[]> {
   ]);
   const candidates: Date[] = [];
   if (firstReply._min.replyDueAt) candidates.push(firstReply._min.replyDueAt);
+  // Lead aquecido ainda sem lembrete: acorda 15 min depois (fora do horário comercial, só às 8h).
+  const warm = await prisma.assistantConversation.aggregate({ where: { classification: "aquecido", mode: "human", warmAt: { not: null }, warmNudgedAt: null }, _min: { warmAt: true } });
+  if (warm._min.warmAt) candidates.push(nextBusinessMoment(new Date(Math.max(warm._min.warmAt.getTime() + WARM_NUDGE_MS, now.getTime() + 60_000))));
 
   const configs = new Map<string, Awaited<ReturnType<typeof loadAssistant>>>();
   const assistantOf = async (agencyId: string) => {
@@ -100,7 +105,7 @@ export async function nextAssistantWorkAt(now = new Date()): Promise<Date[]> {
 /** Rodada do agendador (chamada a cada minuto): respostas vencidas, aprovações expiradas, lembretes e aviso de início. */
 export async function processAssistantQueue(): Promise<Record<string, number>> {
   const now = new Date();
-  const stats = { replies: 0, expired: 0, reminders: 0, startNotices: 0, followUps: 0 };
+  const stats = { replies: 0, expired: 0, reminders: 0, startNotices: 0, followUps: 0, warmNudges: 0 };
 
   const due = await prisma.assistantConversation.findMany({ where: { replyDueAt: { lte: now }, mode: "bot", counterpartBot: false }, select: { id: true, replyDueAt: true }, take: 20 });
   for (const conv of due) {
@@ -153,5 +158,41 @@ export async function processAssistantQueue(): Promise<Record<string, number>> {
   }
 
   stats.followUps = (await runAutoFollowUps(now)).sent;
+  stats.warmNudges = await nudgeIdleWarmLeads(now);
   return stats;
+}
+
+/**
+ * Lead aquecido da prospecção esfria rápido: se ninguém da equipe respondeu em 15 min (no horário
+ * comercial), lembra os sócios uma vez no WhatsApp e no sino. Quem já respondeu só é marcado.
+ */
+async function nudgeIdleWarmLeads(now: Date): Promise<number> {
+  if (!inBusinessHours(now)) return 0;
+  const idle = await prisma.assistantConversation.findMany({
+    where: { classification: "aquecido", mode: "human", warmNudgedAt: null, warmAt: { lte: new Date(now.getTime() - WARM_NUDGE_MS) } },
+    select: { id: true, agencyId: true, phone: true, profileName: true, warmAt: true },
+    take: 20,
+  });
+  let sent = 0;
+  for (const conv of idle) {
+    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, warmNudgedAt: null }, data: { warmNudgedAt: now } });
+    if (claimed.count === 0) continue;
+    const answered = await prisma.assistantMessage.count({ where: { conversationId: conv.id, role: "partner", createdAt: { gt: conv.warmAt! } } });
+    if (answered) continue;
+    const { config } = await loadAssistant(conv.agencyId);
+    const who = conv.profileName ?? `+${conv.phone}`;
+    const minutes = Math.round((now.getTime() - conv.warmAt!.getTime()) / 60_000);
+    await notifyPartners(config, `⏰ ${who} demonstrou interesse há ${minutes} min e ainda está sem resposta. Lead aquecido esfria rápido: respondam em Conversas.`).catch(() => false);
+    await raiseSystemAlert({
+      agencyId: conv.agencyId,
+      key: `prospecting-warm:${conv.id}`,
+      category: "AUTOMATION",
+      severity: "WARNING",
+      title: `Lead aquecido sem resposta: ${who}`,
+      detail: `Demonstrou interesse há ${minutes} min e ninguém da equipe respondeu ainda.`,
+      href: `/conversas?c=wa:${conv.id}`,
+    }).catch((e) => console.error("prospect_warm_nudge_alert_failed", conv.id, e));
+    sent++;
+  }
+  return sent;
 }

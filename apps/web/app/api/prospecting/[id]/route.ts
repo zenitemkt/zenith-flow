@@ -17,6 +17,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const result = await saveProspectOwner(membership.agencyId, params.id, body?.owner, session.user.id);
     return "error" in result ? NextResponse.json(result, { status: 400 }) : NextResponse.json({ ok: true });
   }
+  if (action === "instagram") {
+    // Tem Instagram? true/false marcado à mão; null volta pra "não verificado". Decide a mensagem 3.
+    const value = body?.value === true ? true : body?.value === false ? false : null;
+    const result = await prisma.prospect.updateMany({ where: { id: params.id, agencyId: membership.agencyId }, data: { hasInstagram: value } });
+    return result.count ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Prospect não encontrado." }, { status: 404 });
+  }
   if (action === "unroutine") {
     return (await removeFromRoutine(membership.agencyId, params.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Prospect não encontrado." }, { status: 404 });
   }

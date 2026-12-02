@@ -1460,3 +1460,17 @@ O `zenitehub` é estático, então não pode carregar no navegador a credencial 
 - Modelos salvos antes disso usam os textos padrão das mensagens 2 e 3 até alguém editar. O modelo **Padrão** sai sempre dos textos do código, não mais de `config.whatsappOpener/whatsappFollowUp` da antiga aba Contato.
 
 **Milena (IA)**: nas conversas de prospecção que voltarem pra ela ("Devolver para a Milena") entra a seção "Conversa de prospecção ativa" do prompt, com o resumo do cadastro (`lib/prospecting/brief.ts`), os 3 serviços, as etapas e as objeções. **Persona** (pedido explícito do Kevin, vale pra todas as conversas): conversa como alguém da equipe comercial, uns 23 anos, e nunca diz por conta própria que é IA. Se perguntarem de verdade, confirma ("sou a assistente virtual da Zenite, tô aqui pra agilizar o atendimento. Quer falar com alguém da equipe?") e chama `request_human` se a pessoa quiser. Nunca mente quando perguntada.
+
+## 2026-12-01 — Prospecção: mensagem 3 pela dor, ritmo humano e funil
+
+**Contexto**: revisão do fluxo "como SDR" com o Kevin. Riscos: mensagem 3 longa e só sobre site, resposta instantânea (cara de robô), mensagens idênticas em série (risco pro número), pitch pra recepção, lead aquecido esfriando e nenhuma medida do que funciona.
+
+**Decisão**:
+- **Dor**: sem site → mensagem de site; tem site e marcado "sem Instagram" → redes sociais e anúncios; o resto (Instagram sim ou não verificado) → geral, que não afirma nada sobre o Instagram. O Instagram é marcado à mão (Sim/Não/Não sei). A raspagem automática de redes pela Apify (custo por empresa) ficou de fora até o Kevin aprovar o custo.
+- **Prova sem nicho**: a Zenite ainda não tem portfólio por segmento (o Kevin citou academia, escola infantil, transportadora, indústria, açaí, sorveteria, bike indoor). As mensagens citam "vários segmentos da região" e oferecem "alguns trabalhos que a gente fez", nunca um exemplo do mesmo nicho.
+- **Recepção**: mensagem 3 própria pedindo o contato de quem decide; qualquer resposta não negativa vai pra equipe como aquecido.
+- **Variações da saudação**: separadas por linha `---`, escolha estável por empresa (hash do id), pra tela e "Já enviei" baterem. Modelo antigo sem `---` continua inteiro.
+- **Ritmo**: mensagem 2 de 40 a 90 s depois da resposta; das 20h às 8h (Brasília) segura até 8h + até 30 min. Mensagem nova durante a espera não antecipa o envio.
+- **Lembrete**: lead aquecido sem mensagem da equipe em 15 min, só no horário comercial, uma vez (`warmNudgedAt`). O agendador acorda no próximo horário comercial, nunca a cada minuto de madrugada.
+- **Funil**: conta a partir de quem recebeu a saudação; resposta = conversa com mensagem da pessoa (sem robô); aquecido/desqualificado pela tag da conversa; cliente = lead convertido. Envios anteriores aparecem como "Sem registro" em dor e modelo.
+- **Revisão de lógica antes do deploy**: (1) resposta mandada entre a mensagem 2 e a 3 agora conta como resposta à pergunta (antes se perdia); (2) rodada que cai no meio do envio não deixa a conversa travada em `sending` (destrava depois de 5 min); (3) o aviso "respondeu e virou lead" da primeira resposta só sai quando não há roteiro ou a Milena está desligada, pra o aviso que importa ser o de lead aquecido; (4) mandar de novo pra uma conversa que já tinha tag (aquecido/desqualificado) limpa a tag e o lembrete. A retomada automática de 23h/3/7 dias continua valendo pra quem não respondeu a mensagem 3, e a resposta a ela também passa pela classificação.

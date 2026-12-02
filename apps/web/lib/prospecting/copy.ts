@@ -10,18 +10,50 @@ export interface ProspectCopyInput {
   website: string | null;
   rating: number | null;
   reviewCount: number | null;
+  /** Tem Instagram? Marcado à mão (nulo = não verificado). */
+  hasInstagram?: boolean | null;
 }
 
 const cityName = (city: string) => city.split(",")[0]!.trim();
 
 /**
- * Gancho de dor da mensagem 3 do WhatsApp, em minúscula pra vir depois do nome ("Carlos, pesquisei...").
- * Só afirma o que o Google Maps mostra: sem site é fato; com site, não dá pra dizer que está mal ranqueado.
+ * Dor da empresa, que escolhe a mensagem 3: sem site → site; tem site mas sem Instagram (marcado à mão)
+ * → rede social; tem os dois ou Instagram não verificado → geral (anúncios, sem afirmar o que não sabemos).
+ */
+export type ProspectPain = "site" | "social" | "general";
+
+export function prospectPain(p: Pick<ProspectCopyInput, "website" | "hasInstagram">): ProspectPain {
+  if (!p.website) return "site";
+  return p.hasInstagram === false ? "social" : "general";
+}
+
+export const PAIN_LABEL: Record<ProspectPain | "reception", string> = { site: "Sem site", social: "Sem Instagram", general: "Geral", reception: "Recepção" };
+
+/**
+ * {gancho} do WhatsApp (modelos antigos), em minúscula pra vir depois do nome ("Carlos, pesquisei...").
+ * Só afirma o que sabemos: sem site e sem Instagram (marcado à mão) são fatos; "mal ranqueado" não.
  */
 export function whatsappHook(p: ProspectCopyInput): string {
-  if (!p.website) return `pesquisei aqui a ${p.name} e não encontrei um site de vocês na internet.`;
-  return `vi que a ${p.name} já tem site, e dá pra fazer ele trabalhar bem mais a favor de vocês no Google.`;
+  const pain = prospectPain(p);
+  if (pain === "site") return `pesquisei aqui a ${p.name} e não encontrei um site de vocês na internet.`;
+  if (pain === "social") return `vi que a ${p.name} tem site, mas não encontrei o Instagram de vocês.`;
+  return `vi que a ${p.name} já tem site, e dá pra fazer a internet trazer bem mais cliente pra vocês.`;
 }
+
+/** Uma das variações separadas por uma linha só com "---", sempre a mesma pra mesma empresa (`seed`). */
+export function pickVariant(text: string, seed: string): string {
+  const variants = splitVariants(text);
+  if (variants.length <= 1) return variants[0] ?? text.trim();
+  let hash = 0;
+  for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return variants[hash % variants.length]!;
+}
+
+export const splitVariants = (text: string) =>
+  text
+    .split(/^[ \t]*---[ \t]*$/m)
+    .map((v) => v.trim())
+    .filter(Boolean);
 
 /** Gancho de e-mail, um pouco mais explicado. */
 export function emailHook(p: ProspectCopyInput): string {
@@ -60,18 +92,31 @@ export function renderCopy(template: string, p: ProspectCopyInput, hook: string,
     .trim();
 }
 
-/** Primeira mensagem: só a saudação, mandada à mão pelo botão. */
-export const DEFAULT_WHATSAPP_OPENER = "Olá, {nome}! Tudo bem por aí? 😊";
+/**
+ * Primeira mensagem: só a saudação, mandada à mão pelo botão. Variações separadas por uma linha "---";
+ * cada empresa recebe sempre a mesma (protege o número de mensagens idênticas em série).
+ */
+export const DEFAULT_WHATSAPP_OPENER = "Olá, {nome}! Tudo bem por aí? 😊\n---\nOi, {nome}, tudo certo? 😊\n---\nOlá, {nome}! Tudo bem? 😊";
 
-/** Mensagem 2: apresentação. O sistema manda sozinho (sem IA) assim que a pessoa responde a saudação. */
+/** Mensagem 2: apresentação. O sistema manda sozinho (sem IA) quando a pessoa responde a saudação. */
 export const DEFAULT_WHATSAPP_SECOND = "Prazer! Aqui é a Milena, da Zenite Marketing Hub, agência de marketing aqui de Americana 😊";
 
-/**
- * Mensagem 3: o gancho de dor, uns segundos depois da mensagem 2, terminando com a pergunta. A resposta
- * a ela decide: negativa desqualifica, qualquer outra vai pra equipe como lead aquecido.
+/*
+ * Mensagem 3 (uns 12 s depois da 2), uma por dor. Termina com uma pergunta de "sim" fácil (ver trabalhos
+ * nossos, de qualquer segmento). A resposta decide: negativa desqualifica, o resto vai pra equipe.
  */
 export const DEFAULT_WHATSAPP_THIRD =
-  "{gancho} A gente trabalha exatamente com isso: cria sites pensados pra colocar a empresa entre os primeiros resultados do Google. Já pensou alguém pesquisar {nicho} em {cidade} e encontrar vocês logo em primeiro?\n\nA gente também cuida de redes sociais e tráfego pago, que são aqueles anúncios patrocinados que você vê no Instagram e no Facebook 😉\n\n{nome}, você já ouviu falar sobre isso? Posso te explicar melhor como funciona e como a gente trabalha?";
+  "Pesquisei a {empresa} no Google e não encontrei um site de vocês. Hoje quem procura {nicho} em {cidade} costuma chamar quem aparece primeiro e passa mais confiança.\n\nA gente cria sites e cuida de redes sociais e anúncios pra empresas de vários segmentos aqui da região, de academia e escola infantil a transportadora e indústria.\n\n{nome}, posso te mostrar alguns sites que a gente fez?";
+
+export const DEFAULT_WHATSAPP_THIRD_SOCIAL =
+  "Vi que a {empresa} tem site, mas não encontrei o Instagram de vocês. Hoje muita gente procura {nicho} pelo Instagram antes de chamar, e quem aparece ali com conteúdo bom sai na frente.\n\nA gente cria sites e cuida de redes sociais e anúncios pra empresas de vários segmentos aqui da região, de academia e escola infantil a transportadora e indústria.\n\n{nome}, posso te mostrar alguns trabalhos que a gente fez?";
+
+export const DEFAULT_WHATSAPP_THIRD_GENERAL =
+  "Vi que a {empresa} já tem site, o que é um ótimo começo. O próximo passo costuma ser fazer a internet trazer cliente todo mês, com redes sociais bem cuidadas e anúncios no Instagram e no Google.\n\nA gente cria sites e cuida de redes sociais e anúncios pra empresas de vários segmentos aqui da região, de academia e escola infantil a transportadora e indústria.\n\n{nome}, posso te mostrar alguns trabalhos que a gente fez?";
+
+/** Mensagem 3 pro número do Google Maps (normalmente a recepção): chegar em quem decide. */
+export const DEFAULT_WHATSAPP_RECEPTION =
+  "Queria falar com quem cuida da divulgação e do marketing da {empresa}. É com você mesmo, ou consegue me passar o contato dessa pessoa?";
 
 export const DEFAULT_WHATSAPP_FOLLOW_UP = "Oi, {nome}! Tudo certo? Passando de novo por aqui 😊";
 

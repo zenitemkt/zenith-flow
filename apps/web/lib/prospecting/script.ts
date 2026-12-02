@@ -11,6 +11,37 @@
 /** Intervalo entre a mensagem 2 e a 3 (o Kevin pediu de 10 a 15 segundos). */
 export const SCRIPT_GAP_MS = 12_000;
 
+/** Horário comercial do roteiro (Brasília, UTC-3 o ano todo desde 2019). */
+const OPEN_HOUR = 8;
+const CLOSE_HOUR = 20;
+const BRT_OFFSET_MS = 3 * 3_600_000;
+
+/**
+ * Quando a mensagem 2 sai: de 40 a 90 s depois da resposta, como alguém que viu e foi digitar. Fora do
+ * horário comercial (antes das 8h ou a partir das 20h), segura até as 8h (+ até 30 min, pra não sair tudo junto).
+ * `random` entre 0 e 1 (injetável nos testes).
+ */
+export function scriptSendAt(now: Date, random: () => number = Math.random): Date {
+  if (inBusinessHours(now)) return new Date(now.getTime() + (40 + Math.round(random() * 50)) * 1000);
+  return new Date(nextBusinessMoment(now).getTime() + Math.round(random() * 30) * 60_000);
+}
+
+/** O próprio instante, se for horário comercial; senão as próximas 8h de Brasília. */
+export function nextBusinessMoment(at: Date): Date {
+  if (inBusinessHours(at)) return at;
+  const brt = new Date(at.getTime() - BRT_OFFSET_MS);
+  const nextDay = brt.getUTCHours() >= CLOSE_HOUR ? 1 : 0;
+  return new Date(Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate() + nextDay, OPEN_HOUR) + BRT_OFFSET_MS);
+}
+
+/** Lead aquecido sem resposta da equipe: lembrete depois de 15 min, só no horário comercial. */
+export const WARM_NUDGE_MS = 15 * 60_000;
+
+export function inBusinessHours(now: Date): boolean {
+  const hour = new Date(now.getTime() - BRT_OFFSET_MS).getUTCHours();
+  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+}
+
 const normalize = (text: string) =>
   text
     .toLowerCase()

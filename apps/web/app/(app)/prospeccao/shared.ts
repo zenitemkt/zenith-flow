@@ -46,6 +46,7 @@ export interface ClientProspect {
   ownerName: string | null;
   ownerPhone: string | null;
   ownerEmail: string | null;
+  hasInstagram: boolean | null;
   whatsappSentAt: string | null;
   whatsappFollowUpAt: string | null;
   ownerWhatsappSentAt: string | null;
@@ -78,6 +79,7 @@ export function toClientProspect(p: Prospect): ClientProspect {
     ownerName: p.ownerName,
     ownerPhone: p.ownerPhone,
     ownerEmail: p.ownerEmail,
+    hasInstagram: p.hasInstagram,
     whatsappSentAt: iso(p.whatsappSentAt),
     whatsappFollowUpAt: iso(p.whatsappFollowUpAt),
     ownerWhatsappSentAt: iso(p.ownerWhatsappSentAt),

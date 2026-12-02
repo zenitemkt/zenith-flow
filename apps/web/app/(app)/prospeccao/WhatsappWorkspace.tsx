@@ -4,8 +4,9 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bold, Check, Copy, ExternalLink, ImagePlus, Italic, Strikethrough, Trash2 } from "lucide-react";
 import { alertDialog } from "@/lib/dialogs";
-import { renderCopy, whatsappHook } from "@/lib/prospecting/copy";
-import { prospectMediaPath, type ImageMode, type ProspectTemplateData } from "@/lib/prospecting/templates";
+import { PAIN_LABEL, pickVariant, prospectPain, renderCopy, splitVariants, whatsappHook, type ProspectPain } from "@/lib/prospecting/copy";
+import type { FunnelRow, WhatsappFunnel } from "@/lib/prospecting/funnel";
+import { prospectMediaPath, thirdMessageFor, type ImageMode, type ProspectTemplateData } from "@/lib/prospecting/templates";
 import { TemplateHeader } from "./TemplateHeader";
 import { uploadProspectFile, useTemplateEditor } from "./useTemplateEditor";
 import { BTN, CARD, FIELD, LABEL, dateShort, formatPhone, isMobile, postJson, tempOf, type ClientProspect } from "./shared";
@@ -76,7 +77,10 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
   const { draft, update } = editor;
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const render = (text: string) => (sample ? renderCopy(text, sample, whatsappHook(sample), sample.ownerName ?? "Carlos") : text);
+  const [third, setThird] = useState<ProspectPain | "reception">(sample ? prospectPain(sample) : "site");
+  const ownerName = third === "reception" ? null : (sample?.ownerName ?? "Carlos");
+  const render = (text: string) => (sample ? renderCopy(text, sample, whatsappHook(sample), ownerName) : text);
+  const greetings = splitVariants(draft.body);
 
   async function pickImage(file: File | undefined) {
     if (!file) return;
@@ -97,15 +101,37 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
       <div>
         <h2 className="text-sm font-semibold text-[#101828]">Mensagem</h2>
         <p className="text-xs text-[#667085]">
-          Escolha o modelo do nicho ou escreva um novo e salve no disquete. {"{nome}"} vira o primeiro nome do proprietário (some na mensagem da recepção). Você manda só a primeira mensagem; as mensagens 2 e 3 saem sozinhas quando a pessoa responder. {"{gancho}"} muda conforme a empresa tem site ou não.
+          Escolha o modelo do nicho ou escreva um novo e salve no disquete. {"{nome}"} vira o primeiro nome do proprietário (some na mensagem da recepção). Você manda só a primeira mensagem; as mensagens 2 e 3 saem sozinhas quando a pessoa responder, com a 3 escolhida pela dor da empresa.
         </p>
       </div>
       <TemplateHeader editor={editor} templates={templates} niches={niches} />
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-3">
-          <MessageField label="Primeira mensagem (você envia pelo botão)" value={draft.body} onChange={(body) => update({ body })} rows={2} />
+          <MessageField
+            label={`Primeira mensagem (você envia pelo botão). Variações separadas por uma linha só com --- (${greetings.length} ${greetings.length === 1 ? "variação" : "variações"}; cada empresa recebe uma)`}
+            value={draft.body}
+            onChange={(body) => update({ body })}
+            rows={5}
+          />
           <MessageField label="Mensagem 2: apresentação (sai sozinha assim que a pessoa responder)" value={draft.secondBody} onChange={(secondBody) => update({ secondBody })} rows={2} />
-          <MessageField label="Mensagem 3: gancho + pergunta final (sai uns 12 segundos depois da 2)" value={draft.thirdBody} onChange={(thirdBody) => update({ thirdBody })} rows={6} />
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Mensagem 3 por dor">
+              <span className="mr-1 text-xs font-medium text-[#344054]">Mensagem 3 (uns 12 s depois da 2):</span>
+              {THIRD_TABS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={third === key}
+                  onClick={() => setThird(key)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${third === key ? "bg-[#FF2B00] text-white" : "bg-[#F2F4F7] text-[#475467] hover:bg-[#EAECF0]"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <MessageField label={THIRD_HELP[third]} value={thirdMessageFor(draft, third)} onChange={(v) => update({ [THIRD_FIELD[third]]: v })} rows={7} />
+          </div>
           <MessageField label="Follow-up (3 dias depois, se não respondeu)" value={draft.followUpBody} onChange={(followUpBody) => update({ followUpBody })} rows={3} />
         </div>
         <div className="flex flex-col gap-3">
@@ -144,10 +170,10 @@ function WhatsappTemplateEditor({ editor, templates, niches, sample }: { editor:
           <div className={LABEL}>
             <span>Prévia{sample ? ` (${sample.name})` : ""}</span>
             <div className="flex flex-col gap-2 rounded-lg bg-[#EFEAE2] p-3">
-              <WhatsappPreview text={render(draft.body)} />
-              <p className="text-center text-[10px] text-[#667085]">a pessoa responde, e o sistema manda:</p>
+              <WhatsappPreview text={render(sample ? pickVariant(draft.body, sample.id) : (greetings[0] ?? ""))} />
+              <p className="text-center text-[10px] text-[#667085]">a pessoa responde, e uns 40 a 90 s depois (fora do horário comercial, às 8h) o sistema manda:</p>
               <WhatsappPreview text={render(draft.secondBody)} />
-              {draft.thirdBody.trim() && <WhatsappPreview text={render(draft.thirdBody)} />}
+              {thirdMessageFor(draft, third).trim() && <WhatsappPreview text={render(thirdMessageFor(draft, third))} />}
               <p className="text-center text-[10px] text-[#667085]">resposta com interesse: Milena pausa e vocês assumem (tag Lead aquecido). Resposta negativa: desqualifica.</p>
             </div>
           </div>
@@ -190,7 +216,7 @@ function SendLine({ prospect, target, step, template }: { prospect: ClientProspe
   }
 
   const body = step === "followup" ? template.followUpBody || template.body : template.body;
-  const text = renderCopy(body, prospect, whatsappHook(prospect), owner ? prospect.ownerName : null);
+  const text = renderCopy(pickVariant(body, prospect.id), prospect, whatsappHook(prospect), owner ? prospect.ownerName : null);
   const withImage = step === "first" && Boolean(template.imageKey);
   // "Imagem e depois o texto": abre a conversa vazia (o texto colado junto da imagem viraria legenda).
   const url = `https://wa.me/${phone}${withImage && template.imageMode === "separate" ? "" : `?text=${encodeURIComponent(text)}`}`;
@@ -256,12 +282,132 @@ function ProspectBlock({ prospect, step, template, targets }: { prospect: Client
         {prospect.segment} · {prospect.city}
         {step === "followup" && " · follow-up"}
       </p>
+      {step === "first" && <PainLine prospect={prospect} />}
       <div className="mt-1 divide-y divide-dashed divide-[#EAECF0]">
         {targets.map((target) => (
           <SendLine key={target} prospect={prospect} target={target} step={step} template={template} />
         ))}
       </div>
     </li>
+  );
+}
+
+const THIRD_TABS: [ProspectPain | "reception", string][] = [
+  ["site", "Sem site"],
+  ["social", "Sem Instagram"],
+  ["general", "Geral"],
+  ["reception", "Recepção"],
+];
+const THIRD_FIELD = { site: "thirdBody", social: "thirdSocialBody", general: "thirdGeneralBody", reception: "receptionBody" } as const;
+const THIRD_HELP: Record<ProspectPain | "reception", string> = {
+  site: "Empresa sem site no Google Maps (proprietário)",
+  social: "Tem site, mas você marcou que não tem Instagram (proprietário)",
+  general: "Tem site e Instagram, ou Instagram não verificado (proprietário)",
+  reception: "Número do Google Maps (recepção): pede o contato de quem decide",
+};
+
+/** Qual mensagem 3 o proprietário vai receber e o "Tem Instagram?", que decide entre rede social e geral. */
+function PainLine({ prospect }: { prospect: ClientProspect }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const pain = prospectPain(prospect);
+  async function setInstagram(value: boolean | null) {
+    setBusy(true);
+    const { ok, data } = await postJson(`/api/prospecting/${prospect.id}`, { action: "instagram", value }, "PATCH");
+    setBusy(false);
+    if (!ok) return void alertDialog(String(data?.error ?? "Não foi possível salvar."), { title: "Não salvou" });
+    router.refresh();
+  }
+  const opt = (value: boolean | null, label: string) => (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void setInstagram(value)}
+      className={`rounded px-1.5 py-0.5 ${prospect.hasInstagram === value ? "bg-[#344054] text-white" : "text-[#475467] hover:bg-[#F2F4F7]"}`}
+    >
+      {label}
+    </button>
+  );
+  const instagramSearch = `https://www.google.com/search?q=${encodeURIComponent(`${prospect.name} ${prospect.city.split(",")[0]} instagram`)}`;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#667085]">
+      <span>
+        Mensagem 3 pro dono: <span className="font-semibold text-[#344054]">{PAIN_LABEL[pain]}</span>
+      </span>
+      {prospect.website && (
+        <span className="inline-flex items-center gap-1">
+          <a href={instagramSearch} target="_blank" rel="noopener noreferrer" className="hover:underline">
+            Tem Instagram?
+          </a>
+          {opt(true, "Sim")}
+          {opt(false, "Não")}
+          {opt(null, "Não sei")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");
+
+/** Funil do WhatsApp: qual nicho, modelo e dor trazem resposta e lead aquecido. */
+function FunnelPanel({ funnel }: { funnel: WhatsappFunnel }) {
+  const [by, setBy] = useState<"byNiche" | "byTemplate" | "byPain">("byPain");
+  const rows: FunnelRow[] = funnel[by];
+  return (
+    <section className={CARD}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-[#101828]">Funil do WhatsApp</h2>
+        <div className="flex gap-1 text-[11px]">
+          {(
+            [
+              ["byPain", "Por dor"],
+              ["byNiche", "Por nicho"],
+              ["byTemplate", "Por modelo"],
+            ] as const
+          ).map(([key, label]) => (
+            <button key={key} type="button" onClick={() => setBy(key)} className={`rounded-full px-2.5 py-1 font-medium ${by === key ? "bg-[#344054] text-white" : "bg-[#F2F4F7] text-[#475467]"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {funnel.total.sent === 0 ? (
+        <p className="py-2 text-sm text-[#667085]">Ainda sem primeiros contatos registrados.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-[11px] text-[#667085]">
+              <tr>
+                <th className="py-1.5 pr-3 font-medium"> </th>
+                <th className="py-1.5 pr-3 font-medium">Saudações</th>
+                <th className="py-1.5 pr-3 font-medium">Responderam</th>
+                <th className="py-1.5 pr-3 font-medium">Aquecidos</th>
+                <th className="py-1.5 pr-3 font-medium">Desqualificados</th>
+                <th className="py-1.5 font-medium">Clientes</th>
+              </tr>
+            </thead>
+            <tbody className="text-[#344054]">
+              {[...rows, funnel.total].map((row, i) => (
+                <tr key={`${row.label}-${i}`} className={i === rows.length ? "border-t border-[#EAECF0] font-semibold" : "border-t border-[#F2F4F7]"}>
+                  <td className="py-1.5 pr-3">{row.label}</td>
+                  <td className="py-1.5 pr-3">{row.sent}</td>
+                  <td className="py-1.5 pr-3">
+                    {row.replied} <span className="text-[#98A2B3]">{pct(row.replied, row.sent)}</span>
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    {row.warm} <span className="text-[#98A2B3]">{pct(row.warm, row.sent)}</span>
+                  </td>
+                  <td className="py-1.5 pr-3">{row.disqualified}</td>
+                  <td className="py-1.5">{row.clients}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-[11px] text-[#98A2B3]">Porcentagens sobre as saudações enviadas. Envios anteriores a esta versão aparecem como &quot;Sem registro&quot; em dor e modelo.</p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -272,6 +418,7 @@ const imageHelp: Record<ImageMode, string> = {
 
 /** Aba WhatsApp: modelo de mensagem + envio manual por empresa, pro proprietário e/ou pra recepção (Maps). */
 export function WhatsappWorkspace({
+  funnel,
   routine,
   followUps,
   templates,
@@ -280,6 +427,7 @@ export function WhatsappWorkspace({
   sentToday,
   limit,
 }: {
+  funnel: WhatsappFunnel;
   routine: ClientProspect[];
   followUps: ClientProspect[];
   templates: ProspectTemplateData[];
@@ -341,6 +489,8 @@ export function WhatsappWorkspace({
           <p className="py-3 text-sm text-[#667085]">Nenhum follow-up pra hoje.</p>
         )}
       </section>
+
+      <FunnelPanel funnel={funnel} />
     </div>
   );
 }

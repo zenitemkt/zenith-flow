@@ -7,6 +7,7 @@ import { mergeProspectingConfig, type ProspectingConfig } from "@/lib/prospectin
 import { MAX_SEARCH_COMBINATIONS } from "@/lib/prospecting/search";
 import { countEmailReminders, firstEmailDue, getDailyRoutine, getWhatsappFollowUps, sentToday } from "@/lib/prospecting/outreach";
 import { listTemplates } from "@/lib/prospecting/template-store";
+import { getWhatsappFunnel } from "@/lib/prospecting/funnel";
 import { pickTemplate } from "@/lib/prospecting/templates";
 import { ProspectingSettingsForm } from "./ProspectingSettingsForm";
 import { ProspectSearchButton } from "./ProspectSearchButton";
@@ -302,8 +303,10 @@ async function WhatsappTab({ agencyId, config, rawConfig, nicho, niches }: { age
     listTemplates(agencyId, "whatsapp", config, rawConfig),
     sentToday(agencyId, now),
   ]);
+  const funnel = await getWhatsappFunnel(agencyId, new Map(templates.map((t) => [t.id, t.name])));
   return (
     <WhatsappWorkspace
+      funnel={funnel}
       routine={routine.filter((p) => !p.optOut && (p.status === "NOVO" || p.status === "CONTATADO")).map(toClientProspect)}
       followUps={followUps.map(toClientProspect)}
       templates={templates}

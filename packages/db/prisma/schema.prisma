@@ -3482,37 +3482,42 @@ model AssistantSettings {
 
 /// Uma conversa por telefone. `replyDueAt` implementa a espera depois da última mensagem da pessoa.
 model AssistantConversation {
-  id             String             @id @default(cuid())
-  agencyId       String
-  agency         Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  phone          String
-  profileName    String?
-  leadId         String?
-  mode           String             @default("bot") // bot | human
-  classification String? // icp | fora_icp | vendedor | indefinido
-  replyDueAt     DateTime?
-  lastInboundAt  DateTime?
+  id                  String             @id @default(cuid())
+  agencyId            String
+  agency              Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  phone               String
+  profileName         String?
+  leadId              String?
+  mode                String             @default("bot") // bot | human
+  classification      String? // icp | fora_icp | vendedor | indefinido
+  replyDueAt          DateTime?
+  lastInboundAt       DateTime?
   /// Primeira mensagem mandada pela equipe no celular; a Milena assume quando o contato responder.
-  autoTakeoverAt DateTime?
-  failures       Int                @default(0)
+  autoTakeoverAt      DateTime?
+  failures            Int                @default(0)
   /// Retomada automática de lead silencioso (23h/3 dias/7 dias) — 0 = nenhuma ainda enviada. Zera quando a pessoa responde.
-  followUpStage  Int                @default(0)
+  followUpStage       Int                @default(0)
   /// A pessoa pediu pra não receber mais mensagem (ou foi grosseira dispensando o contato) — nunca mais entra na retomada automática.
-  followUpOptOut Boolean            @default(false)
+  followUpOptOut      Boolean            @default(false)
   /// A Milena identificou que quem responde é um robô de atendimento (menu automático de outra empresa), não uma pessoa — nunca mais manda mensagem aqui.
-  counterpartBot Boolean            @default(false)
+  counterpartBot      Boolean            @default(false)
   /// Conversa aberta pela prospecção automática (primeiro contato manual): ao responder, o prospect vira Lead.
-  prospectId     String?
+  prospectId          String?
   /// Roteiro da prospecção ainda não enviado (mensagens 2 e 3, já com as variáveis). Sai sozinho, sem IA,
   /// na primeira resposta da pessoa à saudação; esvaziado na hora (garante envio único).
-  prospectScript String[]           @default([])
+  prospectScript      String[]           @default([])
   /// Etapa do roteiro: script (esperando a resposta à saudação) | sending | awaiting (esperando a resposta à
   /// pergunta da mensagem 3: positiva vai pra equipe com a tag "aquecido", negativa desqualifica). Nulo = fora do roteiro.
-  prospectStage  String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  messages       AssistantMessage[]
-  bookings       AssistantBooking[]
+  prospectStage       String?
+  /// Quando o roteiro sai (atraso de 40 a 90 s, e fora do horário comercial só às 8h).
+  prospectScriptDueAt DateTime?
+  /// Lead aquecido: quando virou e quando a equipe foi lembrada por não ter respondido em 15 min.
+  warmAt              DateTime?
+  warmNudgedAt        DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  messages            AssistantMessage[]
+  bookings            AssistantBooking[]
 
   @@unique([agencyId, phone])
   @@index([replyDueAt])
@@ -3599,6 +3604,11 @@ model Prospect {
   ownerNextEmailAt        DateTime?
   ownerEmailTemplateId    String?
   ownerEmailExportedAt    DateTime?
+  /// Tem Instagram? Marcado à mão na aba WhatsApp (nulo = não verificado). Decide a dor da mensagem 3.
+  hasInstagram            Boolean?
+  /// Modelo de WhatsApp e dor (site | social | general | reception) do primeiro contato, pro funil.
+  whatsappTemplateId      String?
+  whatsappPain            String?
   /// Dia (Brasília) em que a empresa entrou na Rotina do dia.
   routineDay              DateTime?           @db.Date
   /// Preenchido quando o prospect engaja e vira Lead no Comercial.
@@ -3615,31 +3625,36 @@ model Prospect {
 
 /// Modelos salvos de mensagem da prospecção (WhatsApp ou e-mail), normalmente um por nicho.
 model ProspectTemplate {
-  id              String   @id @default(cuid())
-  agencyId        String
-  agency          Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  id               String   @id @default(cuid())
+  agencyId         String
+  agency           Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   /// whatsapp | email
-  channel         String
-  name            String
+  channel          String
+  name             String
   /// Nicho (termo buscado) em que o modelo vem selecionado.
-  segment         String?
+  segment          String?
   /// E-mail: assunto do primeiro e-mail e do lembrete.
-  subject         String?
-  followUpSubject String?
+  subject          String?
+  followUpSubject  String?
   /// WhatsApp: texto com *negrito* e _itálico_. E-mail: HTML já higienizado.
-  body            String
+  body             String
   /// WhatsApp: mensagem 2 (apresentação) e 3 (gancho), que o sistema manda quando a pessoa responde a saudação.
-  secondBody      String?
-  thirdBody       String?
-  followUpBody    String?
+  secondBody       String?
+  /// Mensagem 3 por dor: sem site (thirdBody), tem site mas sem Instagram (thirdSocialBody), os dois ou não verificado (thirdGeneralBody).
+  thirdBody        String?
+  thirdSocialBody  String?
+  thirdGeneralBody String?
+  /// Mensagem 3 quando o contato é o número do Google Maps (recepção): pede o contato de quem cuida do marketing.
+  receptionBody    String?
+  followUpBody     String?
   /// WhatsApp: imagem (chave no R2) e como enviar ("caption" = imagem com legenda, "separate" = imagem e depois o texto).
-  imageKey        String?
-  imageMode       String?
+  imageKey         String?
+  imageMode        String?
   /// E-mail: anexos [{ key, fileName, contentType, sizeBytes }].
-  attachments     Json?
-  createdById     String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  attachments      Json?
+  createdById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@unique([agencyId, channel, name])
   @@index([agencyId, channel])

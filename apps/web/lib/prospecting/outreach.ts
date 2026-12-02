@@ -5,12 +5,12 @@ import { isMobileBr, phoneVariants } from "@/lib/assistant/form-outreach";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { getAppBaseUrl } from "@/lib/meta-ads";
 import { EMAIL_FOLLOW_UP_DAYS, WHATSAPP_FOLLOW_UP_DAYS, mergeProspectingConfig } from "./config";
-import { emailHook, renderCopy, whatsappHook } from "./copy";
+import { emailHook, pickVariant, prospectPain, renderCopy, whatsappHook } from "./copy";
 import { emailHtmlToText, renderEmailHtml, renderEmailSubject, wrapProspectEmail } from "./email-html";
 import { signProspectMediaRead } from "./media-server";
 import { convertProspectToLead } from "./search";
 import { listTemplates, resolveTemplate } from "./template-store";
-import type { ProspectTemplateData } from "./templates";
+import { thirdMessageFor, type ProspectTemplateData } from "./templates";
 
 type Channel = "whatsapp" | "email";
 /** WhatsApp: número do Google Maps (recepção) ou do proprietário. */
@@ -101,7 +101,6 @@ export const whatsappLink = (phone: string, text: string) => `https://wa.me/${ph
 const waFields = (target: WhatsappTarget) =>
   target === "owner" ? ({ sent: "ownerWhatsappSentAt", followUp: "ownerWhatsappFollowUpAt" } as const) : ({ sent: "whatsappSentAt", followUp: "whatsappFollowUpAt" } as const);
 
-/** Texto do WhatsApp já personalizado (o {nome} só vale pro proprietário). */
 /**
  * Nota "[sistema]" gravada no primeiro contato. A primeira mensagem é só a saudação; a apresentação
  * (mensagem 2) e o gancho (mensagem 3) saem pelo sistema, sem IA, na primeira resposta da pessoa.
@@ -109,9 +108,13 @@ const waFields = (target: WhatsappTarget) =>
 export const PROSPECTING_NOTE = (who: string) =>
   `[sistema] Conversa de prospecção ativa com ${who} e recebeu a primeira mensagem desta conversa, enviada pela equipe: só uma saudação, sem apresentação. Não pediu contato. Quando a pessoa responder, o sistema manda sozinho a sua apresentação e o gancho (aparecem no histórico como mensagens suas). A resposta seguinte é classificada pelo sistema: com interesse a equipe assume, sem interesse a conversa é encerrada. Se a conversa voltar pra você, não se apresente de novo e siga o roteiro de prospecção.`;
 
+/**
+ * Texto do WhatsApp já personalizado (o {nome} só vale pro proprietário). Com variações ("---"), cada
+ * empresa recebe sempre a mesma: a tela e o "Já enviei" chegam no mesmo texto.
+ */
 export function whatsappTextFor(template: ProspectTemplateData, prospect: Prospect, target: WhatsappTarget, step: "first" | "followup"): string {
   const body = step === "followup" ? template.followUpBody || template.body : template.body;
-  return renderCopy(body, prospect, whatsappHook(prospect), target === "owner" ? prospect.ownerName : null);
+  return renderCopy(pickVariant(body, prospect.id), prospect, whatsappHook(prospect), target === "owner" ? prospect.ownerName : null);
 }
 
 /** Follow-ups vencidos (3 dias sem resposta), de qualquer dia: cada destino tem o seu. */
@@ -175,10 +178,12 @@ export async function markWhatsappSent(
   const profileName = owner && ownerName ? `${ownerName} (${prospect.name})` : prospect.name;
 
   const existing = await conversation();
-  // Mensagens 2 e 3 já renderizadas: saem sozinhas (sem IA) na primeira resposta da pessoa.
+  // Mensagens 2 e 3 já renderizadas: saem sozinhas (sem IA) na primeira resposta da pessoa. A 3 é a da dor
+  // da empresa (dono) ou a que pede o contato de quem decide (recepção).
+  const pain = owner ? prospectPain(prospect) : "reception";
   const render = (text: string) => renderCopy(text, prospect, whatsappHook(prospect), owner ? ownerName : null);
-  const prospectScript = [template.secondBody, template.thirdBody].map((t) => (t.trim() ? render(t) : "")).filter(Boolean);
-  const linking = { prospectId: prospect.id, profileName, prospectScript, prospectStage: prospectScript.length ? "script" : null, mode: "bot", autoTakeoverAt: now, replyDueAt: null, failures: 0, followUpStage: 0, followUpOptOut: false };
+  const prospectScript = [template.secondBody, thirdMessageFor(template, pain)].map((t) => (t.trim() ? render(t) : "")).filter(Boolean);
+  const linking = { prospectId: prospect.id, profileName, prospectScript, prospectStage: prospectScript.length ? "script" : null, prospectScriptDueAt: null, classification: null, warmAt: null, warmNudgedAt: null, mode: "bot", autoTakeoverAt: now, replyDueAt: null, failures: 0, followUpStage: 0, followUpOptOut: false };
   const conv = existing
     ? await prisma.assistantConversation.update({ where: { id: existing.id }, data: linking })
     : await prisma.assistantConversation.create({ data: { agencyId, phone, ...linking } });
@@ -201,7 +206,7 @@ export async function markWhatsappSent(
   if (outbound === 0) {
     await prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "assistant", createdAt: now, content: opts.text?.trim().slice(0, 4000) || whatsappTextFor(template, prospect, opts.target, "first") } });
   }
-  await prisma.prospect.update({ where: { id: prospect.id }, data: { [f.sent]: now, lastContactedAt: now, status: "CONTATADO" } });
+  await prisma.prospect.update({ where: { id: prospect.id }, data: { [f.sent]: now, lastContactedAt: now, status: "CONTATADO", whatsappTemplateId: template.id, whatsappPain: pain } });
 }
 
 // ---------------------------------------------------------------- E-mail (só pelos botões)
@@ -452,7 +457,7 @@ export async function disqualifyProspectConversation(conv: { id: string; agencyI
  * O aviso aos sócios (WhatsApp + sino) fica com quem chama, que tem a configuração da Milena.
  */
 export async function markProspectWarm(conv: { id: string }): Promise<void> {
-  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "aquecido", mode: "human", prospectStage: null, prospectScript: [], replyDueAt: null } });
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "aquecido", mode: "human", prospectStage: null, prospectScript: [], replyDueAt: null, warmAt: new Date(), warmNudgedAt: null } });
 }
 
 /**

@@ -185,7 +185,8 @@ export async function POST(request: Request) {
           });
           if (leadId) {
             conv = { ...conv, leadId };
-            await notifyPartners(config, `${config.name}: ${conv.profileName ?? "empresa da prospecção"} (+${conv.phone}) respondeu a prospecção no WhatsApp e virou lead.`).catch(() => false);
+            // Com roteiro (Milena ligada), a primeira resposta é só o "tudo bem": o aviso que importa é o de lead aquecido.
+            if (!conv.prospectStage || !enabled) await notifyPartners(config, `${config.name}: ${conv.profileName ?? "empresa da prospecção"} (+${conv.phone}) respondeu a prospecção no WhatsApp e virou lead.`).catch(() => false);
           }
         }
 

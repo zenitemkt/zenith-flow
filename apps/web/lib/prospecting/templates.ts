@@ -1,4 +1,14 @@
-import { DEFAULT_EMAIL_STEPS, DEFAULT_WHATSAPP_FOLLOW_UP, DEFAULT_WHATSAPP_OPENER, DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD } from "./copy";
+import {
+  DEFAULT_EMAIL_STEPS,
+  DEFAULT_WHATSAPP_FOLLOW_UP,
+  DEFAULT_WHATSAPP_OPENER,
+  DEFAULT_WHATSAPP_RECEPTION,
+  DEFAULT_WHATSAPP_SECOND,
+  DEFAULT_WHATSAPP_THIRD,
+  DEFAULT_WHATSAPP_THIRD_GENERAL,
+  DEFAULT_WHATSAPP_THIRD_SOCIAL,
+  type ProspectPain,
+} from "./copy";
 import { sanitizeEmailHtml, textToEmailHtml } from "./email-html";
 
 /**
@@ -29,7 +39,11 @@ export interface ProspectTemplateData {
   body: string;
   /** WhatsApp: mensagens 2 (apresentação) e 3 (gancho), que o sistema manda quando a pessoa responde a saudação. */
   secondBody: string;
+  /** Mensagem 3 por dor: sem site, sem Instagram, geral; e a da recepção (número do Google Maps). */
   thirdBody: string;
+  thirdSocialBody: string;
+  thirdGeneralBody: string;
+  receptionBody: string;
   followUpBody: string;
   imageKey: string | null;
   imageMode: ImageMode;
@@ -52,6 +66,9 @@ export function defaultTemplate(channel: TemplateChannel): ProspectTemplateData 
     body: channel === "email" ? textToEmailHtml(first!.body) : DEFAULT_WHATSAPP_OPENER,
     secondBody: channel === "email" ? "" : DEFAULT_WHATSAPP_SECOND,
     thirdBody: channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD,
+    thirdSocialBody: channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD_SOCIAL,
+    thirdGeneralBody: channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD_GENERAL,
+    receptionBody: channel === "email" ? "" : DEFAULT_WHATSAPP_RECEPTION,
     followUpBody: channel === "email" ? textToEmailHtml(reminder!.body) : DEFAULT_WHATSAPP_FOLLOW_UP,
     imageKey: null,
     imageMode: "caption",
@@ -74,10 +91,15 @@ export function parseTemplateInput(channel: TemplateChannel, input: unknown, age
     if (!body) return { error: "Escreva a primeira mensagem." };
     const secondBody = str(o.secondBody, 2000);
     if (!secondBody) return { error: "Escreva a mensagem 2 (apresentação que sai quando a pessoa responder)." };
-    const thirdBody = str(o.thirdBody, 2000);
+    const third = {
+      thirdBody: str(o.thirdBody, 2000),
+      thirdSocialBody: str(o.thirdSocialBody, 2000),
+      thirdGeneralBody: str(o.thirdGeneralBody, 2000),
+      receptionBody: str(o.receptionBody, 2000),
+    };
     const imageKey = typeof o.imageKey === "string" && o.imageKey.startsWith(keyPrefix) ? o.imageKey : null;
     return {
-      data: { name, segment, subject: "", followUpSubject: "", body, secondBody, thirdBody, followUpBody: str(o.followUpBody, 2000), imageKey, imageMode: o.imageMode === "separate" ? "separate" : "caption", attachments: [] },
+      data: { name, segment, subject: "", followUpSubject: "", body, secondBody, ...third, followUpBody: str(o.followUpBody, 2000), imageKey, imageMode: o.imageMode === "separate" ? "separate" : "caption", attachments: [] },
     };
   }
 
@@ -99,6 +121,9 @@ export function parseTemplateInput(channel: TemplateChannel, input: unknown, age
       body,
       secondBody: "",
       thirdBody: "",
+      thirdSocialBody: "",
+      thirdGeneralBody: "",
+      receptionBody: "",
       followUpBody: sanitizeEmailHtml(str(o.followUpBody, 50_000)),
       imageKey: null,
       imageMode: "caption",
@@ -118,6 +143,9 @@ export function toTemplateData(row: {
   body: string;
   secondBody: string | null;
   thirdBody: string | null;
+  thirdSocialBody: string | null;
+  thirdGeneralBody: string | null;
+  receptionBody: string | null;
   followUpBody: string | null;
   imageKey: string | null;
   imageMode: string | null;
@@ -135,6 +163,9 @@ export function toTemplateData(row: {
     secondBody: row.secondBody?.trim() || (row.channel === "email" ? "" : DEFAULT_WHATSAPP_SECOND),
     // Mensagem 3 vazia de propósito = só a apresentação; nula (modelo antigo) = texto padrão.
     thirdBody: row.thirdBody ?? (row.channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD),
+    thirdSocialBody: row.thirdSocialBody ?? (row.channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD_SOCIAL),
+    thirdGeneralBody: row.thirdGeneralBody ?? (row.channel === "email" ? "" : DEFAULT_WHATSAPP_THIRD_GENERAL),
+    receptionBody: row.receptionBody ?? (row.channel === "email" ? "" : DEFAULT_WHATSAPP_RECEPTION),
     followUpBody: row.followUpBody ?? "",
     imageKey: row.imageKey,
     imageMode: row.imageMode === "separate" ? "separate" : "caption",
@@ -149,3 +180,11 @@ export function pickTemplate(templates: ProspectTemplateData[], segment: string 
 
 /** Endereço público da imagem/anexo (a rota confere o prefixo da chave e devolve o arquivo). */
 export const prospectMediaPath = (key: string) => `/api/public/prospect-media?k=${encodeURIComponent(key)}`;
+
+/** Qual mensagem 3 vai pra quem: recepção (número do Maps) tem a sua; o dono recebe a da dor da empresa. */
+export function thirdMessageFor(template: ProspectTemplateData, pain: ProspectPain | "reception"): string {
+  if (pain === "reception") return template.receptionBody;
+  if (pain === "social") return template.thirdSocialBody;
+  if (pain === "general") return template.thirdGeneralBody;
+  return template.thirdBody;
+}

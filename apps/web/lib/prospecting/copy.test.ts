@@ -1,42 +1,72 @@
 import { describe, expect, it } from "vitest";
 import { isMobileBr, phoneVariants } from "@/lib/assistant/form-outreach";
-import { DEFAULT_EMAIL_STEPS, DEFAULT_WHATSAPP_OPENER, DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD, emailHook, renderCopy, whatsappHook } from "./copy";
+import {
+  DEFAULT_EMAIL_STEPS,
+  DEFAULT_WHATSAPP_OPENER,
+  DEFAULT_WHATSAPP_RECEPTION,
+  DEFAULT_WHATSAPP_SECOND,
+  DEFAULT_WHATSAPP_THIRD,
+  DEFAULT_WHATSAPP_THIRD_GENERAL,
+  DEFAULT_WHATSAPP_THIRD_SOCIAL,
+  emailHook,
+  pickVariant,
+  prospectPain,
+  renderCopy,
+  splitVariants,
+  whatsappHook,
+} from "./copy";
 import { mergeProspectingConfig } from "./config";
 
 const clinica = { name: "Clínica Sorriso", segment: "clínica odontológica", city: "Americana, SP", website: null, rating: 4.2, reviewCount: 30 };
+const WHATSAPP = [DEFAULT_WHATSAPP_OPENER, DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD, DEFAULT_WHATSAPP_THIRD_SOCIAL, DEFAULT_WHATSAPP_THIRD_GENERAL, DEFAULT_WHATSAPP_RECEPTION];
 
 describe("textos da prospecção", () => {
   it("preenche as variáveis e não sobra nenhuma", () => {
-    for (const text of [DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD]) expect(renderCopy(text, clinica, whatsappHook(clinica))).not.toMatch(/\{\w+\}/);
+    for (const text of WHATSAPP) expect(renderCopy(text, clinica, whatsappHook(clinica), "CARLOS")).not.toMatch(/\{\w+\}/);
     for (const step of DEFAULT_EMAIL_STEPS) expect(renderCopy(step.body, clinica, emailHook(clinica))).not.toMatch(/\{\w+\}/);
     expect(renderCopy("{cidade}", clinica, "")).toBe("Americana");
   });
 
   it("textos padrão sem vícios de IA (travessão, 'é importante', 'não é X, é Y')", () => {
-    const all = [DEFAULT_WHATSAPP_OPENER, DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD, ...DEFAULT_EMAIL_STEPS.flatMap((s) => [s.subject, s.body]), emailHook(clinica), whatsappHook(clinica)].join("\n");
+    const all = [...WHATSAPP, ...DEFAULT_EMAIL_STEPS.flatMap((s) => [s.subject, s.body]), emailHook(clinica), whatsappHook(clinica)].join("\n");
     expect(all).not.toMatch(/[—–]/);
     expect(all.toLowerCase()).not.toContain("é importante");
     expect(all.toLowerCase()).not.toMatch(/não é .{1,40}, é /);
   });
 
-  it("primeira mensagem é só a saudação, com ou sem o nome do proprietário", () => {
-    expect(renderCopy(DEFAULT_WHATSAPP_OPENER, clinica, "", "CARLOS ALBERTO SILVA")).toBe("Olá, Carlos! Tudo bem por aí? 😊");
-    expect(renderCopy(DEFAULT_WHATSAPP_OPENER, clinica, "", null)).toBe("Olá! Tudo bem por aí? 😊");
+  it("saudação: 3 variações, sempre a mesma pra mesma empresa, com ou sem o nome", () => {
+    const variants = splitVariants(DEFAULT_WHATSAPP_OPENER);
+    expect(variants).toHaveLength(3);
+    expect(variants.every((v) => v.endsWith("😊"))).toBe(true);
+    expect(pickVariant(DEFAULT_WHATSAPP_OPENER, "abc")).toBe(pickVariant(DEFAULT_WHATSAPP_OPENER, "abc"));
+    const seen = new Set(Array.from({ length: 30 }, (_, i) => pickVariant(DEFAULT_WHATSAPP_OPENER, `prospect-${i}`)));
+    expect(seen.size).toBe(3);
+    expect(renderCopy(variants[0]!, clinica, "", "CARLOS ALBERTO SILVA")).toBe("Olá, Carlos! Tudo bem por aí? 😊");
+    expect(renderCopy(variants[0]!, clinica, "", null)).toBe("Olá! Tudo bem por aí? 😊");
+    expect(renderCopy(variants[1]!, clinica, "", null)).toBe("Oi, tudo certo? 😊");
+    // Modelo antigo sem "---" continua inteiro (inclusive com parágrafos).
+    expect(pickVariant("Oi!\n\nTudo bem?", "x")).toBe("Oi!\n\nTudo bem?");
   });
 
-  it("gancho muda conforme a empresa tem site, sem inventar ranqueamento", () => {
+  it("dor: sem site → site; site sem Instagram (marcado) → rede social; resto → geral", () => {
+    expect(prospectPain({ website: null, hasInstagram: false })).toBe("site");
+    expect(prospectPain({ website: "https://x.com.br", hasInstagram: false })).toBe("social");
+    expect(prospectPain({ website: "https://x.com.br", hasInstagram: true })).toBe("general");
+    expect(prospectPain({ website: "https://x.com.br", hasInstagram: null })).toBe("general");
     expect(whatsappHook(clinica)).toBe("pesquisei aqui a Clínica Sorriso e não encontrei um site de vocês na internet.");
-    expect(whatsappHook({ ...clinica, website: "https://x.com.br" })).toContain("já tem site");
+    expect(whatsappHook({ ...clinica, website: "https://x.com.br", hasInstagram: false })).toContain("não encontrei o Instagram");
   });
 
-  it("mensagem 3: gancho com maiúscula e pergunta final com o nome; sem nome, a pergunta começa com maiúscula", () => {
-    const comNome = renderCopy(DEFAULT_WHATSAPP_THIRD, clinica, whatsappHook(clinica), "CARLOS SILVA");
-    expect(comNome.startsWith("Pesquisei aqui a Clínica Sorriso e não encontrei um site")).toBe(true);
-    expect(comNome).toContain("pesquisar clínica odontológica em Americana");
-    expect(comNome.endsWith("Carlos, você já ouviu falar sobre isso? Posso te explicar melhor como funciona e como a gente trabalha?")).toBe(true);
-    expect(comNome).not.toMatch(/\{\w+\}/);
-    const semNome = renderCopy(DEFAULT_WHATSAPP_THIRD, clinica, whatsappHook(clinica), null);
-    expect(semNome).toContain("\n\nVocê já ouviu falar sobre isso?");
+  it("mensagens 3: dor, prova de vários segmentos e pergunta de sim fácil, sem falar de nicho no portfólio", () => {
+    const site = renderCopy(DEFAULT_WHATSAPP_THIRD, clinica, whatsappHook(clinica), "CARLOS SILVA");
+    expect(site.startsWith("Pesquisei a Clínica Sorriso no Google e não encontrei um site de vocês.")).toBe(true);
+    expect(site).toContain("procura clínica odontológica em Americana");
+    expect(site).toContain("vários segmentos");
+    expect(site.endsWith("Carlos, posso te mostrar alguns sites que a gente fez?")).toBe(true);
+    expect(renderCopy(DEFAULT_WHATSAPP_THIRD_SOCIAL, clinica, "", null).endsWith("Posso te mostrar alguns trabalhos que a gente fez?")).toBe(true);
+    // Geral cobre "Instagram não verificado": não pode afirmar que a empresa tem Instagram.
+    expect(DEFAULT_WHATSAPP_THIRD_GENERAL).not.toMatch(/tem (site e )?instagram/i);
+    expect(renderCopy(DEFAULT_WHATSAPP_RECEPTION, clinica, "", null)).toContain("consegue me passar o contato");
     expect(renderCopy("Olá, {nome}, tudo bem?", clinica, "", null)).toBe("Olá, tudo bem?");
   });
 });
