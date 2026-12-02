@@ -43,9 +43,9 @@ const CHANNEL_STYLE = {
   MESSENGER: { label: "Messenger", cls: "bg-[#EFF8FF] text-[#175CD3]", Icon: MessageCircle },
 } as const;
 
-const CLASS_LABEL: Record<string, string> = { icp: "No perfil", fora_icp: "Fora do perfil", vendedor: "Vendedor", indefinido: "Em triagem", aquecido: "🔥 Lead aquecido", desqualificado: "Desqualificado" };
+const CLASS_LABEL: Record<string, string> = { icp: "No perfil", fora_icp: "Fora do perfil", vendedor: "Vendedor", indefinido: "Em triagem", aquecido: "🔥 Lead aquecido", objecao: "Objeção respondida", desqualificado: "Desqualificado" };
 /** Prospecção: "aquecido" pede que a equipe assuma, então chama atenção; "desqualificado" fica apagado. */
-const CLASS_STYLE: Record<string, string> = { aquecido: "bg-[#FEF0C7] font-semibold text-[#B54708]", desqualificado: "bg-[#F2F4F7] text-[#667085]" };
+const CLASS_STYLE: Record<string, string> = { aquecido: "bg-[#FEF0C7] font-semibold text-[#B54708]", objecao: "bg-[#F2F4F7] text-[#475467]", desqualificado: "bg-[#F2F4F7] text-[#667085]" };
 
 function when(iso: string) {
   // Sempre no fuso de Brasília (servidor e navegador iguais, sem erro de hidratação).

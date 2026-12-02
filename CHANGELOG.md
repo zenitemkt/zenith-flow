@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Assistente — ausência do WhatsApp Business não desliga mais a Milena
+
+- Mensagem de ausência/saudação que começa com "* Mensagem automática *" não é mais tratada como robô de atendimento. Antes, a conversa era marcada como robô e a resposta da pessoa ficava sem retorno (caso Colégio Saber). Menus de opções e "atendimento automático" continuam detectados.
+
+### Prospecção — despedida educada e contorno de objeção
+
+- **"Não" direto** ("não tenho interesse", "não quero") na resposta à mensagem 3 ou à saudação: a Milena agradece e se despede ("Fico à disposição para uma próxima oportunidade 😊") e encerra. Quem pede pra parar, ameaça bloquear ou xinga sai sem nenhuma mensagem.
+- **Objeção com motivo** (já tem agência ou alguém da família, cuida sozinho, sem verba, agora não, cliente vem por indicação): a Milena responde uma vez com um contorno curto, sem falar mal de ninguém, citando o que vimos no Google (site ou Instagram, só o que o cadastro mostra) e deixando a porta aberta. Se a pessoa voltar com interesse, vira lead aquecido; se mantiver o não, recebe um "Combinado, obrigada pela atenção" e é desqualificada.
+- Conversas mostra a tag **"Objeção respondida"** enquanto espera; o lead fica **Encerrado** (reabre sozinho se a pessoa voltar com interesse).
+- A classificação agora recebe a pergunta que foi feita de verdade (inclusive a da recepção, que pede o contato de quem decide).
+
 ### Assistente — aviso de lead quente nos Avisos
 
 - **Chave "Lead quente da prospecção"** em Automações → Assistente → Avisos (ligada por padrão). Controla a mensagem no WhatsApp dos sócios quando a resposta à mensagem 3 é positiva e o lembrete de 15 minutos sem resposta. O sino aparece sempre.

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildSystemPrompt } from "@/lib/assistant/prompt";
 import { mergeAssistantConfig } from "@/lib/assistant/config";
 import { prospectBrief } from "./brief";
-import { DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD } from "./copy";
+import { DEFAULT_WHATSAPP_SECOND, DEFAULT_WHATSAPP_THIRD, PROSPECT_GOODBYE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "./copy";
 import { PROSPECTING_NOTE } from "./outreach";
-import { inBusinessHours, negativeAnswer, nextBusinessMoment, refusesContact, scriptSendAt } from "./script";
+import { classifyReplyByRules, inBusinessHours, nextBusinessMoment, parseReplyLabel, refusesContact, scriptSendAt } from "./script";
 import { buildFunnel } from "./funnel";
 import { thirdMessageFor } from "./templates";
 import { defaultTemplate, parseTemplateInput, toTemplateData } from "./templates";
@@ -45,9 +45,44 @@ describe("roteiro de prospecção da Milena", () => {
     for (const ok of ["Oi, tudo e você?", "Quem é?", "tudo bem sim", "Agora não posso falar", "Oi! Tudo ótimo"]) expect(refusesContact(ok)).toBe(false);
   });
 
-  it("resposta à pergunta final: negativa desqualifica, o resto é interesse (regra de reserva)", () => {
-    for (const no of ["Não", "não, obrigado", "Agora não", "no momento não", "Já tenho agência", "já temos quem faça", "Não é o momento", "dispenso"]) expect(negativeAnswer(no)).toBe(true);
-    for (const yes of ["Sim", "pode explicar", "Quero saber como funciona", "Quanto custa?", "nunca ouvi falar, como funciona?", "Não conheço, me explica"]) expect(negativeAnswer(yes)).toBe(false);
+  it("resposta à pergunta final (regra de reserva): recusa, parar, objeção por motivo e interesse", () => {
+    const kind = (text: string) => {
+      const v = classifyReplyByRules(text);
+      return v.kind === "objection" ? v.objection : v.kind;
+    };
+    for (const no of ["Não", "não, obrigado", "Não tenho interesse", "Não quero", "dispenso", "Não tenho interesse no momento"]) expect(kind(no)).toBe("refusal");
+    for (const stop of ["Para de me mandar mensagem", "me tira da sua lista", "vou bloquear"]) expect(kind(stop)).toBe("stop");
+    expect(kind("Já tenho uma empresa da família que faz")).toBe("provider");
+    expect(kind("Já tenho agência")).toBe("provider");
+    expect(kind("já temos quem faça")).toBe("provider");
+    expect(kind("meu sobrinho que cuida")).toBe("provider");
+    expect(kind("eu mesma cuido das redes")).toBe("self");
+    expect(kind("tá apertado, sem verba agora")).toBe("budget");
+    expect(kind("aqui é tudo por indicação")).toBe("referral");
+    for (const later of ["Agora não", "no momento não", "Não é o momento", "mais pra frente"]) expect(kind(later)).toBe("timing");
+    for (const yes of ["Sim", "pode explicar", "Quero saber como funciona", "Quanto custa?", "Sou eu mesma", "Não conheço, me explica"]) expect(kind(yes)).toBe("positive");
+  });
+
+  it("lê o rótulo do Claude sem confundir OBJ_OUTRA com outro rótulo", () => {
+    expect(parseReplyLabel("OBJ_FORNECEDOR")).toEqual({ kind: "objection", objection: "provider" });
+    expect(parseReplyLabel(" recusa ")).toEqual({ kind: "refusal" });
+    expect(parseReplyLabel("POSITIVO.")).toEqual({ kind: "positive" });
+    expect(parseReplyLabel("talvez")).toBeNull();
+  });
+
+  it("despedida e contorno: nome do dono quando é com ele, oportunidade só do que o cadastro mostra", () => {
+    const [first, second] = renderProspectReply(PROSPECT_OBJECTION_REPLIES.provider, padaria, null);
+    expect(first).toBe("Que legal! Ter alguém de confiança cuidando disso faz toda a diferença 😊");
+    expect(second).toContain("Quando pesquisei a Padaria Pão Quente no Google");
+    expect(second).toContain("principalmente um site pra aparecer pra quem procura padaria em Americana");
+    const withSite = renderProspectReply(PROSPECT_OBJECTION_REPLIES.provider, { ...padaria, website: "https://pao.com.br" }, "CARLOS SOUZA");
+    expect(withSite[0]).toContain("Que legal, Carlos!");
+    expect(withSite[1]).not.toContain("principalmente");
+    expect(renderProspectReply(PROSPECT_GOODBYE, padaria, null)).toEqual(["Tudo bem, obrigada pelo retorno e pela atenção! Fico à disposição para uma próxima oportunidade 😊"]);
+    for (const text of Object.values(PROSPECT_OBJECTION_REPLIES)) {
+      expect(text).not.toMatch(/[—–]/);
+      expect(renderProspectReply(text, padaria, null)).toHaveLength(2);
+    }
   });
 
   it("prompt ganha o roteiro só nas conversas de prospecção", () => {

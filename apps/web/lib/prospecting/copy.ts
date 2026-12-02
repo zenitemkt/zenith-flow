@@ -120,6 +120,55 @@ export const DEFAULT_WHATSAPP_RECEPTION =
 
 export const DEFAULT_WHATSAPP_FOLLOW_UP = "Oi, {nome}! Tudo certo? Passando de novo por aqui 😊";
 
+/** "Não" direto, sem motivo ("não tenho interesse", "não quero"): agradece e se despede, sem insistir. */
+export const PROSPECT_GOODBYE = "Tudo bem, {nome}, obrigada pelo retorno e pela atenção! Fico à disposição para uma próxima oportunidade 😊";
+
+/** Depois do contorno, a pessoa manteve o "não": fecha em uma linha, sem nova tentativa. */
+export const PROSPECT_OBJECTION_CLOSE = "Combinado, {nome}! Obrigada pela atenção, fico à disposição 😊";
+
+export type ProspectObjection = "provider" | "self" | "budget" | "timing" | "referral" | "other";
+
+/**
+ * Contorno de objeção (resposta à mensagem 3 com um motivo, não um "não" seco). Boas práticas do
+ * comercial: acolher sem rebater, nunca falar mal de quem já atende, um fato concreto (o que vimos no
+ * Google) em vez de adjetivo, e porta aberta sem pergunta nem pressão: se a pessoa quiser saber mais,
+ * ela responde e vira lead aquecido. Bolhas separadas por "---".
+ * {oportunidade}: o que o cadastro mostra que falta (site/Instagram), ou nada quando não sabemos.
+ */
+export const PROSPECT_OBJECTION_REPLIES: Record<ProspectObjection, string> = {
+  // "Já tenho agência", "meu sobrinho faz", "uma empresa da família cuida".
+  provider:
+    "Que legal, {nome}! Ter alguém de confiança cuidando disso faz toda a diferença 😊\n---\nQuando pesquisei a {empresa} no Google, vi algumas oportunidades que ainda não estão sendo aproveitadas{oportunidade}. Se um dia quiserem uma segunda opinião, é só me chamar por aqui. Fico à disposição!",
+  // "Eu mesmo cuido", "a gente mesmo posta".
+  self:
+    "Que legal que vocês mesmos cuidam disso, {nome}! Quem conhece o negócio de perto faz muita diferença na divulgação 😊\n---\nQuando pesquisei a {empresa} no Google, vi algumas oportunidades que dá pra aproveitar{oportunidade}. A gente ajuda muito quem já faz e quer ganhar tempo pra cuidar do resto da empresa. Se um dia quiser trocar uma ideia, é só me chamar. Fico à disposição!",
+  // "Sem verba", "tá apertado", "não tenho como investir".
+  budget:
+    "Entendo, {nome}, faz todo sentido olhar com cuidado pra onde vai cada real.\n---\nA gente tem um formato pensado pra esse momento, com valor único e sem mensalidade, pra empresa dar o primeiro passo no digital e depois seguir sozinha. Se um dia quiser saber como funciona, é só me chamar por aqui. Fico à disposição!",
+  // "Agora não", "não é o momento", "mais pra frente".
+  timing:
+    "Tranquilo, {nome}, entendo! Cada empresa tem o seu momento.\n---\nQuando pesquisei a {empresa} no Google, vi alguns pontos que dá pra melhorar na divulgação de vocês{oportunidade}. Quando fizer sentido, é só me chamar por aqui. Fico à disposição 😊",
+  // "Cliente vem tudo por indicação", "não preciso, agenda cheia".
+  referral:
+    "Que ótimo, {nome}! Cliente que chega por indicação é o melhor que tem 😊\n---\nHoje muita gente que recebe uma indicação pesquisa a empresa no Google ou no Instagram antes de chamar, e uma presença bem cuidada ajuda essa indicação a virar cliente mais rápido. Se um dia quiser trocar uma ideia sobre isso, fico à disposição!",
+  other:
+    "Entendi, {nome}, obrigada por me contar!\n---\nQuando pesquisei a {empresa} no Google, vi algumas oportunidades que dá pra aproveitar na divulgação de vocês{oportunidade}. Se um dia fizer sentido, é só me chamar por aqui. Fico à disposição!",
+};
+
+/** Complemento do {oportunidade}: só o que o cadastro mostra (sem site, sem Instagram). */
+export function objectionOpportunity(p: Pick<ProspectCopyInput, "website" | "hasInstagram" | "segment" | "city">): string {
+  const pain = prospectPain(p);
+  if (pain === "site") return `, principalmente um site pra aparecer pra quem procura ${p.segment.toLocaleLowerCase("pt-BR")} em ${cityName(p.city)}`;
+  if (pain === "social") return ", principalmente no Instagram";
+  return "";
+}
+
+/** Bolhas do contorno (ou da despedida), já com nome, empresa e oportunidade preenchidos. */
+export function renderProspectReply(template: string, p: ProspectCopyInput, personName: string | null): string[] {
+  const filled = renderCopy(template.replaceAll("{oportunidade}", objectionOpportunity(p)), p, "", personName);
+  return splitVariants(filled);
+}
+
 export const DEFAULT_EMAIL_STEPS: { subject: string; body: string }[] = [
   {
     subject: "{empresa} no Google",

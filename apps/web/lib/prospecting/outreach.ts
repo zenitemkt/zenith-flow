@@ -450,6 +450,37 @@ export async function disqualifyProspectConversation(conv: { id: string; agencyI
 }
 
 /**
+ * Roteiro da prospecção: a pessoa recusou com um motivo e a Milena mandou o contorno (`since` = quando
+ * ele começou a sair). A conversa espera a próxima resposta na etapa "objection", sem retomada
+ * automática; o prospect sai das sequências e o lead fica ENCERRADO (pode ser reaberto). Se ela
+ * responder com interesse, `reopenProspectLead` + lead aquecido.
+ */
+export async function markProspectObjection(conv: { id: string; agencyId: string; prospectId: string | null; leadId: string | null }, reply: string, since: Date): Promise<void> {
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "objecao", followUpOptOut: true, prospectStage: "objection", prospectScript: [], prospectScriptDueAt: since, replyDueAt: null, failures: 0 } });
+  if (conv.prospectId) await prisma.prospect.updateMany({ where: { id: conv.prospectId, agencyId: conv.agencyId }, data: { optOut: true, nextEmailAt: null, ownerNextEmailAt: null } });
+  if (!conv.leadId) return;
+  const lead = await prisma.lead.findFirst({ where: { id: conv.leadId, agencyId: conv.agencyId }, select: { status: true } });
+  if (!lead || lead.status === "ENCERRADO" || lead.status === "DESQUALIFICADO" || lead.status === "CONVERTIDO") return;
+  await prisma.$transaction([
+    prisma.lead.update({ where: { id: conv.leadId }, data: { status: "ENCERRADO" } }),
+    prisma.leadStatusHistory.create({ data: { leadId: conv.leadId, fromStatus: lead.status, toStatus: "ENCERRADO", reason: `Prospecção: objeção ("${reply.slice(0, 120)}"). A Milena respondeu e deixou a porta aberta.` } }),
+  ]);
+}
+
+/** Depois do contorno, a pessoa voltou com interesse: o lead ENCERRADO volta pro status de antes. */
+export async function reopenProspectLead(conv: { agencyId: string; leadId: string | null }, reply: string): Promise<void> {
+  if (!conv.leadId) return;
+  const lead = await prisma.lead.findFirst({ where: { id: conv.leadId, agencyId: conv.agencyId }, select: { status: true } });
+  if (lead?.status !== "ENCERRADO") return;
+  const closed = await prisma.leadStatusHistory.findFirst({ where: { leadId: conv.leadId, toStatus: "ENCERRADO" }, orderBy: { createdAt: "desc" }, select: { fromStatus: true } });
+  const back = closed?.fromStatus && closed.fromStatus !== "ENCERRADO" ? closed.fromStatus : "NOVO";
+  await prisma.$transaction([
+    prisma.lead.update({ where: { id: conv.leadId }, data: { status: back } }),
+    prisma.leadStatusHistory.create({ data: { leadId: conv.leadId, fromStatus: "ENCERRADO", toStatus: back, reason: `Prospecção: voltou com interesse depois do contorno ("${reply.slice(0, 120)}").` } }),
+  ]);
+}
+
+/**
  * Roteiro da prospecção: respondeu com interesse à pergunta da mensagem 3. Lead aquecido: a Milena
  * pausa e a conversa ganha a tag "Lead aquecido" em Conversas (o prospect já virou lead ao responder).
  * O aviso aos sócios (WhatsApp + sino) fica com quem chama, que tem a configuração da Milena.

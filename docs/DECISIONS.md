@@ -1,3 +1,15 @@
+## 2026-12-02 — Prospecção: despedida no "não" e contorno de objeção
+
+**Contexto**: a resposta negativa à mensagem 3 (ex.: "Já tenho uma empresa da família que faz") desqualificava em silêncio. O Kevin quer: "não" direto → agradecer e se despedir; objeção com motivo → tentar quebrar a objeção, de forma amigável, sem desmerecer ninguém e sem dar muita brecha.
+
+**Decisão**:
+1. `classifyReply` (`lib/prospecting/script.ts`) substitui `classifyInterest`: positivo, recusa, parar ou objeção (`provider`, `self`, `budget`, `timing`, `referral`, `other`). O Claude recebe a última mensagem nossa como contexto (antes o prompt supunha a pergunta "posso explicar melhor?", que não vale pra mensagem da recepção). Regra de texto `classifyReplyByRules` como reserva; motivo dito pesa mais que o "não" que vem junto.
+2. Textos fixos em `copy.ts` (`PROSPECT_GOODBYE`, `PROSPECT_OBJECTION_CLOSE`, `PROSPECT_OBJECTION_REPLIES`), sem IA, como o resto do roteiro: previsíveis e sem risco de inventar. Boas práticas de contorno (acolher sem rebater, não criticar o fornecedor atual, fato concreto em vez de adjetivo, posição de complemento/segunda opinião, porta aberta sem pergunta). `{oportunidade}` só afirma o que o cadastro mostra (sem site / sem Instagram).
+3. Um contorno só. Etapas novas em `prospectStage`: `objection` (espera a resposta ao contorno) e `closing` (trava enquanto despedida/contorno saem; destrava em 5 min passando pra equipe). Na objeção: `classification = "objecao"`, sem retomada automática, prospect fora das sequências, lead `ENCERRADO` (reabre com `reopenProspectLead` se voltar com interesse). "Não" mantido depois do contorno → despedida curta + `disqualifyProspectConversation`.
+4. Pedido pra parar / bloquear / xingamento (`wantsNoContact`): nenhuma mensagem, pra não provocar denúncia do número.
+
+**Fora desta fatia**: textos editáveis no painel (hoje são constantes no código) e recontato agendado de quem disse "agora não".
+
 ## 2026-12-02 — Aviso de lead quente controlado em Avisos
 
 **Contexto**: o aviso de lead aquecido aos sócios já saía sempre, mas não aparecia entre as chaves de Avisos, e o Kevin não tinha como saber que estava ligado.

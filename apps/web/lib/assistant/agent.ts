@@ -7,9 +7,10 @@ import { downloadMedia, sendText, transcribeAudio } from "./whatsapp";
 import { askPartnersApproval, notifyPartners } from "./notify";
 import { brtDateString, cancelMeeting, createMeeting, findFreeSlots, formatSlot } from "./calendar";
 import { raiseSystemAlert } from "@/lib/system-alerts";
-import { disqualifyProspectConversation, markProspectWarm, onProspectBotDetected, onProspectStop } from "@/lib/prospecting/outreach";
+import { disqualifyProspectConversation, markProspectObjection, markProspectWarm, onProspectBotDetected, onProspectStop, reopenProspectLead } from "@/lib/prospecting/outreach";
 import { prospectBrief } from "@/lib/prospecting/brief";
-import { SCRIPT_GAP_MS, classifyInterest, refusesContact, scriptSendAt } from "@/lib/prospecting/script";
+import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
+import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
@@ -69,6 +70,57 @@ async function handOffWarmLead(conv: Conversation, config: AssistantConfig, repl
   }).catch((e) => console.error("prospect_warm_alert_failed", conv.id, e));
 }
 
+/** Intervalo entre as bolhas da despedida/contorno (gente digitando a segunda mensagem). */
+const REPLY_GAP_MS = 6_000;
+
+/** Bolhas da despedida ou do contorno, com o nome do dono (se é com ele que falamos) e os dados da empresa. */
+async function prospectReplyBubbles(conv: Conversation, template: string): Promise<string[]> {
+  const p = conv.prospectId ? await prisma.prospect.findFirst({ where: { id: conv.prospectId, agencyId: conv.agencyId } }) : null;
+  if (!p) return renderProspectReply(PROSPECT_GOODBYE, { name: "", segment: "", city: "", website: "", rating: null, reviewCount: null }, null);
+  const talkingToOwner = Boolean(p.ownerPhone && phoneVariants(p.ownerPhone).includes(conv.phone));
+  return renderProspectReply(template, p, talkingToOwner ? p.ownerName : null);
+}
+
+/** Manda as bolhas do roteiro e registra no histórico. Falha no envio só loga: o encerramento segue. */
+async function sendProspectBubbles(conv: Conversation, bubbles: string[]): Promise<void> {
+  try {
+    for (const [i, bubble] of bubbles.entries()) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, REPLY_GAP_MS));
+      const waMessageId = await sendText(conv.phone, bubble);
+      await prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "assistant", content: bubble, waMessageId } });
+    }
+  } catch (error) {
+    console.error("prospect_reply_send_failed", conv.id, error);
+  }
+}
+
+/**
+ * Resposta à mensagem 3 (ou, com `afterObjection`, ao contorno). Interesse → lead aquecido (reabre o lead
+ * se tinha sido encerrado na objeção). Objeção com motivo, na primeira vez → contorno e espera. "Não"
+ * direto, ou o "não" mantido depois do contorno → despedida e desqualifica. Pediu pra parar → só desqualifica.
+ */
+async function resolveProspectReply(conv: Conversation, config: AssistantConfig, replies: string[], afterObjection: boolean): Promise<void> {
+  const text = replies.join(" / ");
+  const question = await prisma.assistantMessage.findFirst({ where: { conversationId: conv.id, role: "assistant" }, orderBy: { createdAt: "desc" }, select: { content: true } });
+  const verdict = await classifyReply(text, question?.content ?? null, config.model);
+
+  if (verdict.kind === "positive") {
+    if (afterObjection) await reopenProspectLead(conv, text);
+    await handOffWarmLead(conv, config, replies);
+    return;
+  }
+  if (verdict.kind === "objection" && !afterObjection) {
+    const start = new Date();
+    await sendProspectBubbles(conv, await prospectReplyBubbles(conv, PROSPECT_OBJECTION_REPLIES[verdict.objection]));
+    await markProspectObjection(conv, text, start);
+    // Escreveu de novo enquanto o contorno saía: já é a resposta a ele.
+    if ((await repliesSince(conv.id, start)).length) await prisma.assistantConversation.update({ where: { id: conv.id }, data: { replyDueAt: new Date() } });
+    return;
+  }
+  if (verdict.kind !== "stop") await sendProspectBubbles(conv, await prospectReplyBubbles(conv, afterObjection ? PROSPECT_OBJECTION_CLOSE : PROSPECT_GOODBYE));
+  await disqualifyProspectConversation(conv, text);
+}
+
 /** Respostas da pessoa desde que o roteiro começou a sair (inclui o que ela escreveu entre a mensagem 2 e a 3). */
 async function repliesSince(conversationId: string, since: Date): Promise<string[]> {
   const rows = await prisma.assistantMessage.findMany({ where: { conversationId, role: "user", createdAt: { gt: since } }, orderBy: { createdAt: "asc" }, select: { content: true } });
@@ -83,7 +135,9 @@ const STALE_SENDING_MS = 5 * 60_000;
  * - script: resposta à saudação → agenda o roteiro (40 a 90 s; fora do horário comercial, às 8h). Recusa
  *   clara desqualifica sem mandar nada.
  * - script_wait: chegou a hora → mensagem 2, espera, mensagem 3.
- * - awaiting: resposta à pergunta da mensagem 3 → negativa desqualifica; o resto é lead aquecido pra equipe.
+ * - awaiting: resposta à pergunta da mensagem 3 → `resolveProspectReply` (aquecido, despedida, contorno ou saída).
+ * - objection: resposta ao contorno de objeção → aquecido, ou despedida curta e desqualifica.
+ * - closing: uma rodada está mandando a despedida/contorno (trava contra resposta em dobro).
  * Cada etapa é "travada" com updateMany na etapa esperada: duas rodadas cruzadas nunca mandam em dobro.
  * Em sending/awaiting, `prospectScriptDueAt` guarda quando o roteiro começou a sair.
  */
@@ -99,14 +153,19 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
     return Boolean(sent);
   }
 
-  if (stage === "awaiting") {
+  if (stage === "closing") {
+    // Outra rodada está respondendo (despedida/contorno). Se ela morreu no meio, a equipe assume.
+    if (!startedAt || Date.now() - startedAt.getTime() < STALE_SENDING_MS) return true;
+    await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: "closing" }, data: { prospectStage: null, mode: "human", replyDueAt: null } });
+    return true;
+  }
+
+  if (stage === "awaiting" || stage === "objection") {
     const replies = startedAt ? await repliesSince(conv.id, startedAt) : await pendingReplies(conv.id);
     if (!replies.length) return true;
-    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: "awaiting" }, data: { prospectStage: null } });
+    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
     if (claimed.count === 0) return true;
-    const text = replies.join(" / ");
-    if ((await classifyInterest(text, config.model)) === "negative") await disqualifyProspectConversation(conv, text);
-    else await handOffWarmLead(conv, config, replies);
+    await resolveProspectReply(conv, config, replies, stage === "objection");
     return true;
   }
 
@@ -116,8 +175,11 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
   const text = replies.join(" / ");
 
   if (refusesContact(text)) {
-    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: null } });
-    if (claimed.count) await disqualifyProspectConversation(conv, text);
+    const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
+    if (!claimed.count) return true;
+    // "Não tenho interesse" já na saudação: despedida educada. Pediu pra parar: nem isso.
+    if (!wantsNoContact(text)) await sendProspectBubbles(conv, await prospectReplyBubbles(conv, PROSPECT_GOODBYE));
+    await disqualifyProspectConversation(conv, text);
     return true;
   }
 
