@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### WhatsApp — emojis no link pronto
+
+- **Emojis chegam inteiros no WhatsApp**: os links com texto pronto (Prospecção, primeiro contato e retomada do Lead, retomada em Conversas, propostas, convites, NPS, aprovação de conteúdo) passam a usar `api.whatsapp.com/send` em vez de `wa.me`. O redirect do `wa.me` quebrava emojis como 😊 (apareciam como "�"). Tudo sai de um helper só, `buildWhatsappLink` em `lib/whatsapp.ts`.
+
 ### Prospecção — remetente com nome
 
 - **Remetente aceita nome de exibição**: `Milena da Zenite Hub <contato@dominio>` (com ou sem aspas no nome). Antes o valor era descartado sem aviso e o e-mail saía pelo remetente padrão do sistema.

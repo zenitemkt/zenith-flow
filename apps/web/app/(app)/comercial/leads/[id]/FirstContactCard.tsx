@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, MessageCircle } from "lucide-react";
 import { alertDialog } from "@/lib/dialogs";
+import { buildWhatsappLink } from "@/lib/whatsapp";
 
 /** Sugestão de primeira mensagem + "Já enviei": a Milena assume quando o lead responder. */
 export function FirstContactCard({ leadId, phone, suggestion, status }: { leadId: string; phone: string; suggestion: string; status: "none" | "waiting" | "active" }) {
@@ -49,7 +50,7 @@ export function FirstContactCard({ leadId, phone, suggestion, status }: { leadId
               <Copy size={14} aria-hidden />
               {copied ? "Copiado" : "Copiar"}
             </button>
-            <a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-xs font-semibold text-[#344054]">
+            <a href={buildWhatsappLink(phone, text)} target="_blank" rel="noopener noreferrer" className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-xs font-semibold text-[#344054]">
               <ExternalLink size={14} aria-hidden />
               Abrir no WhatsApp
             </a>

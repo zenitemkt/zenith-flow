@@ -10,6 +10,7 @@ import { prospectMediaPath, thirdMessageFor, type ImageMode, type ProspectTempla
 import { TemplateHeader } from "./TemplateHeader";
 import { uploadProspectFile, useTemplateEditor } from "./useTemplateEditor";
 import { BTN, CARD, FIELD, LABEL, dateShort, formatPhone, isMobile, postJson, tempOf, type ClientProspect } from "./shared";
+import { buildWhatsappLink } from "@/lib/whatsapp";
 
 type Target = "owner" | "maps";
 type Step = "first" | "followup";
@@ -219,7 +220,7 @@ function SendLine({ prospect, target, step, template }: { prospect: ClientProspe
   const text = renderCopy(pickVariant(body, prospect.id), prospect, whatsappHook(prospect), owner ? prospect.ownerName : null);
   const withImage = step === "first" && Boolean(template.imageKey);
   // "Imagem e depois o texto": abre a conversa vazia (o texto colado junto da imagem viraria legenda).
-  const url = `https://wa.me/${phone}${withImage && template.imageMode === "separate" ? "" : `?text=${encodeURIComponent(text)}`}`;
+  const url = buildWhatsappLink(phone, withImage && template.imageMode === "separate" ? undefined : text);
 
   async function copy(kind: "text" | "image") {
     try {

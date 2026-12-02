@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Bot, Clock, Eraser, ExternalLink, Instagram, MessageCircle, Search, Send, Trash2, User } from "lucide-react";
 import { confirmDialog } from "@/lib/dialogs";
+import { buildWhatsappLink } from "@/lib/whatsapp";
 
 export interface InboxItem {
   key: string;
@@ -88,7 +89,7 @@ function FollowUpBar({ followUp, busy, onSend, onOpen }: { followUp: InboxFollow
                 Enviar mensagem
               </button>
             ) : (
-              <a href={`https://wa.me/${followUp.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" onClick={onOpen} className="flex h-8 items-center gap-1.5 rounded-lg bg-[#12B76A] px-3 text-xs font-semibold text-white">
+              <a href={buildWhatsappLink(followUp.phone, text)} target="_blank" rel="noopener noreferrer" onClick={onOpen} className="flex h-8 items-center gap-1.5 rounded-lg bg-[#12B76A] px-3 text-xs font-semibold text-white">
                 <ExternalLink size={13} aria-hidden />
                 Enviar pelo WhatsApp
               </a>

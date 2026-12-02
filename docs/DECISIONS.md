@@ -1474,3 +1474,9 @@ O `zenitehub` é estático, então não pode carregar no navegador a credencial 
 - **Lembrete**: lead aquecido sem mensagem da equipe em 15 min, só no horário comercial, uma vez (`warmNudgedAt`). O agendador acorda no próximo horário comercial, nunca a cada minuto de madrugada.
 - **Funil**: conta a partir de quem recebeu a saudação; resposta = conversa com mensagem da pessoa (sem robô); aquecido/desqualificado pela tag da conversa; cliente = lead convertido. Envios anteriores aparecem como "Sem registro" em dor e modelo.
 - **Revisão de lógica antes do deploy**: (1) resposta mandada entre a mensagem 2 e a 3 agora conta como resposta à pergunta (antes se perdia); (2) rodada que cai no meio do envio não deixa a conversa travada em `sending` (destrava depois de 5 min); (3) o aviso "respondeu e virou lead" da primeira resposta só sai quando não há roteiro ou a Milena está desligada, pra o aviso que importa ser o de lead aquecido; (4) mandar de novo pra uma conversa que já tinha tag (aquecido/desqualificado) limpa a tag e o lembrete. A retomada automática de 23h/3/7 dias continua valendo pra quem não respondeu a mensagem 3, e a resposta a ela também passa pela classificação.
+
+## 2026-12-01 — Links de WhatsApp por api.whatsapp.com/send
+
+**Contexto**: ao abrir o link de mensagem pronta, o emoji 😊 aparecia como "�". O `wa.me` redireciona pra `api.whatsapp.com` e, no caminho, re-codifica o texto, quebrando caracteres de 4 bytes em UTF-8 (a maioria dos emojis).
+
+**Decisão**: todo link com texto pronto sai de `buildWhatsappLink(phone, message?)` em `lib/whatsapp.ts`, que monta `https://api.whatsapp.com/send?phone=…&text=…`. Os quatro links montados à mão nas telas (Prospecção, primeiro contato e retomada do Lead, retomada em Conversas) e o `whatsappLink` sem uso de `lib/prospecting/outreach.ts` foram trocados pelo helper. Links sem texto (contato de cliente em `lib/clients.ts`, CTA do site) continuam `wa.me`, porque não têm o problema.

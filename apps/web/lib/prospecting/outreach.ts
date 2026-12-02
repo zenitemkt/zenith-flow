@@ -96,8 +96,6 @@ export async function removeFromRoutine(agencyId: string, prospectId: string): P
 
 // ---------------------------------------------------------------- WhatsApp (manual, pelo celular)
 
-export const whatsappLink = (phone: string, text: string) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-
 const waFields = (target: WhatsappTarget) =>
   target === "owner" ? ({ sent: "ownerWhatsappSentAt", followUp: "ownerWhatsappFollowUpAt" } as const) : ({ sent: "whatsappSentAt", followUp: "whatsappFollowUpAt" } as const);
 

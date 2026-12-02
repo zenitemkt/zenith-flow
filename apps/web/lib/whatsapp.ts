@@ -6,8 +6,13 @@ export function normalizeWhatsappNumber(raw: string): string | null {
   return digits;
 }
 
-export function buildWhatsappLink(phone: string, message: string): string {
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+/**
+ * Link de conversa com texto pronto. Usa `api.whatsapp.com/send` e não `wa.me`: o redirect do wa.me
+ * re-codifica o texto e quebra emojis de 4 bytes (😊 vira "�"). Sem texto, abre a conversa vazia.
+ */
+export function buildWhatsappLink(phone: string, message?: string): string {
+  const base = `https://api.whatsapp.com/send?phone=${encodeURIComponent(phone)}`;
+  return message ? `${base}&text=${encodeURIComponent(message)}` : base;
 }
 
 /** Mensagem padrão pros links manuais de WhatsApp — cada fluxo escreve sua própria intro. */

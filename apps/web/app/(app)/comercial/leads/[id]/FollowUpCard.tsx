@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Clock, Copy, ExternalLink } from "lucide-react";
+import { buildWhatsappLink } from "@/lib/whatsapp";
 
 /** Retomar conversa parada: abre o wa.me com a mensagem pronta, o admin só aperta Enter. */
 export function FollowUpCard({
@@ -56,7 +57,7 @@ export function FollowUpCard({
           {copied ? "Copiado" : "Copiar"}
         </button>
         <a
-          href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`}
+          href={buildWhatsappLink(phone, text)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={registerOpen}
