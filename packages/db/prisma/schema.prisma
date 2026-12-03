@@ -3307,6 +3307,8 @@ model SocialPost {
   platform                 SocialPlatform
   format                   SocialPostFormat        @default(FEED)
   caption                  String?
+  /// YouTube: título próprio do vídeo (obrigatório pra agendar; a descrição usa a legenda).
+  title                    String?
   /// Google Business Profile: CTA opcional para posts STANDARD.
   googleCallToAction       String?
   googleCallToActionUrl    String?

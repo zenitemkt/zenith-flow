@@ -126,6 +126,7 @@ export function QuickPostForm({
   const coverPreview = useCoverPreview({ mode: coverMode, seconds: Number(coverSeconds) || 0, file: coverFile });
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
+  const [youtubeTitle, setYoutubeTitle] = useState("");
   const [googleCallToAction, setGoogleCallToAction] = useState("");
   const [googleCallToActionUrl, setGoogleCallToActionUrl] = useState("");
   const [date, setDate] = useState(startDate);
@@ -256,6 +257,7 @@ export function QuickPostForm({
     if (!client) return setError("Escolha o cliente.");
     const mediaError = quickPostMediaError({ platforms, format, files: resuming ? resuming.media.map((m) => ({ type: m.contentType })) : files });
     if (mediaError) return setError(mediaError);
+    if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
     if (format !== "STORY" && caption.length > CAPTION_MAX) return setError(`A legenda passa de ${CAPTION_MAX} caracteres.`);
     if (platforms.includes("GOOGLE_BUSINESS") && format === "STORY") return setError("O Google não aceita publicação em Stories.");
     if (platforms.includes("GOOGLE_BUSINESS") && googleCallToAction && googleCallToAction !== "CALL" && !/^https:\/\//i.test(googleCallToActionUrl)) return setError("Informe um link https:// para o botão do Google.");
@@ -286,6 +288,7 @@ export function QuickPostForm({
       publishAtByPlatform: now ? undefined : Object.fromEntries(platforms.map((p) => [p, byPlatform[p]!.toISOString()])),
       googleCallToAction: platforms.includes("GOOGLE_BUSINESS") ? googleCallToAction || null : null,
       googleCallToActionUrl: platforms.includes("GOOGLE_BUSINESS") && googleCallToAction !== "CALL" ? googleCallToActionUrl || null : null,
+      youtubeTitle: platforms.includes("YOUTUBE") ? youtubeTitle.trim() : null,
     };
     let contentId: string | null = resuming?.contentId ?? null;
     let scheduled = false;
@@ -600,6 +603,13 @@ export function QuickPostForm({
             className={`${INPUT} disabled:bg-[#F9FAFB]`}
           />
         </label>
+
+        {platforms.includes("YOUTUBE") && (
+          <label className="flex flex-col gap-1.5">
+            <span className={`flex justify-between ${FIELD_LABEL}`}>Título no YouTube (obrigatório)<span className="text-xs font-normal text-[#98A2B3]">{youtubeTitle.length}/100</span></span>
+            <input value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className={INPUT} />
+          </label>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="quick-caption" className={`flex justify-between ${FIELD_LABEL}`}>

@@ -87,6 +87,8 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     const format = ["FEED", "REEL", "STORY"].includes(body?.format) ? (body.format as "FEED" | "REEL" | "STORY") : post.format;
     const caption = typeof body?.caption === "string" ? body.caption.trim() : post.caption;
     const ig = post.platform === "INSTAGRAM";
+    const title = typeof body?.title === "string" ? body.title.trim().slice(0, 100) : post.title;
+    if (post.platform === "YOUTUBE" && !title) return NextResponse.json({ error: "Dê um título para o vídeo do YouTube." }, { status: 400 });
     const collaborators = (Array.isArray(body?.collaborators) ? body.collaborators : [])
       .map((x: unknown) => String(x).replace(/^@/, "").trim())
       .filter((x: string) => /^[A-Za-z0-9._]{1,30}$/.test(x))
@@ -99,6 +101,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         publishAt,
         format,
         caption: format === "STORY" ? "" : caption,
+        ...(post.platform === "YOUTUBE" ? { title } : {}),
         ...(ig ? { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" && (body?.trialStrategy === "MANUAL" || body?.trialStrategy === "SS_PERFORMANCE") ? body.trialStrategy : null } : {}),
         attempts: 0,
         nextAttemptAt: null,

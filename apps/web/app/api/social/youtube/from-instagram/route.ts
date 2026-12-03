@@ -82,7 +82,7 @@ export async function POST(request: Request) {
 
   let ids: string[];
   try {
-    ids = await scheduleContentPosts({ contentItemId: item.id, platforms: ["YOUTUBE"], format: "REEL", caption, publishAt, userId: loaded.session.user.id });
+    ids = await scheduleContentPosts({ contentItemId: item.id, platforms: ["YOUTUBE"], format: "REEL", caption, publishAt, userId: loaded.session.user.id, youtubeTitle: title });
   } catch (error) {
     await prisma.contentItem.delete({ where: { id: item.id } });
     if (error instanceof ScheduleError) return NextResponse.json({ error: error.message }, { status: 400 });

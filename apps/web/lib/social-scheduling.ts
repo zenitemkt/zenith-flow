@@ -77,6 +77,8 @@ export async function scheduleContentPosts(input: {
   autoScheduled?: boolean;
   googleCallToAction?: unknown;
   googleCallToActionUrl?: unknown;
+  /** Título do vídeo no YouTube (obrigatório quando o YouTube está entre as redes). */
+  youtubeTitle?: unknown;
 }): Promise<string[]> {
   const item = await prisma.contentItem.findUnique({
     where: { id: input.contentItemId },
@@ -112,6 +114,10 @@ export async function scheduleContentPosts(input: {
     throw new ScheduleError("O Facebook não aceita carrossel com vídeo.");
   }
   if (platforms.includes("YOUTUBE") && (media.length !== 1 || !hasVideo)) throw new ScheduleError("O YouTube precisa de exatamente um vídeo.");
+  const typedTitle = typeof input.youtubeTitle === "string" ? input.youtubeTitle.trim().slice(0, 100) : "";
+  // Aprovação no portal agenda sozinha: sem título digitado, usa o da peça (dá pra trocar no cartão).
+  const youtubeTitle = typedTitle || (input.autoScheduled ? item.title.slice(0, 100) : "");
+  if (platforms.includes("YOUTUBE") && !youtubeTitle) throw new ScheduleError("Dê um título para o vídeo do YouTube.");
   if (platforms.includes("YOUTUBE") && input.format === "STORY") throw new ScheduleError("O YouTube não tem Stories. Use Feed (vídeo horizontal) ou Reels (Shorts).");
   if (platforms.includes("GOOGLE_BUSINESS") && input.format === "STORY") {
     throw new ScheduleError("O Google não aceita publicação em Stories.");
@@ -148,6 +154,7 @@ export async function scheduleContentPosts(input: {
         lastError: null,
         externalContainerId: null,
         autoScheduled: input.autoScheduled ?? false,
+        title: connection.platform === "YOUTUBE" ? youtubeTitle : null,
       };
       // Já existe um pendente nesta rede para esta peça? Reagenda em vez de duplicar.
       const existing = await tx.socialPost.findFirst({

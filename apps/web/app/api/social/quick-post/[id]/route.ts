@@ -97,6 +97,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       userId: session.user.id,
       googleCallToAction: body?.googleCallToAction,
       googleCallToActionUrl: body?.googleCallToActionUrl,
+      youtubeTitle: body?.youtubeTitle,
     });
   } catch (error) {
     await prisma.contentItem.update({ where: { id: item.id }, data: { status: "PRODUCAO" } });

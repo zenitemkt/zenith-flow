@@ -58,6 +58,7 @@ export interface PanelPost {
   coverOffsetMs: number | null;
   coverKey: string | null;
   trialStrategy: string | null;
+  title: string | null;
 }
 
 const ICON = {
@@ -160,6 +161,7 @@ export function SocialPublishPanel({
   const [caption, setCaption] = useState(
     (igScheduled ?? firstScheduled)?.caption || defaultCaption,
   );
+  const [youtubeTitle, setYoutubeTitle] = useState(scheduled.find((p) => p.platform === "YOUTUBE")?.title ?? "");
   const [date, setDate] = useState(() => {
     if (firstScheduled) return spParts(firstScheduled.publishAtISO).date;
     return defaultDate && defaultDate >= todaySP() ? defaultDate : todaySP();
@@ -218,6 +220,7 @@ export function SocialPublishPanel({
       platforms: [...platforms].sort(),
       format,
       caption,
+      youtubeTitle,
       date,
       times: platforms.map((p) => timeOf(p)),
       collabText,
@@ -260,6 +263,10 @@ export function SocialPublishPanel({
         kind: "error",
         text: "Escolha a imagem da capa ou mude para Automática.",
       });
+      return false;
+    }
+    if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) {
+      setMessage({ kind: "error", text: "Dê um título para o vídeo do YouTube." });
       return false;
     }
     const targets = scheduled.filter((p) => platforms.includes(p.platform));
@@ -310,6 +317,7 @@ export function SocialPublishPanel({
               : null,
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
+          ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
       });
       if (!res.ok) {
@@ -330,6 +338,7 @@ export function SocialPublishPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           platforms: added,
+          youtubeTitle: youtubeTitle.trim(),
           format,
           caption: format === "STORY" ? "" : caption,
           publishAt: instantOf(added[0]!),
@@ -431,6 +440,7 @@ export function SocialPublishPanel({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         platforms,
+        youtubeTitle: youtubeTitle.trim(),
         format,
         caption: format === "STORY" ? "" : caption,
         publishAt,
@@ -705,6 +715,16 @@ export function SocialPublishPanel({
         )}
       </div>
 
+      {platforms.includes("YOUTUBE") && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="social-yt-title" className="flex justify-between text-xs font-medium text-[#667085]">
+            Título no YouTube (obrigatório)
+            <span>{youtubeTitle.length}/100</span>
+          </label>
+          <input id="social-yt-title" value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className="h-10 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]" />
+          <span className="text-[11px] text-[#98A2B3]">A descrição do vídeo usa a legenda abaixo.</span>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor="social-caption"

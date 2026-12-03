@@ -211,7 +211,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
       if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
       const token = await refreshYouTubeAccessToken(decryptSecret(full.connection!.accessTokenEnc!));
-      result = await publishToYouTube({ token, title: full.contentItem?.title ?? null, caption, videoUrl: video.url, short: full.format === "REEL" });
+      result = await publishToYouTube({ token, title: full.title ?? full.contentItem?.title ?? null, caption, videoUrl: video.url, short: full.format === "REEL" });
     } else {
       const location = full.googleBusinessLocation;
       if (!location || location.connection.status !== "ACTIVE") throw new Error("O Google Meu Negócio deste cliente não está conectado.");

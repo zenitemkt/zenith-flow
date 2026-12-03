@@ -59,6 +59,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       publishAt,
       publishAtByPlatform: now ? undefined : parsePublishAtByPlatform(body?.publishAtByPlatform),
       userId: session.user.id,
+      youtubeTitle: body?.youtubeTitle,
     });
   } catch (error) {
     if (error instanceof ScheduleError) return NextResponse.json({ error: error.message }, { status: 400 });
