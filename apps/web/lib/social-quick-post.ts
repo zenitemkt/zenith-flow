@@ -12,9 +12,9 @@ import type { SocialPlatform, SocialPostFormat } from "@zenite-mkt/db";
 /** Ação gravada na auditoria ao criar a peça — é o que libera pular a aprovação do cliente. */
 export const QUICK_POST_AUDIT_ACTION = "content.quick_post_created";
 
-export const QUICK_POST_FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels", STORY: "Stories" };
+export const QUICK_POST_FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels / Shorts", STORY: "Stories" };
 
-const PLATFORM_LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", GOOGLE_BUSINESS: "Google" };
+const PLATFORM_LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
 
 /** Título do cartão: o digitado; senão a 1ª linha da legenda; senão "Instagram · 25/10". */
 export function quickPostTitle(input: { title: string; caption: string; platforms: SocialPlatform[]; date: string }): string {
@@ -49,6 +49,8 @@ export function quickPostMediaError(input: {
   if (input.format === "STORY" && count !== 1) return "Story aceita exatamente um arquivo.";
   if (input.format === "REEL" && (count !== 1 || !hasVideo)) return "Reels precisa de um único vídeo.";
   if (input.platforms.includes("FACEBOOK") && count > 1 && hasVideo) return "O Facebook não aceita carrossel com vídeo.";
+  if (input.platforms.includes("YOUTUBE") && (count !== 1 || !hasVideo)) return "O YouTube precisa de exatamente um vídeo.";
+  if (input.platforms.includes("YOUTUBE") && input.format === "STORY") return "O YouTube não tem Stories. Use Feed (vídeo horizontal) ou Reels (Shorts).";
   if (input.platforms.includes("GOOGLE_BUSINESS") && input.format === "STORY") return "O Google não aceita publicação em Stories.";
   if (input.platforms.includes("GOOGLE_BUSINESS") && count > 1) return "O Google aceita no máximo um arquivo (imagem ou vídeo) nesta publicação.";
   return null;

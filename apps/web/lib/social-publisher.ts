@@ -12,6 +12,7 @@ import {
   type PublishResult,
 } from "@/lib/meta-social";
 import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
+import { YouTubeApiError, publishToYouTube, refreshYouTubeAccessToken } from "@/lib/youtube-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
 import { deleteTempCopies, driveIdOfKey, moveSocialDriveFiles, publicUrlForDriveFile } from "@/lib/social-drive";
@@ -143,6 +144,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
     where: { id: post.id },
     include: {
       connection: true,
+      contentItem: { select: { title: true } },
       googleBusinessLocation: { include: { connection: true } },
       version: { include: { media: { orderBy: { position: "asc" } } } },
     },
@@ -205,6 +207,11 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       const connection = full.connection!;
       const token = decryptSecret(connection.accessTokenEnc!);
       result = await publishToLinkedInOrganization({ organizationUrn: connection.externalId, token, caption, media });
+    } else if (full.platform === "YOUTUBE") {
+      const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
+      if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
+      const token = await refreshYouTubeAccessToken(decryptSecret(full.connection!.accessTokenEnc!));
+      result = await publishToYouTube({ token, title: full.contentItem?.title ?? null, caption, videoUrl: video.url, short: full.format === "REEL" });
     } else {
       const location = full.googleBusinessLocation;
       if (!location || location.connection.status !== "ACTIVE") throw new Error("O Google Meu Negócio deste cliente não está conectado.");
@@ -256,7 +263,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       });
     }
     // Erros de validação nossos (Error comum) não adiantam repetir; erros da Meta/rede sim.
-    const retryable = (error instanceof MetaApiError || error instanceof RetryableSocialError || error instanceof LinkedInApiError) && !isTokenError(error);
+    const retryable = (error instanceof MetaApiError || error instanceof RetryableSocialError || error instanceof LinkedInApiError || (error instanceof YouTubeApiError && error.status >= 500)) && !isTokenError(error);
     if (retryable && full.attempts < MAX_ATTEMPTS) {
       const delay = RETRY_DELAYS_MIN[Math.min(full.attempts - 1, RETRY_DELAYS_MIN.length - 1)] ?? 15;
       await prisma.socialPost.update({

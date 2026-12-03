@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Facebook, Instagram, Linkedin, MapPin } from "lucide-react";
+import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 import { prisma, type SocialPlatform } from "@zenite-mkt/db";
 import { fetchMetaPages, type MetaPageOption } from "@/lib/meta-social";
 import { fetchLinkedInOrganizations } from "@/lib/linkedin-social";
@@ -14,6 +14,7 @@ const ERROR_TEXT: Record<string, string> = {
   missing_code: "Não recebemos a autorização. Tente de novo.",
   client_not_found: "Cliente não encontrado.",
   meta_api_error: "A Meta recusou a conexão. Confira se o app tem as permissões de Páginas e Instagram e tente de novo.",
+  youtube_api_error: "O Google recusou a conexão com o YouTube. Confira se a conta tem canal e se a YouTube Data API está ativada no projeto.",
   linkedin_api_error: "O LinkedIn recusou a conexão. Confira se você é administrador aprovado da Página e tente de novo.",
 };
 
@@ -21,6 +22,7 @@ const PLATFORMS: { id: SocialPlatform; label: string; icon: typeof Facebook }[] 
   { id: "INSTAGRAM", label: "Instagram", icon: Instagram },
   { id: "FACEBOOK", label: "Facebook", icon: Facebook },
   { id: "LINKEDIN", label: "LinkedIn", icon: Linkedin },
+  { id: "YOUTUBE", label: "YouTube", icon: Youtube },
   { id: "GOOGLE_BUSINESS", label: "Google Meu Negócio", icon: MapPin },
 ];
 
@@ -103,6 +105,12 @@ export async function SocialConnectionsSection({
             className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
           >
             {byPlatform.has("LINKEDIN") ? "Reconectar LinkedIn" : "Conectar LinkedIn"}
+          </a>
+          <a
+            href={`/api/social/youtube/start?clientId=${clientId}`}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
+          >
+            {byPlatform.has("YOUTUBE") ? "Reconectar YouTube" : "Conectar YouTube"}
           </a>
         </div>
       </div>

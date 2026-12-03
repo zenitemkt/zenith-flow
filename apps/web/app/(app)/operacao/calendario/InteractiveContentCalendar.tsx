@@ -36,7 +36,7 @@ export interface CalendarSocialPost {
   contentItemId: string | null;
   title: string;
   clientName: string;
-  platform: "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "GOOGLE_BUSINESS";
+  platform: "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "YOUTUBE" | "GOOGLE_BUSINESS";
   status: "SCHEDULED" | "PUBLISHING" | "PROCESSING" | "PUBLISHED" | "FAILED" | "CANCELED";
   publishAtISO: string;
   /** Agendado cujo horário já passou e ainda não saiu (agendador atrasado ou parado). */

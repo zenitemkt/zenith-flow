@@ -11,6 +11,7 @@ import {
   Facebook,
   Instagram,
   Linkedin,
+  Youtube,
   Send,
   Zap,
 } from "lucide-react";
@@ -63,17 +64,19 @@ const ICON = {
   INSTAGRAM: Instagram,
   FACEBOOK: Facebook,
   LINKEDIN: Linkedin,
+  YOUTUBE: Youtube,
   GOOGLE_BUSINESS: Send,
 } as const;
 const LABEL: Record<SocialPlatform, string> = {
   INSTAGRAM: "Instagram",
   FACEBOOK: "Facebook",
   LINKEDIN: "LinkedIn",
+  YOUTUBE: "YouTube",
   GOOGLE_BUSINESS: "Google",
 };
 const FORMAT_LABEL: Record<SocialPostFormat, string> = {
   FEED: "Feed",
-  REEL: "Reels",
+  REEL: "Reels / Shorts",
   STORY: "Story",
 };
 const STATUS: Record<SocialPostStatus, { label: string; cls: string }> = {

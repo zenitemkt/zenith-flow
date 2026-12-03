@@ -12,7 +12,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
     where: { AND: [visibleClientWhere(hidden)],
       agencyId,
       OR: [
-        { socialConnections: { some: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN"] }, status: { not: "REVOKED" } } } },
+        { socialConnections: { some: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE"] }, status: { not: "REVOKED" } } } },
         { googleBusinessLocations: { some: { connection: { status: "ACTIVE" } } } },
       ],
     },
@@ -23,7 +23,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
       avatarKey: true,
       collabHandles: true,
       socialConnections: {
-        where: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN"] }, status: { not: "REVOKED" } },
+        where: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE"] }, status: { not: "REVOKED" } },
         select: { platform: true, name: true, username: true, pictureUrl: true, status: true },
         orderBy: { platform: "desc" },
       },
