@@ -6,7 +6,8 @@ import { canSeeClient } from "@/lib/client-access";
 import { decryptSecret } from "@/lib/crypto-secrets";
 import { agencyHasDriveUser, withAgencyDrive } from "@/lib/drive-auth";
 import { createDriveResumableUpload } from "@/lib/google-drive";
-import { ensureClientDriveFolders } from "@/lib/client-drive";
+import { ensureClientDriveFolders, isAgencyOwnClient } from "@/lib/client-drive";
+import { ensureSocialDriveFolders } from "@/lib/social-drive";
 import { REPOST_AUDIT_ACTION, getInstagramVideo, listInstagramVideos } from "@/lib/instagram-repost";
 import { CAPTION_MAX, ScheduleError, scheduleContentPosts } from "@/lib/social-scheduling";
 import { publishPostsNow } from "@/lib/social-publisher";
@@ -78,9 +79,9 @@ export async function POST(request: Request) {
   let driveFileId: string;
   try {
     driveFileId = await withAgencyDrive(loaded.agencyId, async () => {
-      const folders = await ensureClientDriveFolders(loaded.agencyId, loaded.clientId);
+      const parentId = (await isAgencyOwnClient(loaded.clientId)) ? (await ensureSocialDriveFolders(loaded.agencyId)).scheduledId : (await ensureClientDriveFolders(loaded.agencyId, loaded.clientId)).approvedId;
       const day = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-      const uploadUrl = await createDriveResumableUpload({ name: `${day} ${title}`.slice(0, 120) + ` - instagram-${mediaId}.mp4`, mimeType: contentType, size: bytes.byteLength, parentId: folders.approvedId, origin: new URL(request.url).origin });
+      const uploadUrl = await createDriveResumableUpload({ name: `${day} ${title}`.slice(0, 120) + ` - instagram-${mediaId}.mp4`, mimeType: contentType, size: bytes.byteLength, parentId, origin: new URL(request.url).origin });
       const put = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
       const saved = (await put.json().catch(() => null)) as { id?: string } | null;
       if (!put.ok || !saved?.id) throw new Error("O Drive recusou o vídeo.");

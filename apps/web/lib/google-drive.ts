@@ -152,6 +152,11 @@ export async function setDrivePermission(fileId: string, email: string, role: "w
   return drive<{ id: string }>(`/files/${fileId}/permissions/${current.id}?supportsAllDrives=true`, { method: "PATCH", body: JSON.stringify({ role }) });
 }
 
+/** Manda pra lixeira do Drive (recuperável por 30 dias). */
+export function trashDriveFile(fileId: string) {
+  return drive<DriveFile>(`/files/${fileId}?supportsAllDrives=true&fields=id`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
+}
+
 export function renameDriveFile(fileId: string, name: string) {
   return drive<DriveFile>(`/files/${fileId}?supportsAllDrives=true&fields=id,name`, { method: "PATCH", body: JSON.stringify({ name }) });
 }

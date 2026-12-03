@@ -1,5 +1,7 @@
 import { prisma } from "@zenite-mkt/db";
-import { createDriveFolder, getDriveFile, moveDriveFile, setDrivePermission } from "@/lib/google-drive";
+import { createDriveFolder, getDriveFile, listDriveChildren, moveDriveFile, setDrivePermission, trashDriveFile } from "@/lib/google-drive";
+import { ensureSocialDriveFolders } from "@/lib/social-drive";
+import { withAgencyDrive } from "@/lib/drive-auth";
 import { SocialDriveNotReady } from "@/lib/social-drive";
 
 /**
@@ -53,6 +55,8 @@ export async function ensureClientDriveFolders(agencyId: string, clientId: strin
  * Cada e-mail recebe o convite uma vez só (lista guardada em `sharedEmails`).
  */
 export async function syncClientDriveAccess(agencyId: string, clientId: string): Promise<string[]> {
+  // A própria agência (ex.: ZENITE HUB) não tem pasta em Clientes: usa Criativos Meta e Publicações.
+  if (await isAgencyOwnClient(clientId)) return [];
   const folder = await ensureClientDriveFolders(agencyId, clientId);
   const client = await prisma.client.findUnique({ where: { id: clientId }, select: { email: true, workspaceId: true } });
   const portal = client?.workspaceId
@@ -98,4 +102,47 @@ export async function updateClientDriveRole(clientId: string, email: string, rol
   await setDrivePermission(folder.rootId, email, role === "CLIENT_VIEWER" ? "reader" : "writer");
   const normalized = email.trim().toLowerCase();
   if (!folder.sharedEmails.includes(normalized)) await prisma.clientDriveFolder.update({ where: { id: folder.id }, data: { sharedEmails: { push: normalized } } });
+}
+
+export async function isAgencyOwnClient(clientId: string): Promise<boolean> {
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { isAgencyOwn: true } });
+  return Boolean(client?.isAgencyOwn);
+}
+
+/**
+ * Correção única: a própria agência ganhou por engano uma pasta em "Clientes (Zenite Flow)". Move os
+ * arquivos pra "Publicações (Zenite Flow)" (Publicados → 2 - Publicados; o resto → 1 - Programados;
+ * materiais brutos → raiz de Publicações), manda a pasta errada pra lixeira e apaga o registro.
+ * Chamar dentro de `withAgencyDrive`. Sem nada pra corrigir, é só uma consulta.
+ */
+export async function fixAgencyOwnClientFolders(agencyId: string): Promise<number> {
+  const own = await prisma.client.findMany({ where: { agencyId, isAgencyOwn: true }, select: { id: true } });
+  const wrong = own.length ? await prisma.clientDriveFolder.findMany({ where: { agencyId, clientId: { in: own.map((c) => c.id) } } }) : [];
+  if (!wrong.length) return 0;
+  const social = await ensureSocialDriveFolders(agencyId);
+  let moved = 0;
+  for (const f of wrong) {
+    const plan: [string | null, string][] = [[f.publishedId, social.publishedId], [f.awaitingId, social.scheduledId], [f.reworkId, social.scheduledId], [f.approvedId, social.scheduledId], [f.rawId, social.rootId]];
+    for (const [from, to] of plan) {
+      if (!from) continue;
+      for (const file of await listDriveChildren(from).catch(() => [])) {
+        await moveDriveFile(file.id, from, to);
+        moved += 1;
+      }
+    }
+    await trashDriveFile(f.rootId).catch((error) => console.error("agency_own_folder_trash_failed", f.rootId, error));
+    await prisma.clientDriveFolder.delete({ where: { id: f.id } });
+  }
+  return moved;
+}
+
+/** Roda a correção pra toda agência que ainda tem pasta da própria agência em Clientes. */
+export async function fixAllAgencyOwnClientFolders(): Promise<number> {
+  const own = await prisma.client.findMany({ where: { isAgencyOwn: true }, select: { id: true } });
+  const rows = own.length ? await prisma.clientDriveFolder.findMany({ where: { clientId: { in: own.map((c) => c.id) } }, select: { agencyId: true } }) : [];
+  let moved = 0;
+  for (const agencyId of Array.from(new Set(rows.map((r) => r.agencyId)))) {
+    moved += await withAgencyDrive(agencyId, () => fixAgencyOwnClientFolders(agencyId));
+  }
+  return moved;
 }

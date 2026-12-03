@@ -4,6 +4,7 @@ import { nextSocialPostWorkAt, publishDueSocialPosts } from "@/lib/social-publis
 import { nextFlowSessionWorkAt, processDueFlowSessions } from "@/lib/instagram-flow";
 import { checkCronWake, refreshCronPlan } from "@/lib/cron-wake";
 import { nextGoogleReviewWorkAt, syncGoogleBusinessReviews } from "@/lib/google-business-review-sync";
+import { fixAllAgencyOwnClientFolders } from "@/lib/client-drive";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -40,10 +41,12 @@ async function handle(request: Request) {
   const summary = await publishDueSocialPosts(Math.max(20_000, 42_000 - (Date.now() - started)));
   // Avaliações do Google: leitura de hora em hora por localização + publicação das respostas prontas.
   const googleReviews = await syncGoogleBusinessReviews(Math.max(5_000, 52_000 - (Date.now() - started))).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
+  // Pasta da própria agência criada por engano em Clientes: move os arquivos pra Publicações (uma vez).
+  const ownFolderFix = await fixAllAgencyOwnClientFolders().catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
   // Se as sequências falharam, não grava plano: o próximo minuto tenta de novo.
   const nextDueAt =
     "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt()), ...(await nextGoogleReviewWorkAt())]);
-  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, googleReviews, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
+  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, googleReviews, ownFolderFix, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
 }
 
 export const GET = handle;

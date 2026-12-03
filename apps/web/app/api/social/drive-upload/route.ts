@@ -6,7 +6,7 @@ import { createDriveResumableUpload } from "@/lib/google-drive";
 import { agencyHasDriveUser, withAgencyDrive } from "@/lib/drive-auth";
 import { validateContentMediaFile } from "@/lib/content-media";
 import { SocialDriveNotReady, ensureSocialDriveFolders } from "@/lib/social-drive";
-import { ensureClientDriveFolders } from "@/lib/client-drive";
+import { ensureClientDriveFolders, isAgencyOwnClient } from "@/lib/client-drive";
 
 /**
  * Envio da mídia de uma publicação direto para o Drive (pasta "1 - Programados"): devolve a URL
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       const day = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
       const name = `${day} ${item.title}`.slice(0, 120) + ` - ${fileName}`;
       // Arquivo do cliente: pasta dele (Aguardando aprovação; envio direto sem aprovação vai para Aprovado).
-      if (item.clientId) {
+      if (item.clientId && !(await isAgencyOwnClient(item.clientId))) {
         const folders = await ensureClientDriveFolders(membership.agencyId, item.clientId);
         return createDriveResumableUpload({ name, mimeType: contentType, size, parentId: body?.stage === "approved" ? folders.approvedId : folders.awaitingId, origin });
       }
