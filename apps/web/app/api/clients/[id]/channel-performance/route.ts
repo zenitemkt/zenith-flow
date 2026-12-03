@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@zenite-mkt/db";
 import { staffClientAccess } from "@/lib/channel-performance-access";
-import { CHANNEL_METRICS, isPerformancePlatform, snapshotChannels } from "@/lib/channel-metrics";
+import { CHANNEL_METRICS, backfillHistory, isPerformancePlatform, snapshotChannels } from "@/lib/channel-metrics";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
-/** Atualiza agora os números dos canais do cliente. */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+/** Atualiza agora os números dos canais do cliente. Body { history: true } busca os meses anteriores. */
+export async function POST(request: Request, { params }: { params: { id: string } }) {
   const access = await staffClientAccess(params.id);
   if ("error" in access) return access.error;
+  const body = await request.json().catch(() => null);
+  if (body?.history === true) return NextResponse.json({ ok: true, history: await backfillHistory(access.clientId) });
   const results = await snapshotChannels(access.clientId);
   return NextResponse.json({ ok: results.every((r) => r.ok), results });
 }

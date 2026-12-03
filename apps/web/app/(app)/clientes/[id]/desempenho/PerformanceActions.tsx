@@ -2,7 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Target } from "lucide-react";
+import { History, RefreshCw, Target } from "lucide-react";
+
+const NAMES: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook" };
+const METRIC_NAMES: Record<string, string> = { reach: "alcance", views: "visualizações", interactions: "interações", profileViews: "visitas ao perfil", linkClicks: "cliques no link", posts: "publicações" };
+
+/** Resume os avisos técnicos da Meta em português. */
+function friendly(results: { platform: string; ok: boolean; detail: string }[]): string {
+  const issues = results.filter((r) => !r.ok).map((r) => {
+    const missing = Array.from(r.detail.matchAll(/(?:^|[·|]\s*)(\w+):/g)).map((m) => METRIC_NAMES[m[1]!]).filter(Boolean);
+    return `${NAMES[r.platform] ?? r.platform}: a Meta não liberou ${missing.length ? missing.join(", ") : "alguns números"}`;
+  });
+  return issues.length ? `Atualizado. ${issues.join(". ")}. O restante foi lido normalmente.` : "Números atualizados.";
+}
 
 interface Channel { platform: string; label: string; metrics: { key: string; label: string; kind: string }[]; goals: Record<string, number> }
 
@@ -16,14 +28,14 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
     Object.fromEntries(channels.flatMap((c) => c.metrics.map((m) => [`${c.platform}:${m.key}`, c.goals[m.key] ? String(c.goals[m.key]) : ""]))),
   );
 
-  async function refresh() {
-    setBusy(true); setMessage(null);
-    const response = await fetch(`/api/clients/${clientId}/channel-performance`, { method: "POST" });
+  async function refresh(history = false) {
+    setBusy(true); setMessage(history ? "Buscando os meses anteriores, pode levar até 1 minuto..." : null);
+    const response = await fetch(`/api/clients/${clientId}/channel-performance`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ history }) });
     const body = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) return setMessage(body.error ?? "Não foi possível atualizar.");
-    const failed = (body.results ?? []).filter((r: { ok: boolean }) => !r.ok);
-    setMessage(failed.length ? `Atualizado, com avisos: ${failed.map((r: { platform: string; detail: string }) => `${r.platform} (${r.detail})`).join("; ")}` : "Números atualizados.");
+    if (history) setMessage(`${(body.history ?? []).map((r: { detail: string }) => r.detail).join(" · ") || "Nada a recuperar."}. Seguidores não têm histórico na Meta: contam a partir da primeira leitura.`);
+    else setMessage(friendly(body.results ?? []));
     router.refresh();
   }
 
@@ -42,6 +54,7 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
     <div className="flex flex-col items-end gap-2">
       <div className="flex gap-2">
         <button type="button" onClick={() => setOpen((o) => !o)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054]"><Target size={14} />Metas</button>
+        <button type="button" disabled={busy} onClick={() => void refresh(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054] disabled:opacity-60"><History size={14} />Buscar meses anteriores</button>
         <button type="button" disabled={busy} onClick={() => void refresh()} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#FF2B00] px-3 text-sm font-semibold text-white disabled:opacity-60"><RefreshCw size={14} className={busy ? "animate-spin" : ""} />{busy ? "Atualizando..." : "Atualizar agora"}</button>
       </div>
       {message && <p className="max-w-md text-right text-xs text-[#475467]">{message}</p>}

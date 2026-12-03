@@ -8,14 +8,14 @@ import { PLATFORM_LABEL, variation, type ChannelPerformance, type PerformanceDat
 const THEMES = {
   light: {
     panel: "rounded-xl border border-[#E4E7EC] bg-white p-4",
-    tile: "rounded-lg border border-[#EEF0F3] bg-[#FCFCFD] p-3",
+    tile: "rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-3",
     title: "text-[#101828]",
     text: "text-[#344054]",
     muted: "text-[#667085]",
-    bar: "bg-[#FDB8A3]",
+    bar: "bg-[#FF2B00]/40",
     barNow: "bg-[#FF2B00]",
     track: "bg-[#F2F4F7]",
-    up: "text-[#067647]",
+    up: "text-[#16A36A]",
     down: "text-[#B42318]",
   },
   dark: {
@@ -40,7 +40,7 @@ const ICON_COLOR: Record<PerformancePlatform, string> = { INSTAGRAM: "text-[#E13
 const fmt = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("pt-BR"));
 
 function Delta({ value, label, t }: { value: number | null; label: string; t: Theme }) {
-  if (value == null) return <span className={`text-[11px] ${t.muted}`}>{label}: sem base</span>;
+  if (value == null) return <span className={`text-[11px] ${t.muted}`}>{label}: sem dados para comparar</span>;
   const up = value >= 0;
   return (
     <span className={`text-[11px] ${t.muted}`}>
@@ -49,13 +49,19 @@ function Delta({ value, label, t }: { value: number | null; label: string; t: Th
   );
 }
 
-function Bars({ values, t }: { values: (number | null)[]; t: Theme }) {
-  const max = Math.max(1, ...values.map((v) => v ?? 0));
+function Bars({ points, t }: { points: { label: string; value: number | null }[]; t: Theme }) {
+  if (points.length < 2) return <p className={`mt-3 text-[11px] ${t.muted}`}>O gráfico aparece a partir do 2º mês com dados.</p>;
+  const max = Math.max(1, ...points.map((p) => p.value ?? 0));
   return (
-    <div className="mt-2 flex h-10 items-end gap-[3px]" aria-hidden>
-      {values.map((v, i) => (
-        <div key={i} className={`flex-1 rounded-sm ${v == null ? t.track : i === values.length - 1 ? t.barNow : t.bar}`} style={{ height: `${v == null ? 8 : Math.max(8, (v / max) * 100)}%` }} />
-      ))}
+    <div className="mt-3">
+      <div className="flex h-14 items-end gap-1">
+        {points.map((p, i) => (
+          <div key={p.label} title={`${p.label}: ${fmt(p.value)}`} className={`flex-1 rounded-sm ${p.value == null ? t.track : i === points.length - 1 ? t.barNow : t.bar}`} style={{ height: `${p.value == null ? 6 : Math.max(6, (p.value / max) * 100)}%` }} />
+        ))}
+      </div>
+      <div className={`mt-1 flex gap-1 text-[9px] ${t.muted}`}>
+        {points.map((p) => <span key={p.label} className="flex-1 truncate text-center">{p.label.slice(0, 3)}</span>)}
+      </div>
     </div>
   );
 }
@@ -71,6 +77,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
         </h3>
         <span className={`text-[11px] ${t.muted}`}>{channel.lastDay ? `Atualizado até ${channel.lastDay.split("-").reverse().join("/")}` : "Aguardando a primeira leitura"}</span>
       </div>
+      {channel.partialDay ? <p className={`-mt-1 mb-3 text-xs ${t.muted}`}>Mês em andamento: as comparações usam o mesmo período (dias 1 a {channel.partialDay}) dos outros meses.</p> : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {channel.metrics.map((def) => {
           const now = channel.current.values[def.key];
@@ -81,8 +88,8 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
               <p className={`text-xs font-medium ${t.muted}`}>{def.label}{def.kind === "stock" ? "" : " no mês"}</p>
               <p className={`text-xl font-semibold ${t.title}`}>{fmt(now)}</p>
               <div className="flex flex-col">
-                <Delta value={variation(now, channel.previous?.values[def.key])} label="vs mês anterior" t={t} />
-                <Delta value={variation(now, channel.lastYear?.values[def.key])} label="vs ano passado" t={t} />
+                <Delta value={variation(now, channel.prevSame[def.key])} label={`vs ${channel.prevLabel}`} t={t} />
+                <Delta value={variation(now, channel.lastYearSame[def.key])} label={`vs ${channel.lastYearLabel}`} t={t} />
               </div>
               {goal ? (
                 <div className="mt-2">
@@ -90,8 +97,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
                   <p className={`mt-1 text-[11px] ${t.muted}`}>Meta: {fmt(goal)} ({fmt(pct)}%)</p>
                 </div>
               ) : null}
-              <Bars values={channel.months.map((m) => m.values[def.key] ?? null)} t={t} />
-              <div className={`mt-0.5 flex justify-between text-[10px] ${t.muted}`}><span>{channel.months[0]?.label}</span><span>{channel.months[channel.months.length - 1]?.label}</span></div>
+              <Bars points={channel.months.filter((m) => channel.firstMonth != null && m.key >= channel.firstMonth).map((m) => ({ label: m.label, value: m.values[def.key] ?? null }))} t={t} />
             </div>
           );
         })}
@@ -111,9 +117,9 @@ export function ChannelPerformanceView({ data, theme = "light" }: { data: Perfor
     return values.length ? values.reduce((a, b) => a + b, 0) : null;
   };
   const summary = [
-    { label: "Público total", now: sum((c) => c.current.values.followers), prev: sum((c) => c.previous?.values.followers) },
-    { label: "Alcance no mês", now: sum((c) => c.current.values.reach), prev: sum((c) => c.previous?.values.reach) },
-    { label: "Interações no mês", now: sum((c) => c.current.values.interactions), prev: sum((c) => c.previous?.values.interactions) },
+    { label: "Público total", now: sum((c) => c.current.values.followers), prev: sum((c) => c.prevSame.followers) },
+    { label: "Alcance no mês", now: sum((c) => c.current.values.reach), prev: sum((c) => c.prevSame.reach) },
+    { label: "Interações no mês", now: sum((c) => c.current.values.interactions), prev: sum((c) => c.prevSame.interactions) },
   ];
 
   return (
@@ -125,7 +131,7 @@ export function ChannelPerformanceView({ data, theme = "light" }: { data: Perfor
             <div key={s.label} className={t.tile}>
               <p className={`text-xs font-medium ${t.muted}`}>{s.label}</p>
               <p className={`text-2xl font-semibold ${t.title}`}>{fmt(s.now)}</p>
-              <Delta value={variation(s.now, s.prev)} label="vs mês anterior" t={t} />
+              <Delta value={variation(s.now, s.prev)} label={`vs mesmo período de ${data.channels[0]?.prevLabel ?? "mês anterior"}`} t={t} />
             </div>
           ))}
         </div>

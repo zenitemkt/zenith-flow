@@ -86,13 +86,19 @@ function put(out: DayValues, day: string, key: string, value: unknown) {
 }
 
 /** Série diária (formato "values") de uma métrica de insights. end_time marca o fim do dia. */
-async function dailySeries(path: string, token: string, metric: string, since: string, until: string, out: DayValues, key: string, errors: string[]) {
-  try {
-    const body = await graph<{ data?: { values?: { value: unknown; end_time: string }[] }[] }>(path, token, { metric, period: "day", since: String(unix(brMidnight(since))), until: String(unix(brMidnight(until))) });
-    for (const v of body.data?.[0]?.values ?? []) put(out, addDays(brDay(new Date(v.end_time)), -1), key, v.value);
-  } catch (error) {
-    errors.push(`${key}: ${error instanceof Error ? error.message : "falha"}`);
+async function dailySeries(path: string, token: string, metrics: string | string[], since: string, until: string, out: DayValues, key: string, errors: string[]) {
+  let last = "a Meta não devolveu dados";
+  for (const metric of Array.isArray(metrics) ? metrics : [metrics]) {
+    try {
+      const body = await graph<{ data?: { values?: { value: unknown; end_time: string }[] }[] }>(path, token, { metric, period: "day", since: String(unix(brMidnight(since))), until: String(unix(brMidnight(until))) });
+      const values = body.data?.[0]?.values ?? [];
+      for (const v of values) put(out, addDays(brDay(new Date(v.end_time)), -1), key, v.value);
+      if (values.length) return;
+    } catch (error) {
+      last = error instanceof Error ? error.message : "falha";
+    }
   }
+  errors.push(`${key}: ${last}`);
 }
 
 /** Total de um dia (metric_type=total_value), formato novo das métricas do Instagram. */
@@ -142,7 +148,13 @@ async function instagram(igId: string, token: string, day: string, backfillFrom:
   return { out, errors, posts };
 }
 
-async function facebook(pageId: string, token: string, day: string, backfillFrom: string | null) {
+const FB_SERIES = {
+  reach: ["page_total_media_view_unique", "page_impressions_unique"],
+  views: ["page_media_view", "page_impressions"],
+  interactions: ["page_post_engagements"],
+};
+
+async function facebook(pageId: string, token: string, day: string, backfillFrom: string | null, connectionId: string) {
   const out: DayValues = {};
   const errors: string[] = [];
   const page = await graph<{ followers_count?: number; fan_count?: number }>(`/${pageId}`, token, { fields: "followers_count,fan_count" });
@@ -151,20 +163,25 @@ async function facebook(pageId: string, token: string, day: string, backfillFrom
   const since = backfillFrom ?? day;
   const until = addDays(day, 1);
   await Promise.all([
-    dailySeries(path, token, "page_total_media_view_unique", since, until, out, "reach", errors),
-    dailySeries(path, token, "page_media_view", since, until, out, "views", errors),
-    dailySeries(path, token, "page_post_engagements", since, until, out, "interactions", errors),
+    dailySeries(path, token, FB_SERIES.reach, since, until, out, "reach", errors),
+    dailySeries(path, token, FB_SERIES.views, since, until, out, "views", errors),
+    dailySeries(path, token, FB_SERIES.interactions, since, until, out, "interactions", errors),
   ]);
 
+  // A lista de posts da Página exige uma permissão extra da Meta; usamos os posts que o
+  // próprio sistema publicou e lemos os números de cada um.
   const posts: PostRow[] = [];
-  const feed = await graph<{ data?: { id: string; message?: string; permalink_url?: string; full_picture?: string; created_time: string; shares?: { count?: number }; reactions?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }[] }>(
-    `/${pageId}/published_posts`, token, { fields: "id,message,permalink_url,full_picture,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)", limit: "30" },
-  ).catch((e: Error) => { errors.push(`posts: ${e.message}`); return { data: [] }; });
-  const cutoff = Date.now() - 62 * 86_400_000;
-  for (const p of feed.data ?? []) {
-    if (new Date(p.created_time).getTime() < cutoff) continue;
-    const interactions = (p.reactions?.summary?.total_count ?? 0) + (p.comments?.summary?.total_count ?? 0) + (p.shares?.count ?? 0);
-    posts.push({ externalId: p.id, format: "Post", caption: p.message ?? null, permalink: p.permalink_url ?? null, thumbnailUrl: p.full_picture ?? null, publishedAt: new Date(p.created_time), metrics: { interactions } });
+  const ours = await prisma.socialPost.findMany({
+    where: { connectionId, platform: "FACEBOOK", status: "PUBLISHED", externalPostId: { not: null }, publishedAt: { gte: new Date(Date.now() - 62 * 86_400_000) } },
+    select: { externalPostId: true, caption: true, permalink: true, publishedAt: true, format: true },
+    take: 30,
+  });
+  for (const p of ours) {
+    try {
+      const n = await graph<{ full_picture?: string; shares?: { count?: number }; reactions?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }>(`/${p.externalPostId}`, token, { fields: "full_picture,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)" });
+      const interactions = (n.reactions?.summary?.total_count ?? 0) + (n.comments?.summary?.total_count ?? 0) + (n.shares?.count ?? 0);
+      posts.push({ externalId: p.externalPostId!, format: p.format === "REEL" ? "Reels" : "Post", caption: p.caption, permalink: p.permalink, thumbnailUrl: n.full_picture ?? null, publishedAt: p.publishedAt!, metrics: { interactions } });
+    } catch { /* post apagado ou sem permissão de leitura: fica de fora do ranking */ }
   }
   return { out, errors, posts };
 }
@@ -181,19 +198,91 @@ export async function snapshotConnection(connectionId: string): Promise<{ ok: bo
   const backfillFrom = has === 0 ? addDays(day, -27) : null;
   const token = decryptSecret(connection.accessTokenEnc);
 
-  const result = platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom) : await facebook(connection.externalId, token, day, backfillFrom);
+  const result = platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom) : await facebook(connection.externalId, token, day, backfillFrom, connection.id);
 
-  for (const [date, values] of Object.entries(result.out)) {
-    const where = { clientId_platform_date: { clientId: connection.clientId, platform, date: new Date(`${date}T00:00:00Z`) } };
-    const prev = await prisma.channelMetricDaily.findUnique({ where, select: { metrics: true } });
-    const metrics = { ...((prev?.metrics as Values | null) ?? {}), ...values };
-    await prisma.channelMetricDaily.upsert({ where, create: { agencyId: connection.agencyId, clientId: connection.clientId, platform, date: where.clientId_platform_date.date, metrics }, update: { metrics } });
-  }
+  await saveDays(connection, platform, result.out);
   for (const post of result.posts) {
     const data = { agencyId: connection.agencyId, clientId: connection.clientId, platform, ...post };
     await prisma.channelPost.upsert({ where: { platform_externalId: { platform, externalId: post.externalId } }, create: data, update: data });
   }
   return { ok: result.errors.length === 0, detail: `${Object.keys(result.out).length} dia(s), ${result.posts.length} post(s)${result.errors.length ? ` · ${result.errors.join(" | ")}` : ""}` };
+}
+
+async function saveDays(connection: { agencyId: string; clientId: string }, platform: PerformancePlatform, out: DayValues) {
+  for (const [date, values] of Object.entries(out)) {
+    const where = { clientId_platform_date: { clientId: connection.clientId, platform, date: new Date(`${date}T00:00:00Z`) } };
+    const prev = await prisma.channelMetricDaily.findUnique({ where, select: { metrics: true } });
+    const metrics = { ...((prev?.metrics as Values | null) ?? {}), ...values };
+    await prisma.channelMetricDaily.upsert({ where, create: { agencyId: connection.agencyId, clientId: connection.clientId, platform, date: where.clientId_platform_date.date, metrics }, update: { metrics } });
+  }
+}
+
+/** Total de um intervalo (até 30 dias por chamada, então divide e soma). */
+async function rangeTotal(path: string, token: string, metric: string, from: string, to: string): Promise<number | null> {
+  let total: number | null = null;
+  for (let start = from; start < to; start = addDays(start, 30)) {
+    const end = addDays(start, 30) < to ? addDays(start, 30) : to;
+    const body = await graph<{ data?: { total_value?: { value: unknown } }[] }>(path, token, { metric, period: "day", metric_type: "total_value", since: String(unix(brMidnight(start))), until: String(unix(brMidnight(end))) });
+    const v = body.data?.[0]?.total_value?.value;
+    if (typeof v === "number") total = (total ?? 0) + v;
+  }
+  return total;
+}
+
+/**
+ * Meses anteriores (até 12) que a Meta ainda guarda. Instagram: total do mês, gravado no dia 1
+ * com a marca _m (só em mês que ainda não tem nenhuma foto). Facebook: série diária.
+ * Seguidores não têm histórico na Meta: começam a contar no dia da primeira leitura.
+ */
+export async function backfillHistory(clientId: string, months = 12) {
+  const connections = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...PERFORMANCE_PLATFORMS] } } });
+  const today = brDay(new Date());
+  const firstOfThisMonth = `${today.slice(0, 7)}-01`;
+  const results: { platform: string; detail: string }[] = [];
+  for (const c of connections) {
+    const platform = c.platform as PerformancePlatform;
+    const token = decryptSecret(c.accessTokenEnc);
+    const existing = await prisma.channelMetricDaily.findMany({ where: { clientId, platform }, select: { date: true } });
+    const covered = new Set(existing.map((r) => r.date.toISOString().slice(0, 7)));
+    const keys = monthKeys(months + 1).slice(0, -1);
+    try {
+      if (platform === "INSTAGRAM") {
+        const out: DayValues = {};
+        let filled = 0;
+        for (const key of keys.filter((k) => !covered.has(k))) {
+          const from = `${key}-01`;
+          const [y, m] = key.split("-").map(Number) as [number, number];
+          const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+          const path = `/${c.externalId}/insights`;
+          const pairs = await Promise.all(
+            [["reach", "reach"], ["views", "views"], ["total_interactions", "interactions"], ["profile_views", "profileViews"], ["website_clicks", "linkClicks"]].map(async ([metric, k]) => [k, await rangeTotal(path, token, metric!, from, to).catch(() => null)] as const),
+          );
+          const values = Object.fromEntries(pairs.filter(([, v]) => v != null)) as Values;
+          if (Object.keys(values).length) { out[from] = { ...values, _m: 1 }; filled++; }
+        }
+        await saveDays(c, platform, out);
+        results.push({ platform, detail: `${filled} mês(es) do Instagram recuperado(s)` });
+      } else {
+        const out: DayValues = {};
+        const errors: string[] = [];
+        const start = `${keys[0]}-01`;
+        for (let from = start; from < firstOfThisMonth; from = addDays(from, 90)) {
+          const to = addDays(from, 90) < firstOfThisMonth ? addDays(from, 90) : firstOfThisMonth;
+          const path = `/${c.externalId}/insights`;
+          await Promise.all([
+            dailySeries(path, token, FB_SERIES.reach, from, to, out, "reach", errors),
+            dailySeries(path, token, FB_SERIES.views, from, to, out, "views", errors),
+            dailySeries(path, token, FB_SERIES.interactions, from, to, out, "interactions", errors),
+          ]);
+        }
+        await saveDays(c, platform, out);
+        results.push({ platform, detail: `${Object.keys(out).length} dia(s) do Facebook recuperado(s)` });
+      }
+    } catch (error) {
+      results.push({ platform, detail: error instanceof Error ? error.message : "falha" });
+    }
+  }
+  return results;
 }
 
 /** Todos os canais conectados (de um cliente ou de todos). */
@@ -222,8 +311,14 @@ export interface ChannelPerformance {
   metrics: MetricDef[];
   months: MonthValues[];
   current: MonthValues;
-  previous: MonthValues | null;
-  lastYear: MonthValues | null;
+  /** Mesmo período (até o mesmo dia do mês) do mês anterior e do ano passado. */
+  prevSame: Record<string, number | null>;
+  lastYearSame: Record<string, number | null>;
+  prevLabel: string;
+  lastYearLabel: string;
+  /** Mês atual ainda incompleto: comparações são até o mesmo dia. */
+  partialDay: number | null;
+  firstMonth: string | null;
   goals: Record<string, number>;
   lastDay: string | null;
 }
@@ -274,6 +369,31 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       return { key, label: monthLabel(key), values };
     });
     const visible = months.slice(1);
+    const curKey = keys[keys.length - 1]!;
+    const curRows = mine.filter((r) => r.date.toISOString().startsWith(curKey));
+    const cutDay = curRows.length ? Number(curRows[curRows.length - 1]!.date.toISOString().slice(8, 10)) : 31;
+    const samePeriod = (key: string | undefined) => {
+      const out: Record<string, number | null> = {};
+      if (!key) return out;
+      const [y, m] = key.split("-").map(Number) as [number, number];
+      const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const inMonth = mine.filter((r) => r.date.toISOString().startsWith(key));
+      for (const def of defs) {
+        let total: number | null = null;
+        let lastStock: number | null = null;
+        for (const r of inMonth) {
+          const mv = r.metrics as Values;
+          const v = mv[def.key];
+          if (typeof v !== "number") continue;
+          const day = Number(r.date.toISOString().slice(8, 10));
+          if (mv._m) total = (total ?? 0) + (def.kind === "stock" ? v : (v * Math.min(cutDay, daysInMonth)) / daysInMonth);
+          else if (day <= cutDay) { if (def.kind === "stock") lastStock = v; else total = (total ?? 0) + v; }
+        }
+        out[def.key] = def.kind === "stock" ? lastStock ?? total : total;
+      }
+      return out;
+    };
+    const firstWithData = visible.find((mo) => Object.values(mo.values).some((v) => v != null));
     return {
       platform,
       name: c.name,
@@ -281,8 +401,12 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       metrics: defs,
       months: visible,
       current: months[months.length - 1]!,
-      previous: months[months.length - 2] ?? null,
-      lastYear: months[0] ?? null,
+      prevSame: samePeriod(keys[keys.length - 2]),
+      lastYearSame: samePeriod(keys[0]),
+      prevLabel: monthLabel(keys[keys.length - 2]!),
+      lastYearLabel: monthLabel(keys[0]!),
+      partialDay: curRows.length && cutDay < 28 ? cutDay : null,
+      firstMonth: firstWithData?.key ?? null,
       goals: Object.fromEntries(goals.filter((g) => g.platform === platform).map((g) => [g.metric, g.target])),
       lastDay: mine.length ? mine[mine.length - 1]!.date.toISOString().slice(0, 10) : null,
     };
