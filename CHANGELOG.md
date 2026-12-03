@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Prospecção — a Milena conduz até o sim ou o não
+
+- Pergunta ou resposta neutra depois da mensagem 3 ("como funciona?", "quanto custa?", "sou eu") não pausa mais a Milena: ela sai do roteiro fixo e segue conversando com IA. Só passa pra equipe com interesse claro (quer conversar, reunião, proposta, pede pra ligar), pela ferramenta `lead_interested` (aviso de lead quente + pausa).
+- Negativa final (depois de um contorno) → despedida educada e `lead_declined` (desqualifica). Depois do contorno de objeção, a retomada automática de 1, 3 e 7 dias volta a valer.
+
 ### Assistente — ausência do WhatsApp Business não desliga mais a Milena
 
 - Mensagem de ausência/saudação que começa com "* Mensagem automática *" não é mais tratada como robô de atendimento. Antes, a conversa era marcada como robô e a resposta da pessoa ficava sem retorno (caso Colégio Saber). Menus de opções e "atendimento automático" continuam detectados.

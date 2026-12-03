@@ -456,7 +456,7 @@ export async function disqualifyProspectConversation(conv: { id: string; agencyI
  * responder com interesse, `reopenProspectLead` + lead aquecido.
  */
 export async function markProspectObjection(conv: { id: string; agencyId: string; prospectId: string | null; leadId: string | null }, reply: string, since: Date): Promise<void> {
-  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "objecao", followUpOptOut: true, prospectStage: "objection", prospectScript: [], prospectScriptDueAt: since, replyDueAt: null, failures: 0 } });
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "objecao", followUpOptOut: false, prospectStage: "objection", prospectScript: [], prospectScriptDueAt: since, replyDueAt: null, failures: 0 } });
   if (conv.prospectId) await prisma.prospect.updateMany({ where: { id: conv.prospectId, agencyId: conv.agencyId }, data: { optOut: true, nextEmailAt: null, ownerNextEmailAt: null } });
   if (!conv.leadId) return;
   const lead = await prisma.lead.findFirst({ where: { id: conv.leadId, agencyId: conv.agencyId }, select: { status: true } });

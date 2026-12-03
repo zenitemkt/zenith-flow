@@ -109,6 +109,12 @@ async function resolveProspectReply(conv: Conversation, config: AssistantConfig,
     await handOffWarmLead(conv, config, replies);
     return;
   }
+  if (verdict.kind === "engaged") {
+    // Abriu conversa mas ainda não decidiu: sai do roteiro fixo e a Milena segue conversando (IA) até o sim ou o não.
+    if (afterObjection) await reopenProspectLead(conv, text);
+    await prisma.assistantConversation.update({ where: { id: conv.id }, data: { prospectStage: null, prospectScript: [], prospectScriptDueAt: null, classification: "conversando", followUpOptOut: false, replyDueAt: new Date(), failures: 0 } });
+    return;
+  }
   if (verdict.kind === "objection" && !afterObjection) {
     const start = new Date();
     await sendProspectBubbles(conv, await prospectReplyBubbles(conv, PROSPECT_OBJECTION_REPLIES[verdict.objection]));
@@ -273,6 +279,16 @@ export const TOOLS = [
     input_schema: { type: "object", properties: {}, required: [] },
   },
   {
+    name: "lead_interested",
+    description: "Só em conversa de prospecção. Chame quando a pessoa demonstrar interesse claro em avançar (quer conversar com a equipe, reunião, proposta, orçamento, pede pra ligar). Avisa a equipe e pausa você nesta conversa. Na mesma resposta, diga que alguém da equipe vai falar com ela em seguida.",
+    input_schema: { type: "object", properties: { summary: { type: "string", description: "Resumo curto do que a pessoa precisa e do que disse." } }, required: ["summary"] },
+  },
+  {
+    name: "lead_declined",
+    description: "Só em conversa de prospecção. Chame quando a pessoa der uma negativa final (recusou de novo depois de você tentar contornar a objeção uma vez, ou recusou sem abertura nenhuma). Encerra a prospecção. Na mesma resposta, despeça-se com educação, agradeça e coloque-se à disposição pra oportunidades futuras.",
+    input_schema: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
+  },
+  {
     name: "payment_instructions",
     description: "Dados de pagamento do produto de entrada. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
     input_schema: { type: "object", properties: { method: { type: "string", enum: ["cartao", "pix"] }, discount: { type: "boolean" } }, required: ["method"] },
@@ -342,6 +358,16 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       if (!ok) return "Falha ao avisar os sócios. Diga que teve um problema e peça para a pessoa tentar de novo em instantes.";
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { mode: "human" } });
       return "Sócios avisados. A assistente fica pausada nesta conversa.";
+    }
+    case "lead_interested": {
+      if (!conv.prospectId) return "Isto só vale em conversa de prospecção. Use request_human.";
+      await handOffWarmLead(conv, config, [String(input.summary ?? "")]);
+      return "Equipe avisada e você fica pausada. Diga que alguém da equipe vai falar com a pessoa em seguida.";
+    }
+    case "lead_declined": {
+      if (!conv.prospectId) return "Isto só vale em conversa de prospecção.";
+      await disqualifyProspectConversation(conv, String(input.reason ?? ""));
+      return "Prospecção encerrada. Despeça-se com educação e coloque-se à disposição, sem insistir.";
     }
     case "stop_follow_up": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { followUpOptOut: true } });

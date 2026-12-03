@@ -74,7 +74,7 @@ export function wantsNoContact(text: string): boolean {
  * - stop: pediu pra parar, xingou, debochou → sai sem mandar nada;
  * - objection: recusa com um motivo → a Milena contorna uma vez (PROSPECT_OBJECTION_REPLIES).
  */
-export type ReplyVerdict = { kind: "positive" } | { kind: "refusal" } | { kind: "stop" } | { kind: "objection"; objection: ProspectObjection };
+export type ReplyVerdict = { kind: "positive" } | { kind: "engaged" } | { kind: "refusal" } | { kind: "stop" } | { kind: "objection"; objection: ProspectObjection };
 
 /** Classificação sem IA (reserva se o Claude falhar). O motivo dito vale mais que o "não" que vem junto. */
 export function classifyReplyByRules(text: string): ReplyVerdict {
@@ -92,7 +92,8 @@ export function classifyReplyByRules(text: string): ReplyVerdict {
   if (refusesContact(text)) return { kind: "refusal" };
   if (/\b(agora|no momento|por enquanto|por agora|ainda) nao\b|\bnao (no|neste|nesse) momento\b|\bnao (e|eh) (o )?momento\b|\bmais (pra|para) frente\b|\bano que vem\b|\bsem tempo\b|\bnao tenho tempo\b/.test(t)) return objection("timing");
   if (/^(nao|n|nn|nope|negativo)( (obrigad[oa]|obg|valeu|vlw))?$/.test(t) || /\bnao (obrigad[oa]|obg|valeu)\b|\bdispenso\b/.test(t)) return { kind: "refusal" };
-  return { kind: "positive" };
+  if (/\b(tenho|temos) interesse\b|\b(quero|queremos|gostaria|bora|vamos) (sim|marcar|conversar|agendar|uma proposta|um orcamento|saber valores?)\b|\b(pode|podem) (me )?(ligar|chamar|mandar (a )?proposta)\b|\b(manda|envia) (a |uma )?(proposta|orcamento)\b/.test(t)) return { kind: "positive" };
+  return { kind: "engaged" };
 }
 
 /** Rótulos que o Claude devolve. A ordem importa só pra desempate (o mais restritivo primeiro). */
@@ -106,6 +107,7 @@ const REPLY_LABELS: [string, ReplyVerdict][] = [
   ["OBJ_INDICACAO", { kind: "objection", objection: "referral" }],
   ["OBJ_OUTRA", { kind: "objection", objection: "other" }],
   ["POSITIVO", { kind: "positive" }],
+  ["CONVERSA", { kind: "engaged" }],
 ];
 
 export function parseReplyLabel(text: string): ReplyVerdict | null {
@@ -115,7 +117,8 @@ export function parseReplyLabel(text: string): ReplyVerdict | null {
 
 export const REPLY_PROMPT = `Você classifica a resposta de alguém de uma empresa a uma mensagem de prospecção no WhatsApp de uma agência de marketing (sites, redes sociais e anúncios). Leve em conta a pergunta que a agência fez, que vem junto.
 Responda só com um rótulo:
-POSITIVO: qualquer abertura ("sim", "pode", "sou eu", "é comigo", "vou passar o contato", "quais oportunidades?", "como funciona?", "quanto custa?", "quem é você?", dúvida, pergunta, pedido de mais informação).
+POSITIVO: interesse claro em avançar: diz que tem interesse, quer conversar com a equipe, marcar reunião, receber proposta ou orçamento, pede pra ligar ("tenho interesse", "quero sim", "vamos conversar", "pode me ligar", "manda a proposta"). Um "sim"/"pode" só é POSITIVO se a pergunta da agência foi justamente se a pessoa quer conversar, marcar ou receber proposta.
+CONVERSA: qualquer outra abertura que ainda não é decisão: dúvida, pergunta, curiosidade, resposta neutra ou sobre a empresa ("sou eu", "é comigo", "vou passar o contato", "quais oportunidades?", "como funciona?", "quanto custa?", "quem é você?", "me explica melhor", "temos site sim").
 RECUSA: "não" direto, sem dar motivo ("não", "não, obrigado", "não tenho interesse", "não quero", "dispenso").
 PARAR: pede pra não mandar mais mensagem, pra tirar da lista, ameaça bloquear, xinga ou debocha.
 OBJ_FORNECEDOR: já tem quem faça (agência, freelancer, funcionário, parente, "uma empresa da família faz").

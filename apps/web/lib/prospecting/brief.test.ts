@@ -60,13 +60,15 @@ describe("roteiro de prospecção da Milena", () => {
     expect(kind("tá apertado, sem verba agora")).toBe("budget");
     expect(kind("aqui é tudo por indicação")).toBe("referral");
     for (const later of ["Agora não", "no momento não", "Não é o momento", "mais pra frente"]) expect(kind(later)).toBe("timing");
-    for (const yes of ["Sim", "pode explicar", "Quero saber como funciona", "Quanto custa?", "Sou eu mesma", "Não conheço, me explica"]) expect(kind(yes)).toBe("positive");
+    for (const open of ["Sim", "pode explicar", "Quero saber como funciona", "Quanto custa?", "Sou eu mesma", "Não conheço, me explica"]) expect(kind(open)).toBe("engaged");
+    for (const yes of ["Tenho interesse", "quero sim, vamos conversar", "Pode me ligar amanhã", "manda a proposta"]) expect(kind(yes)).toBe("positive");
   });
 
   it("lê o rótulo do Claude sem confundir OBJ_OUTRA com outro rótulo", () => {
     expect(parseReplyLabel("OBJ_FORNECEDOR")).toEqual({ kind: "objection", objection: "provider" });
     expect(parseReplyLabel(" recusa ")).toEqual({ kind: "refusal" });
     expect(parseReplyLabel("POSITIVO.")).toEqual({ kind: "positive" });
+    expect(parseReplyLabel("CONVERSA")).toEqual({ kind: "engaged" });
     expect(parseReplyLabel("talvez")).toBeNull();
   });
 
