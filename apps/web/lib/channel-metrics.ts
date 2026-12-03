@@ -389,8 +389,16 @@ export async function backfillHistory(clientId: string, months = 12) {
   for (const c of connections) {
     const platform = c.platform as PerformancePlatform;
     const token = decryptSecret(c.accessTokenEnc);
-    const existing = await prisma.channelMetricDaily.findMany({ where: { clientId, platform }, select: { date: true } });
-    const covered = new Set(existing.map((r) => r.date.toISOString().slice(0, 7)));
+    const existing = await prisma.channelMetricDaily.findMany({ where: { clientId, platform }, select: { date: true, metrics: true } });
+    // Por mês, quais números já existem (um mês pode ter só o alcance diário da primeira leitura).
+    const present = new Map<string, Set<string>>();
+    for (const r of existing) {
+      const k = r.date.toISOString().slice(0, 7);
+      const set = present.get(k) ?? new Set<string>();
+      Object.keys(r.metrics as Values).forEach((m) => set.add(m));
+      present.set(k, set);
+    }
+    const dailyOnFirst = new Set(existing.filter((r) => r.date.toISOString().endsWith("-01T00:00:00.000Z") && !(r.metrics as Values)._m).map((r) => r.date.toISOString().slice(0, 7)));
     const keys = monthKeys(months + 1).slice(0, -1);
     try {
       if (platform === "YOUTUBE" || platform === "LINKEDIN") {
@@ -398,13 +406,14 @@ export async function backfillHistory(clientId: string, months = 12) {
       } else if (platform === "INSTAGRAM") {
         const out: DayValues = {};
         let filled = 0;
-        for (const key of keys.filter((k) => !covered.has(k))) {
+        for (const key of keys.filter((k) => !dailyOnFirst.has(k))) {
+          const have = present.get(key) ?? new Set<string>();
           const from = `${key}-01`;
           const [y, m] = key.split("-").map(Number) as [number, number];
           const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
           const path = `/${c.externalId}/insights`;
           const pairs = await Promise.all(
-            [["reach", "reach"], ["views", "views"], ["total_interactions", "interactions"], ["profile_views", "profileViews"], ["website_clicks", "linkClicks"]].map(async ([metric, k]) => [k, await rangeTotal(path, token, metric!, from, to).catch(() => null)] as const),
+            [["reach", "reach"], ["views", "views"], ["total_interactions", "interactions"], ["profile_views", "profileViews"], ["website_clicks", "linkClicks"]].filter(([, k]) => !have.has(k!)).map(async ([metric, k]) => [k, await rangeTotal(path, token, metric!, from, to).catch(() => null)] as const),
           );
           const values = Object.fromEntries(pairs.filter(([, v]) => v != null)) as Values;
           if (Object.keys(values).length) { out[from] = { ...values, _m: 1 }; filled++; }
