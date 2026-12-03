@@ -5,9 +5,10 @@ import { prisma, type SocialPlatform, type SocialPostFormat, type SocialPostStat
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { loadQuickPostClients } from "@/lib/quick-post-clients";
+import { RepostInstagramPanel } from "./RepostInstagramPanel";
 import { RescheduleSocialPostButton } from "@/components/RescheduleSocialPostButton";
 import { PublishNowPanel } from "./PublishNowPanel";
-import { getHiddenClientIds, visibleByClientWhere } from "@/lib/client-access";
+import { getHiddenClientIds, visibleByClientWhere, visibleClientWhere } from "@/lib/client-access";
 
 const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels / Shorts", STORY: "Story" };
 const ICON: Record<SocialPlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin };
@@ -51,7 +52,7 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
     client: { select: { name: true } },
   } as const;
 
-  const [clients, recent, failed] = await Promise.all([
+  const [clients, recent, failed, repostClients] = await Promise.all([
     loadQuickPostClients(membership.agencyId, searchParams.clientId, hidden),
     prisma.socialPost.findMany({
       where: { AND: [visibleByClientWhere(hidden)], agencyId: membership.agencyId, status: { notIn: ["CANCELED", "FAILED"] } },
@@ -65,6 +66,14 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
       select: postSelect,
       orderBy: { publishAt: "asc" },
       take: 100,
+    }),
+    prisma.client.findMany({
+      where: {
+        AND: [visibleClientWhere(hidden), { socialConnections: { some: { platform: "INSTAGRAM", status: "ACTIVE" } } }, { socialConnections: { some: { platform: "YOUTUBE", status: "ACTIVE" } } }],
+        agencyId: membership.agencyId,
+      },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
     }),
   ]);
 
@@ -126,6 +135,10 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
 
       <section className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-6">
         <PublishNowPanel clients={clients} initialClientId={searchParams.clientId} />
+      </section>
+
+      <section className="rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-6">
+        <RepostInstagramPanel clients={repostClients} />
       </section>
 
       {failed.length > 0 && (

@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const platforms = [
     ...new Set(
       (Array.isArray(body?.platforms) ? body.platforms : []).filter(
-        (p: unknown): p is SocialPlatform => p === "INSTAGRAM" || p === "FACEBOOK" || p === "GOOGLE_BUSINESS",
+        (p: unknown): p is SocialPlatform => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN" || p === "YOUTUBE" || p === "GOOGLE_BUSINESS",
       ),
     ),
   ] as SocialPlatform[];
