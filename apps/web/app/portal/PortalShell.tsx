@@ -16,6 +16,7 @@ const NAV_ITEMS = [
   { href: "/portal/grafica", label: "Peças gráficas" },
   { href: "/portal/arquivos", label: "Arquivos" },
   { href: "/portal/trafego", label: "Tráfego pago" },
+  { href: "/portal/desempenho", label: "Desempenho" },
   { href: "/portal/relatorios", label: "Relatórios", adminOnly: true },
   { href: "/portal/financeiro", label: "Financeiro" },
 ];
@@ -26,6 +27,7 @@ const DEMO_NAV_ITEMS = [
   { href: "/portal/calendario", label: "Calendário" },
   { href: "/portal/solicitacoes", label: "Solicitações" },
   { href: "/portal/trafego", label: "Tráfego pago" },
+  { href: "/portal/desempenho", label: "Desempenho" },
   { href: "/portal/financeiro", label: "Financeiro" },
   { href: "/portal/arquivos", label: "Arquivos" },
 ];

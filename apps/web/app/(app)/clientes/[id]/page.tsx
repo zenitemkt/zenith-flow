@@ -200,6 +200,11 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
         }
       />
 
+      <Link href={`/clientes/${client.id}/desempenho`} className="flex items-center justify-between rounded-xl border border-[#E4E7EC] bg-white px-4 py-3 text-sm font-semibold text-[#101828] hover:border-[#FF2B00]">
+        <span>Desempenho dos canais <span className="font-normal text-[#667085]">· evolução mês a mês e metas</span></span>
+        <span className="text-[#FF2B00]">Abrir →</span>
+      </Link>
+
       <SocialConnectionsSection
         clientId={client.id}
         socialParam={searchParams.social}

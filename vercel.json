@@ -6,6 +6,7 @@
   "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':(exclude)docs' ':(exclude).claude' ':(exclude,glob)*.md' ':(exclude,glob)*.pdf'",
   "crons": [
     { "path": "/api/cron/meta-sync", "schedule": "0 9 * * *" },
+    { "path": "/api/cron/channel-metrics", "schedule": "0 8 * * *" },
     { "path": "/api/cron/competitors-sync", "schedule": "30 9 * * *" },
     { "path": "/api/cron/site-monitor", "schedule": "0 10 * * *" },
     { "path": "/api/cron/site-monitor", "schedule": "0 13 * * *" },

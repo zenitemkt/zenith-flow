@@ -4198,3 +4198,55 @@ model CompetitorReport {
   @@index([clientId, generatedAt])
   @@map("competitor_report")
 }
+
+/// Desempenho orgânico dos canais do cliente (aba Desempenho). Uma linha por
+/// canal por dia, gravada pela rotina diária: seguidores só existem "como estão
+/// hoje" nas APIs, então a evolução nasce destas fotos. metrics = { chave: número }.
+model ChannelMetricDaily {
+  id        String         @id @default(cuid())
+  agencyId  String
+  clientId  String
+  platform  SocialPlatform
+  date      DateTime       @db.Date
+  metrics   Json
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([clientId, platform, date])
+  @@index([agencyId])
+  @@map("channel_metric_daily")
+}
+
+/// Publicação orgânica com os números mais recentes (ranking de melhores posts).
+model ChannelPost {
+  id           String         @id @default(cuid())
+  agencyId     String
+  clientId     String
+  platform     SocialPlatform
+  externalId   String
+  format       String?
+  caption      String?
+  permalink    String?
+  thumbnailUrl String?
+  publishedAt  DateTime
+  metrics      Json
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([platform, externalId])
+  @@index([clientId, publishedAt])
+  @@map("channel_post")
+}
+
+/// Meta mensal por canal e métrica (ex.: Instagram, alcance, 50.000/mês).
+model ChannelGoal {
+  id        String         @id @default(cuid())
+  agencyId  String
+  clientId  String
+  platform  SocialPlatform
+  metric    String
+  target    Int
+  updatedAt DateTime       @updatedAt
+
+  @@unique([clientId, platform, metric])
+  @@map("channel_goal")
+}
