@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Facebook, Instagram, LayoutGrid, ListChecks, Check, Clock, CalendarDays, CheckCircle2, MapPin, Plus } from "lucide-react";
+import { Facebook, Instagram, LayoutGrid, ListChecks, Check, Clock, CalendarDays, CheckCircle2, Linkedin, MapPin, Plus, Youtube } from "lucide-react";
 import { WEEKDAY_LABELS, buildMonthCells } from "@/lib/content-calendar";
 import {
   CONTENT_CALENDAR_BUCKET_CLASS,
@@ -296,7 +296,7 @@ export function InteractiveContentCalendar({
                               );
                             })}
                             {dayPosts.map((post) => {
-                              const PostIcon = post.platform === "INSTAGRAM" ? Instagram : post.platform === "FACEBOOK" ? Facebook : MapPin;
+                              const PostIcon = post.platform === "INSTAGRAM" ? Instagram : post.platform === "FACEBOOK" ? Facebook : post.platform === "LINKEDIN" ? Linkedin : post.platform === "YOUTUBE" ? Youtube : MapPin;
                               const className = `flex items-center gap-1 truncate rounded border px-1.5 py-1 text-[11px] font-medium ${
                                 post.late ? "border-[#F79009]/40 bg-[#FEF3C7] text-[#92600A]" : POST_STATUS_CLASS[post.status]
                               }`;
