@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { History, RefreshCw, Target } from "lucide-react";
 
-const NAMES: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook" };
-const METRIC_NAMES: Record<string, string> = { reach: "alcance", views: "visualizações", interactions: "interações", profileViews: "visitas ao perfil", linkClicks: "cliques no link", posts: "publicações" };
+const NAMES: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn" };
+const METRIC_NAMES: Record<string, string> = { reach: "alcance", views: "visualizações", interactions: "interações", profileViews: "visitas ao perfil", linkClicks: "cliques no link", posts: "publicações", followers: "seguidores", gbp: "números (ative a Business Profile Performance API no Google Cloud)" };
 
 /** Resume os avisos técnicos da Meta em português. */
 function friendly(results: { platform: string; ok: boolean; detail: string }[]): string {

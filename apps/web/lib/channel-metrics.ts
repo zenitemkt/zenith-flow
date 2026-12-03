@@ -1,5 +1,7 @@
 import { prisma, type SocialPlatform } from "@zenite-mkt/db";
 import { decryptSecret } from "@/lib/crypto-secrets";
+import { withGoogleBusinessToken } from "@/lib/google-business";
+import { refreshYouTubeAccessToken } from "@/lib/youtube-social";
 
 /**
  * Aba "Desempenho" do cliente: números orgânicos dos canais conectados, sempre
@@ -11,7 +13,7 @@ import { decryptSecret } from "@/lib/crypto-secrets";
 const GRAPH = "https://graph.facebook.com/v23.0";
 const TZ = "America/Sao_Paulo";
 
-export const PERFORMANCE_PLATFORMS = ["INSTAGRAM", "FACEBOOK"] as const satisfies readonly SocialPlatform[];
+export const PERFORMANCE_PLATFORMS = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"] as const satisfies readonly SocialPlatform[];
 export type PerformancePlatform = (typeof PERFORMANCE_PLATFORMS)[number];
 
 export interface MetricDef {
@@ -37,9 +39,31 @@ export const CHANNEL_METRICS: Record<PerformancePlatform, MetricDef[]> = {
     { key: "views", label: "Visualizações", kind: "flow" },
     { key: "interactions", label: "Interações", kind: "flow" },
   ],
+  GOOGLE_BUSINESS: [
+    { key: "calls", label: "Ligações", kind: "flow" },
+    { key: "directions", label: "Pedidos de rota", kind: "flow" },
+    { key: "websiteClicks", label: "Cliques no site", kind: "flow" },
+    { key: "messages", label: "Conversas", kind: "flow" },
+    { key: "searchViews", label: "Aparições na Busca", kind: "flow", hint: "Vezes que o perfil apareceu na Pesquisa Google (celular e computador)." },
+    { key: "mapsViews", label: "Aparições no Maps", kind: "flow" },
+  ],
+  YOUTUBE: [
+    { key: "followers", label: "Inscritos", kind: "stock" },
+    { key: "views", label: "Visualizações", kind: "flow", hint: "Diferença do total de visualizações do canal de um dia para o outro." },
+    { key: "videos", label: "Vídeos no canal", kind: "stock" },
+  ],
+  LINKEDIN: [
+    { key: "followers", label: "Seguidores", kind: "stock" },
+    { key: "views", label: "Impressões", kind: "flow", hint: "Diferença do total de impressões da página de um dia para o outro." },
+    { key: "interactions", label: "Interações", kind: "flow", hint: "Curtidas, comentários e compartilhamentos." },
+    { key: "clicks", label: "Cliques", kind: "flow" },
+  ],
 };
 
-export const PLATFORM_LABEL: Record<PerformancePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook" };
+/** Social: Instagram/Facebook. O Google Meu Negócio usa a localização vinculada ao cliente. */
+const SOCIAL_PERF = ["INSTAGRAM", "FACEBOOK", "YOUTUBE", "LINKEDIN"] as const;
+
+export const PLATFORM_LABEL: Record<PerformancePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn" };
 
 export function isPerformancePlatform(p: string): p is PerformancePlatform {
   return (PERFORMANCE_PLATFORMS as readonly string[]).includes(p);
@@ -186,19 +210,142 @@ async function facebook(pageId: string, token: string, day: string, backfillFrom
   return { out, errors, posts };
 }
 
+// ---------- YouTube (Data API, mesmo acesso da publicação) ----------
+
+/** Totais do canal hoje; visualizações do dia = total de hoje menos a última foto. Vídeos: os que o sistema publicou. */
+async function youtube(clientId: string, channelId: string, refreshToken: string, day: string, connectionId: string) {
+  const token = await refreshYouTubeAccessToken(refreshToken);
+  const get = async <T,>(path: string) => {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    const b = (await r.json().catch(() => null)) as (T & { error?: { message?: string } }) | null;
+    if (!r.ok || !b) throw new Error(b?.error?.message ?? `YouTube ${r.status}`);
+    return b;
+  };
+  const ch = await get<{ items?: { statistics?: { subscriberCount?: string; viewCount?: string; videoCount?: string } }[] }>(`channels?part=statistics&id=${channelId}`);
+  const st = ch.items?.[0]?.statistics ?? {};
+  const totalViews = Number(st.viewCount ?? NaN);
+  const out: DayValues = {};
+  put(out, day, "followers", Number(st.subscriberCount ?? NaN));
+  put(out, day, "videos", Number(st.videoCount ?? NaN));
+  put(out, day, "totalViews", totalViews);
+  const prev = await prisma.channelMetricDaily.findFirst({ where: { clientId, platform: "YOUTUBE", date: { lt: new Date(`${day}T00:00:00Z`) } }, orderBy: { date: "desc" }, select: { metrics: true } });
+  const prevTotal = (prev?.metrics as Values | null)?.totalViews;
+  if (typeof prevTotal === "number" && Number.isFinite(totalViews)) put(out, day, "views", Math.max(0, totalViews - prevTotal));
+
+  const posts: PostRow[] = [];
+  const ours = await prisma.socialPost.findMany({ where: { connectionId, platform: "YOUTUBE", status: "PUBLISHED", externalPostId: { not: null }, publishedAt: { gte: new Date(Date.now() - 62 * 86_400_000) } }, select: { externalPostId: true, title: true, caption: true, permalink: true, publishedAt: true, format: true }, take: 50 });
+  if (ours.length) {
+    const stats = await get<{ items?: { id: string; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(`videos?part=statistics&id=${ours.map((p) => p.externalPostId).join(",")}`).catch(() => ({ items: [] }));
+    for (const p of ours) {
+      const v = stats.items?.find((i) => i.id === p.externalPostId)?.statistics;
+      if (!v) continue;
+      posts.push({ externalId: p.externalPostId!, format: p.format === "REEL" ? "Short" : "Vídeo", caption: p.title ?? p.caption, permalink: p.permalink, thumbnailUrl: `https://i.ytimg.com/vi/${p.externalPostId}/hqdefault.jpg`, publishedAt: p.publishedAt!, metrics: { views: Number(v.viewCount ?? 0), interactions: Number(v.likeCount ?? 0) + Number(v.commentCount ?? 0) } });
+    }
+  }
+  return { out, errors: [] as string[], posts };
+}
+
+// ---------- LinkedIn (página da empresa) ----------
+
+/** Seguidores hoje; impressões, interações e cliques são totais acumulados: o dia é a diferença para a última foto. */
+async function linkedin(clientId: string, orgUrn: string, token: string, day: string) {
+  const headers = { Authorization: `Bearer ${token}`, "LinkedIn-Version": "202601", "X-Restli-Protocol-Version": "2.0.0" };
+  const out: DayValues = {};
+  const errors: string[] = [];
+  const urn = encodeURIComponent(orgUrn);
+  try {
+    const r = await fetch(`https://api.linkedin.com/rest/networkSizes/${urn}?edgeType=COMPANY_FOLLOWED_BY_MEMBER`, { headers, cache: "no-store" });
+    const b = (await r.json().catch(() => null)) as { firstDegreeSize?: number; message?: string } | null;
+    if (!r.ok) throw new Error(b?.message ?? `LinkedIn ${r.status}`);
+    put(out, day, "followers", b?.firstDegreeSize);
+  } catch (error) { errors.push(`followers: ${error instanceof Error ? error.message : "falha"}`); }
+  try {
+    const r = await fetch(`https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${urn}`, { headers, cache: "no-store" });
+    const b = (await r.json().catch(() => null)) as { elements?: { totalShareStatistics?: { impressionCount?: number; clickCount?: number; likeCount?: number; commentCount?: number; shareCount?: number } }[]; message?: string } | null;
+    if (!r.ok) throw new Error(b?.message ?? `LinkedIn ${r.status}`);
+    const t = b?.elements?.[0]?.totalShareStatistics;
+    if (t) {
+      const totals: Values = { totalViews: t.impressionCount ?? 0, totalInteractions: (t.likeCount ?? 0) + (t.commentCount ?? 0) + (t.shareCount ?? 0), totalClicks: t.clickCount ?? 0 };
+      Object.entries(totals).forEach(([k, v]) => put(out, day, k, v));
+      const prev = await prisma.channelMetricDaily.findFirst({ where: { clientId, platform: "LINKEDIN", date: { lt: new Date(`${day}T00:00:00Z`) } }, orderBy: { date: "desc" }, select: { metrics: true } });
+      const pm = (prev?.metrics as Values | null) ?? {};
+      ([["totalViews", "views"], ["totalInteractions", "interactions"], ["totalClicks", "clicks"]] as const).forEach(([total, key]) => {
+        if (typeof pm[total] === "number") put(out, day, key, Math.max(0, totals[total]! - pm[total]!));
+      });
+    }
+  } catch (error) { errors.push(`views: ${error instanceof Error ? error.message : "falha"}`); }
+  return { out, errors, posts: [] as PostRow[] };
+}
+
+// ---------- Google Meu Negócio (Business Profile Performance API) ----------
+
+const GBP_METRICS: [string, string][] = [
+  ["CALL_CLICKS", "calls"],
+  ["BUSINESS_DIRECTION_REQUESTS", "directions"],
+  ["WEBSITE_CLICKS", "websiteClicks"],
+  ["BUSINESS_CONVERSATIONS", "messages"],
+  ["BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "searchViews"],
+  ["BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "searchViews"],
+  ["BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "mapsViews"],
+  ["BUSINESS_IMPRESSIONS_MOBILE_MAPS", "mapsViews"],
+];
+
+/** Série diária de um intervalo (o Google guarda ~18 meses e atrasa uns 3 dias). */
+async function googleBusinessDays(agencyId: string, locationId: string, from: string, to: string): Promise<DayValues> {
+  return withGoogleBusinessToken(agencyId, async (token) => {
+    const url = new URL(`https://businessprofileperformance.googleapis.com/v1/locations/${locationId}:fetchMultiDailyMetricsTimeSeries`);
+    for (const [metric] of GBP_METRICS) url.searchParams.append("dailyMetrics", metric);
+    const [fy, fm, fd] = from.split("-");
+    const [ty, tm, td] = to.split("-");
+    Object.entries({ "dailyRange.start_date.year": fy, "dailyRange.start_date.month": fm, "dailyRange.start_date.day": fd, "dailyRange.end_date.year": ty, "dailyRange.end_date.month": tm, "dailyRange.end_date.day": td }).forEach(([k, v]) => url.searchParams.set(k, String(Number(v))));
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    const body = (await response.json().catch(() => null)) as { error?: { message?: string }; multiDailyMetricTimeSeries?: { dailyMetricTimeSeries?: { dailyMetric: string; timeSeries?: { datedValues?: { date: { year: number; month: number; day: number }; value?: string }[] } }[] }[] } | null;
+    if (!response.ok) throw new Error(body?.error?.message ?? `Google ${response.status}`);
+    const out: DayValues = {};
+    for (const group of body?.multiDailyMetricTimeSeries ?? []) {
+      for (const series of group.dailyMetricTimeSeries ?? []) {
+        const key = GBP_METRICS.find(([m]) => m === series.dailyMetric)?.[1];
+        if (!key) continue;
+        for (const dv of series.timeSeries?.datedValues ?? []) {
+          const day = `${dv.date.year}-${String(dv.date.month).padStart(2, "0")}-${String(dv.date.day).padStart(2, "0")}`;
+          const row = (out[day] ??= {});
+          row[key] = (row[key] ?? 0) + Number(dv.value ?? 0);
+        }
+      }
+    }
+    return out;
+  });
+}
+
+async function snapshotGoogleBusiness(clientId: string, history: boolean): Promise<{ ok: boolean; detail: string }> {
+  const location = await prisma.googleBusinessLocation.findUnique({ where: { clientId } });
+  if (!location) return { ok: false, detail: "sem localização vinculada" };
+  const yesterday = addDays(brDay(new Date()), -1);
+  const has = await prisma.channelMetricDaily.count({ where: { clientId, platform: "GOOGLE_BUSINESS" } });
+  // Sempre relê os últimos 10 dias (o Google completa os números com atraso).
+  const from = history || has === 0 ? `${monthKeys(13)[0]}-01` : addDays(yesterday, -10);
+  const out = await googleBusinessDays(location.agencyId, location.locationId, from, yesterday);
+  await saveDays(location, "GOOGLE_BUSINESS", out);
+  return { ok: true, detail: `${Object.keys(out).length} dia(s) do Google Meu Negócio` };
+}
+
 // ---------- gravação ----------
 
 /** Busca os números de ontem (e, na primeira vez, até 28 dias para trás) de um canal conectado. */
 export async function snapshotConnection(connectionId: string): Promise<{ ok: boolean; detail: string }> {
   const connection = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
-  if (!connection || connection.status !== "ACTIVE" || !isPerformancePlatform(connection.platform)) return { ok: false, detail: "canal inativo" };
-  const platform = connection.platform;
+  if (!connection || connection.status !== "ACTIVE" || !(SOCIAL_PERF as readonly string[]).includes(connection.platform)) return { ok: false, detail: "canal inativo" };
+  const platform = connection.platform as PerformancePlatform;
   const day = addDays(brDay(new Date()), -1);
   const has = await prisma.channelMetricDaily.count({ where: { clientId: connection.clientId, platform } });
   const backfillFrom = has === 0 ? addDays(day, -27) : null;
   const token = decryptSecret(connection.accessTokenEnc);
 
-  const result = platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom) : await facebook(connection.externalId, token, day, backfillFrom, connection.id);
+  const result =
+    platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom)
+    : platform === "LINKEDIN" ? await linkedin(connection.clientId, connection.externalId, token, day)
+    : platform === "YOUTUBE" ? await youtube(connection.clientId, connection.externalId, token, day, connection.id)
+    : await facebook(connection.externalId, token, day, backfillFrom, connection.id);
 
   await saveDays(connection, platform, result.out);
   for (const post of result.posts) {
@@ -235,7 +382,7 @@ async function rangeTotal(path: string, token: string, metric: string, from: str
  * Seguidores não têm histórico na Meta: começam a contar no dia da primeira leitura.
  */
 export async function backfillHistory(clientId: string, months = 12) {
-  const connections = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...PERFORMANCE_PLATFORMS] } } });
+  const connections = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...SOCIAL_PERF] } } });
   const today = brDay(new Date());
   const firstOfThisMonth = `${today.slice(0, 7)}-01`;
   const results: { platform: string; detail: string }[] = [];
@@ -246,7 +393,9 @@ export async function backfillHistory(clientId: string, months = 12) {
     const covered = new Set(existing.map((r) => r.date.toISOString().slice(0, 7)));
     const keys = monthKeys(months + 1).slice(0, -1);
     try {
-      if (platform === "INSTAGRAM") {
+      if (platform === "YOUTUBE" || platform === "LINKEDIN") {
+        results.push({ platform, detail: `${PLATFORM_LABEL[platform]}: histórico conta a partir da primeira leitura` });
+      } else if (platform === "INSTAGRAM") {
         const out: DayValues = {};
         let filled = 0;
         for (const key of keys.filter((k) => !covered.has(k))) {
@@ -282,13 +431,28 @@ export async function backfillHistory(clientId: string, months = 12) {
       results.push({ platform, detail: error instanceof Error ? error.message : "falha" });
     }
   }
+  if (await prisma.googleBusinessLocation.count({ where: { clientId } })) {
+    try {
+      results.push({ platform: "GOOGLE_BUSINESS", detail: (await snapshotGoogleBusiness(clientId, true)).detail + " recuperado(s)" });
+    } catch (error) {
+      results.push({ platform: "GOOGLE_BUSINESS", detail: `Google Meu Negócio: ${error instanceof Error ? error.message : "falha"}` });
+    }
+  }
   return results;
 }
 
 /** Todos os canais conectados (de um cliente ou de todos). */
 export async function snapshotChannels(clientId?: string) {
-  const connections = await prisma.socialConnection.findMany({ where: { status: "ACTIVE", platform: { in: [...PERFORMANCE_PLATFORMS] }, ...(clientId ? { clientId } : {}) }, select: { id: true, clientId: true, platform: true } });
+  const connections = await prisma.socialConnection.findMany({ where: { status: "ACTIVE", platform: { in: [...SOCIAL_PERF] }, ...(clientId ? { clientId } : {}) }, select: { id: true, clientId: true, platform: true } });
   const results: { clientId: string; platform: string; ok: boolean; detail: string }[] = [];
+  const locations = await prisma.googleBusinessLocation.findMany({ where: clientId ? { clientId } : {}, select: { clientId: true } });
+  for (const l of locations) {
+    try {
+      results.push({ clientId: l.clientId, platform: "GOOGLE_BUSINESS", ...(await snapshotGoogleBusiness(l.clientId, false)) });
+    } catch (error) {
+      results.push({ clientId: l.clientId, platform: "GOOGLE_BUSINESS", ok: false, detail: `gbp: ${error instanceof Error ? error.message : "falha"}` });
+    }
+  }
   for (const c of connections) {
     try {
       results.push({ clientId: c.clientId, platform: c.platform, ...(await snapshotConnection(c.id)) });
@@ -345,7 +509,9 @@ const monthLabel = (key: string) => `${MONTHS[Number(key.slice(5)) - 1]}/${key.s
 
 /** Números por mês (13 meses: dá para comparar com o mesmo mês do ano passado) dos canais ativos do cliente. */
 export async function getChannelPerformance(clientId: string): Promise<PerformanceData> {
-  const connections = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...PERFORMANCE_PLATFORMS] } }, select: { platform: true, name: true, username: true }, orderBy: { platform: "desc" } });
+  const social = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...SOCIAL_PERF] } }, select: { platform: true, name: true, username: true }, orderBy: { platform: "desc" } });
+  const location = await prisma.googleBusinessLocation.findUnique({ where: { clientId }, select: { name: true } });
+  const connections = [...social, ...(location ? [{ platform: "GOOGLE_BUSINESS" as const, name: location.name, username: null }] : [])];
   const keys = monthKeys(13);
   const from = new Date(`${keys[0]}-01T00:00:00Z`);
   const platforms = connections.map((c) => c.platform as PerformancePlatform);
@@ -388,6 +554,11 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
           const day = Number(r.date.toISOString().slice(8, 10));
           if (mv._m) total = (total ?? 0) + (def.kind === "stock" ? v : (v * Math.min(cutDay, daysInMonth)) / daysInMonth);
           else if (day <= cutDay) { if (def.kind === "stock") lastStock = v; else total = (total ?? 0) + v; }
+        }
+        // Mês sem foto nesses dias (leitura começou depois): usa o total do mês proporcional aos dias.
+        if (total == null && lastStock == null && def.kind === "flow") {
+          const all = inMonth.map((r) => (r.metrics as Values)[def.key]).filter((v): v is number => typeof v === "number");
+          if (all.length) total = (all.reduce((x, y) => x + y, 0) / all.length) * Math.min(cutDay, daysInMonth);
         }
         out[def.key] = def.kind === "stock" ? lastStock ?? total : total;
       }

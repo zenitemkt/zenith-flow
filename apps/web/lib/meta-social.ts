@@ -26,6 +26,8 @@ const GRAPH = `https://graph.facebook.com/${META_GRAPH_API_VERSION}`;
 export const META_SOCIAL_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
+  // Números da Página (aba Desempenho do cliente): sem ela a Meta devolve os insights vazios.
+  "read_insights",
   "pages_manage_posts",
   "pages_manage_metadata",
   "pages_messaging",

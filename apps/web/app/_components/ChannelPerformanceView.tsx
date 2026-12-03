@@ -1,4 +1,4 @@
-import { Facebook, Instagram } from "lucide-react";
+import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 import { PLATFORM_LABEL, variation, type ChannelPerformance, type PerformanceData, type PerformancePlatform } from "@/lib/channel-metrics";
 
 /**
@@ -34,8 +34,8 @@ const THEMES = {
 
 type Theme = (typeof THEMES)[keyof typeof THEMES];
 
-const ICON: Record<PerformancePlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook };
-const ICON_COLOR: Record<PerformancePlatform, string> = { INSTAGRAM: "text-[#E1306C]", FACEBOOK: "text-[#1877F2]" };
+const ICON: Record<PerformancePlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: MapPin, YOUTUBE: Youtube, LINKEDIN: Linkedin };
+const ICON_COLOR: Record<PerformancePlatform, string> = { INSTAGRAM: "text-[#E1306C]", FACEBOOK: "text-[#1877F2]", GOOGLE_BUSINESS: "text-[#34A853]", YOUTUBE: "text-[#FF0000]", LINKEDIN: "text-[#0A66C2]" };
 
 const fmt = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("pt-BR"));
 
@@ -109,7 +109,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
 export function ChannelPerformanceView({ data, theme = "light" }: { data: PerformanceData; theme?: keyof typeof THEMES }) {
   const t = THEMES[theme];
   if (data.channels.length === 0) {
-    return <div className={t.panel}><p className={`text-sm ${t.muted}`}>Nenhum canal conectado ainda. Quando Instagram ou Facebook forem conectados, os números aparecem aqui.</p></div>;
+    return <div className={t.panel}><p className={`text-sm ${t.muted}`}>Nenhum canal conectado ainda. Quando Instagram, Facebook, Google Meu Negócio, YouTube ou LinkedIn forem conectados, os números aparecem aqui.</p></div>;
   }
 
   const sum = (pick: (c: ChannelPerformance) => number | null | undefined) => {
