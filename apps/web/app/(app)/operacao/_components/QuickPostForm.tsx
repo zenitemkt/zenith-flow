@@ -352,6 +352,13 @@ export function QuickPostForm({
         }),
       });
       const body = await res.json().catch(() => null);
+      if (!res.ok && !body && now) {
+        // Resposta cortada (tempo esgotado) com o envio já em andamento no servidor: não é erro.
+        scheduled = true;
+        setDone({ contentId, text: "Enviado! Está demorando mais que o normal; acompanhe o status no calendário." });
+        router.refresh();
+        return;
+      }
       if (!res.ok) throw new Error(body?.error ?? "Não foi possível agendar.");
       scheduled = true;
 

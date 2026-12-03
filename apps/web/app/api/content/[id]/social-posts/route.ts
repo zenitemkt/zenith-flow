@@ -8,7 +8,8 @@ import { canSeeClient } from "@/lib/client-access";
 import { isDesignKind } from "@/lib/content-kind";
 import { rememberCollabHandles } from "@/lib/client-collab";
 
-export const maxDuration = 60;
+// Publicar agora inclui upload pro YouTube, que passa fácil de 60 s.
+export const maxDuration = 300;
 
 interface RouteParams {
   params: { id: string };
@@ -81,5 +82,5 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (!now) return NextResponse.json({ ok: true, scheduled: ids.length }, { status: 201 });
 
   // "Publicar agora": publica na hora, uma rede por vez, dentro do tempo da função.
-  return NextResponse.json({ ok: true, outcomes: await publishPostsNow(ids) });
+  return NextResponse.json({ ok: true, outcomes: await publishPostsNow(ids, 240_000) });
 }

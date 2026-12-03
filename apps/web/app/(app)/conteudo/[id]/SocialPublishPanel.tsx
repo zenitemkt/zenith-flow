@@ -457,6 +457,12 @@ export function SocialPublishPanel({
     });
     const body = await res.json().catch(() => null);
     setBusy(null);
+    if (!res.ok && !body && now) {
+      // Resposta cortada por tempo com o envio já em andamento no servidor.
+      setMessage({ kind: "ok", text: "Enviado! Está demorando mais que o normal; acompanhe o status no calendário." });
+      router.refresh();
+      return;
+    }
     if (!res.ok) {
       setMessage({
         kind: "error",
