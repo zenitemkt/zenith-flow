@@ -263,12 +263,14 @@ export function SocialPublishPanel({
       return false;
     }
     const targets = scheduled.filter((p) => platforms.includes(p.platform));
-    if (!targets.length) {
+    // Rede marcada agora que ainda não tinha agendamento: cria junto ao salvar.
+    const added = platforms.filter((pl) => !scheduled.some((p) => p.platform === pl));
+    if (!targets.length && !added.length) {
       setMessage({ kind: "error", text: "Marque ao menos uma rede agendada." });
       return false;
     }
-    const when = targets
-      .map((p) => `${LABEL[p.platform]} às ${timeOf(p.platform)}`)
+    const when = [...targets.map((p) => p.platform), ...added]
+      .map((pl) => `${LABEL[pl]} às ${timeOf(pl)}`)
       .join(" e ");
     if (
       !fromClose &&
@@ -317,6 +319,32 @@ export function SocialPublishPanel({
           kind: "error",
           text: `${LABEL[p.platform]}: ${body?.error ?? "não foi possível salvar."}`,
         });
+        router.refresh();
+        return false;
+      }
+    }
+    if (added.length) {
+      const instantOf = (pl: SocialPlatform) => new Date(`${date}T${timeOf(pl)}:00-03:00`).toISOString();
+      const res = await fetch(`/api/content/${contentId}/social-posts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          platforms: added,
+          format,
+          caption: format === "STORY" ? "" : caption,
+          publishAt: instantOf(added[0]!),
+          publishAtByPlatform: Object.fromEntries(added.map((pl) => [pl, instantOf(pl)])),
+          now: false,
+          collaborators: collabAvailable ? collaborators : [],
+          coverOffsetMs: coverAvailable && cover.mode === "frame" ? Math.round(cover.seconds * 1000) : null,
+          coverKey: coverAvailable ? coverKey : null,
+          trialStrategy: trialAvailable ? trial || null : null,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setBusy(null);
+        setMessage({ kind: "error", text: body?.error ?? "Não foi possível agendar a rede nova." });
         router.refresh();
         return false;
       }
