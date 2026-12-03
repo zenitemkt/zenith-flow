@@ -49,7 +49,9 @@ export const CHANNEL_METRICS: Record<PerformancePlatform, MetricDef[]> = {
   ],
   YOUTUBE: [
     { key: "followers", label: "Inscritos", kind: "stock" },
-    { key: "views", label: "Visualizações", kind: "flow", hint: "Diferença do total de visualizações do canal de um dia para o outro." },
+    { key: "views", label: "Visualizações", kind: "flow" },
+    { key: "interactions", label: "Interações", kind: "flow", hint: "Curtidas e comentários." },
+    { key: "totalViews", label: "Visualizações totais do canal", kind: "stock" },
     { key: "videos", label: "Vídeos no canal", kind: "stock" },
   ],
   LINKEDIN: [
@@ -212,6 +214,18 @@ async function facebook(pageId: string, token: string, day: string, backfillFrom
 
 // ---------- YouTube (Data API, mesmo acesso da publicação) ----------
 
+/** Relatório diário do YouTube Analytics (exige o escopo yt-analytics.readonly). */
+export async function youtubeAnalyticsDays(token: string, from: string, to: string): Promise<DayValues> {
+  const url = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
+  Object.entries({ ids: "channel==MINE", startDate: from, endDate: to, metrics: "views,likes,comments", dimensions: "day", sort: "day" }).forEach(([k, v]) => url.searchParams.set(k, v));
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  const b = (await r.json().catch(() => null)) as { rows?: [string, number, number, number][]; error?: { message?: string } } | null;
+  if (!r.ok) throw new Error(b?.error?.message ?? `YouTube Analytics ${r.status}`);
+  const out: DayValues = {};
+  for (const [d, views, likes, comments] of b?.rows ?? []) out[d] = { views, interactions: likes + comments };
+  return out;
+}
+
 /** Totais do canal hoje; visualizações do dia = total de hoje menos a última foto. Vídeos: os que o sistema publicou. */
 async function youtube(clientId: string, channelId: string, refreshToken: string, day: string, connectionId: string) {
   const token = await refreshYouTubeAccessToken(refreshToken);
@@ -228,9 +242,15 @@ async function youtube(clientId: string, channelId: string, refreshToken: string
   put(out, day, "followers", Number(st.subscriberCount ?? NaN));
   put(out, day, "videos", Number(st.videoCount ?? NaN));
   put(out, day, "totalViews", totalViews);
-  const prev = await prisma.channelMetricDaily.findFirst({ where: { clientId, platform: "YOUTUBE", date: { lt: new Date(`${day}T00:00:00Z`) } }, orderBy: { date: "desc" }, select: { metrics: true } });
-  const prevTotal = (prev?.metrics as Values | null)?.totalViews;
-  if (typeof prevTotal === "number" && Number.isFinite(totalViews)) put(out, day, "views", Math.max(0, totalViews - prevTotal));
+  // Visualizações e interações por dia vêm do YouTube Analytics (atrasa 2 a 3 dias: relê 10).
+  // Sem essa permissão (conexão antiga), cai na diferença do total de um dia para o outro.
+  const daily = await youtubeAnalyticsDays(token, addDays(day, -10), day).catch(() => null);
+  if (daily) Object.entries(daily).forEach(([d, v]) => Object.entries(v).forEach(([k, n]) => put(out, d, k, n)));
+  else {
+    const prev = await prisma.channelMetricDaily.findFirst({ where: { clientId, platform: "YOUTUBE", date: { lt: new Date(`${day}T00:00:00Z`) } }, orderBy: { date: "desc" }, select: { metrics: true } });
+    const prevTotal = (prev?.metrics as Values | null)?.totalViews;
+    if (typeof prevTotal === "number" && Number.isFinite(totalViews)) put(out, day, "views", Math.max(0, totalViews - prevTotal));
+  }
 
   const posts: PostRow[] = [];
   const ours = await prisma.socialPost.findMany({ where: { connectionId, platform: "YOUTUBE", status: "PUBLISHED", externalPostId: { not: null }, publishedAt: { gte: new Date(Date.now() - 62 * 86_400_000) } }, select: { externalPostId: true, title: true, caption: true, permalink: true, publishedAt: true, format: true }, take: 50 });
@@ -401,7 +421,16 @@ export async function backfillHistory(clientId: string, months = 12) {
     const dailyOnFirst = new Set(existing.filter((r) => r.date.toISOString().endsWith("-01T00:00:00.000Z") && !(r.metrics as Values)._m).map((r) => r.date.toISOString().slice(0, 7)));
     const keys = monthKeys(months + 1).slice(0, -1);
     try {
-      if (platform === "YOUTUBE" || platform === "LINKEDIN") {
+      if (platform === "YOUTUBE") {
+        const first = await snapshotConnection(c.id);
+        try {
+          const days = await youtubeAnalyticsDays(await refreshYouTubeAccessToken(token), `${keys[0]}-01`, today);
+          await saveDays(c, platform, days);
+          results.push({ platform, detail: `${Object.keys(days).length} dia(s) do YouTube recuperado(s)` });
+        } catch {
+          results.push({ platform, detail: `YouTube: ${first.ok ? "reconecte o YouTube no perfil do cliente para liberar o histórico de visualizações" : first.detail}` });
+        }
+      } else if (platform === "LINKEDIN") {
         // Sem histórico na API: pelo menos faz a primeira leitura agora.
         const first = await snapshotConnection(c.id);
         results.push({ platform, detail: `${PLATFORM_LABEL[platform]}: ${first.ok ? "primeira leitura feita, histórico conta daqui pra frente" : first.detail}` });

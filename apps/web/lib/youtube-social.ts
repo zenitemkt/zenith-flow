@@ -9,7 +9,7 @@ import { getAppBaseUrl } from "@/lib/meta-ads";
  * Shorts não tem flag na API: o YouTube classifica sozinho vídeo vertical/quadrado
  * de até 3 min. O formato REEL só acrescenta #Shorts ao título/descrição.
  */
-export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"] as const;
+export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"] as const;
 
 function requireEnv(name: "GOOGLE_BUSINESS_CLIENT_ID" | "GOOGLE_BUSINESS_CLIENT_SECRET"): string {
   const value = process.env[name]?.trim();
