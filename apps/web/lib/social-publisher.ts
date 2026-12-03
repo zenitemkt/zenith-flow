@@ -6,6 +6,7 @@ import { MetaApiError } from "@/lib/meta-ads";
 import {
   RetryableSocialError,
   finishInstagramContainer,
+  findPublishedFacebookPost,
   publishFacebookStory,
   publishToFacebookPage,
   publishToInstagram,
@@ -37,6 +38,7 @@ const RETRY_DELAYS_MIN = [5, 15];
 const PROCESSING_RECHECK_MS = 60_000;
 /** PUBLISHING parado além disso = função caiu no meio; marca falha (pode ter publicado — conferir na rede). */
 const STALE_PUBLISHING_MS = 15 * 60_000;
+const INTERRUPTED_ERROR = "A publicação foi interrompida. Confira na rede se o post saiu antes de reenviar.";
 /** Tempo que a Meta tem para baixar a mídia do R2. */
 const MEDIA_URL_TTL_SECONDS = 2 * 60 * 60;
 
@@ -137,6 +139,20 @@ export async function confirmSocialPostPublishedManually(postId: string, permali
   });
   if (full.status !== "FAILED") throw new Error("Só dá para confirmar publicações marcadas como falha.");
   await markPublished(full, { externalPostId: full.externalPostId, permalink: permalink ?? full.permalink }, { type: "user", userId: actorUserId });
+}
+
+/** Post do Facebook interrompido no meio: se já está na Página, marca publicado (com o link). */
+async function findInterruptedFacebookPost(postId: string): Promise<boolean> {
+  const full = await prisma.socialPost.findUniqueOrThrow({
+    where: { id: postId },
+    include: { connection: true, contentItem: { select: { caption: true } }, version: { include: { media: { select: { driveFileId: true } } } } },
+  });
+  if (!full.connection?.accessTokenEnc) return false;
+  const since = new Date((full.publishAt ?? full.updatedAt).getTime() - 30 * 60_000);
+  const result = await findPublishedFacebookPost({ pageId: full.connection.externalId, token: decryptSecret(full.connection.accessTokenEnc), caption: full.caption ?? full.contentItem?.caption ?? "", since });
+  if (!result) return false;
+  await markPublished(full, result, { type: "system" });
+  return true;
 }
 
 async function runPublish(post: SocialPost, budgetMs: number): Promise<"published" | "processing" | "retried" | "failed"> {
@@ -376,6 +392,18 @@ export async function publishDueSocialPosts(
     where: { ...scope, status: "PUBLISHING", updatedAt: { lt: new Date(now.getTime() - STALE_PUBLISHING_MS) } },
     select: { id: true, platform: true, externalContainerId: true, updatedAt: true },
   });
+  // Facebook já marcado como interrompido (antes desta conferência existir): confere uma vez na Página.
+  const interruptedFb = await prisma.socialPost.findMany({
+    where: { ...scope, platform: "FACEBOOK", status: "FAILED", lastError: INTERRUPTED_ERROR, updatedAt: { gt: new Date(now.getTime() - 3 * 86_400_000) } },
+    select: { id: true },
+    take: 5,
+  });
+  for (const fb of interruptedFb) {
+    if (budgetMs - (Date.now() - started) < 10_000) break;
+    const found = await findInterruptedFacebookPost(fb.id).catch(() => false);
+    if (found) summary.published++;
+    else await prisma.socialPost.updateMany({ where: { id: fb.id, status: "FAILED" }, data: { lastError: "A publicação foi interrompida e não apareceu na Página. Confira no Facebook antes de reenviar." } });
+  }
   for (const stale of stalePosts) {
     const remaining = budgetMs - (Date.now() - started);
     if (stale.platform === "INSTAGRAM" && stale.externalContainerId && remaining > 15_000) {
@@ -387,9 +415,17 @@ export async function publishDueSocialPosts(
         continue;
       }
     }
+    if (stale.platform === "FACEBOOK" && remaining > 10_000) {
+      // Facebook não tem container: confere na Página se o post saiu antes de marcar falha.
+      const found = await findInterruptedFacebookPost(stale.id).catch(() => false);
+      if (found) {
+        summary.published++;
+        continue;
+      }
+    }
     const failed = await prisma.socialPost.updateMany({
       where: { id: stale.id, status: "PUBLISHING" },
-      data: { status: "FAILED", lastError: "A publicação foi interrompida. Confira na rede se o post saiu antes de reenviar." },
+      data: { status: "FAILED", lastError: INTERRUPTED_ERROR },
     });
     summary.failed += failed.count;
   }

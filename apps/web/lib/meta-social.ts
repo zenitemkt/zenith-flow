@@ -167,6 +167,24 @@ export class RetryableSocialError extends Error {
 
 // ----- Facebook (Página) -----
 
+/**
+ * Procura na Página um post publicado depois de `since` com a mesma legenda: usado quando a
+ * função caiu no meio do envio (timeout) e não sabemos se a Meta chegou a publicar.
+ */
+export async function findPublishedFacebookPost(input: { pageId: string; token: string; caption: string; since: Date }): Promise<PublishResult | null> {
+  const norm = (t: string | undefined | null) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, 80).toLowerCase();
+  const want = norm(input.caption);
+  const since = String(Math.floor(input.since.getTime() / 1000));
+  const lists = await Promise.all([
+    graphGet<{ data?: { id: string; message?: string; permalink_url?: string }[] }>(`/${input.pageId}/published_posts`, { access_token: input.token, fields: "id,message,permalink_url", since, limit: "25" }).then((b) => (b.data ?? []).map((p) => ({ id: p.id, text: p.message, permalink: p.permalink_url }))).catch(() => []),
+    graphGet<{ data?: { id: string; description?: string; permalink_url?: string }[] }>(`/${input.pageId}/videos`, { access_token: input.token, fields: "id,description,permalink_url", since, limit: "25" }).then((b) => (b.data ?? []).map((p) => ({ id: p.id, text: p.description, permalink: p.permalink_url }))).catch(() => []),
+  ]);
+  const hit = lists.flat().find((p) => (want ? norm(p.text) === want : true));
+  if (!hit) return null;
+  const permalink = hit.permalink ? (hit.permalink.startsWith("http") ? hit.permalink : `https://www.facebook.com${hit.permalink}`) : null;
+  return { externalPostId: hit.id, permalink };
+}
+
 export async function publishToFacebookPage(input: {
   pageId: string;
   token: string;
