@@ -293,7 +293,7 @@ const GBP_METRICS: [string, string][] = [
 /** Série diária de um intervalo (o Google guarda ~18 meses e atrasa uns 3 dias). */
 async function googleBusinessDays(agencyId: string, locationId: string, from: string, to: string): Promise<DayValues> {
   return withGoogleBusinessToken(agencyId, async (token) => {
-    const url = new URL(`https://businessprofileperformance.googleapis.com/v1/locations/${locationId}:fetchMultiDailyMetricsTimeSeries`);
+    const url = new URL(`https://businessprofileperformance.googleapis.com/v1/locations/${locationId.split("/").pop()}:fetchMultiDailyMetricsTimeSeries`);
     for (const [metric] of GBP_METRICS) url.searchParams.append("dailyMetrics", metric);
     const [fy, fm, fd] = from.split("-");
     const [ty, tm, td] = to.split("-");
