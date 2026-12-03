@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@zenite-mkt/db";
 import { staffClientAccess } from "@/lib/channel-performance-access";
-import { CHANNEL_METRICS, backfillHistory, isPerformancePlatform, snapshotChannels } from "@/lib/channel-metrics";
+import { CHANNEL_METRICS, SINCE_METRIC, backfillHistory, isPerformancePlatform, snapshotChannels } from "@/lib/channel-metrics";
 
 export const maxDuration = 300;
 
@@ -24,7 +24,9 @@ export async function PUT(request: Request, { params }: { params: { id: string }
   for (const g of goals) {
     const platform = typeof g?.platform === "string" ? g.platform : "";
     if (!isPerformancePlatform(platform)) continue;
-    if (!CHANNEL_METRICS[platform].some((m) => m.key === g.metric)) continue;
+    if (g.metric === SINCE_METRIC) {
+      if (g.target != null && !(Number(g.target) >= 20000101 && Number(g.target) <= 29991231)) continue;
+    } else if (!CHANNEL_METRICS[platform].some((m) => m.key === g.metric)) continue;
     const where = { clientId_platform_metric: { clientId: access.clientId, platform, metric: g.metric as string } };
     const target = Number(g.target);
     if (!Number.isFinite(target) || target <= 0) {

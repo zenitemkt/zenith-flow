@@ -80,6 +80,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
       {channel.platform === "FACEBOOK" && (channel.current.values.followers ?? 0) < 100 && channel.current.values.reach == null ? (
         <p className={`-mt-1 mb-3 text-xs ${t.muted}`}>A Meta só libera alcance, visualizações e interações de Páginas com 100 seguidores ou mais. Os números aparecem sozinhos quando a Página passar disso.</p>
       ) : null}
+      {channel.since ? <p className={`-mt-1 mb-2 text-xs ${t.muted}`}>Contando a partir de {channel.since.split("-").reverse().join("/")}.</p> : null}
       {channel.partialDay ? <p className={`-mt-1 mb-3 text-xs ${t.muted}`}>Mês em andamento: as comparações usam o mesmo período (dias 1 a {channel.partialDay}) dos outros meses.</p> : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {channel.metrics.map((def) => {

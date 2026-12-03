@@ -67,6 +67,11 @@ const SOCIAL_PERF = ["INSTAGRAM", "FACEBOOK", "YOUTUBE", "LINKEDIN"] as const;
 
 export const PLATFORM_LABEL: Record<PerformancePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn" };
 
+/** "Contar a partir de" por canal: guardado como meta especial, valor AAAAMMDD. */
+export const SINCE_METRIC = "__since";
+
+const sinceToDay = (n: number) => { const t = String(n); return `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`; };
+
 export function isPerformancePlatform(p: string): p is PerformancePlatform {
   return (PERFORMANCE_PLATFORMS as readonly string[]).includes(p);
 }
@@ -523,6 +528,8 @@ export interface ChannelPerformance {
   /** Mês atual ainda incompleto: comparações são até o mesmo dia. */
   partialDay: number | null;
   firstMonth: string | null;
+  /** Dados antes deste dia (AAAA-MM-DD) são ignorados. */
+  since: string | null;
   goals: Record<string, number>;
   lastDay: string | null;
 }
@@ -564,7 +571,9 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
   const channels = connections.map((c): ChannelPerformance => {
     const platform = c.platform as PerformancePlatform;
     const defs = CHANNEL_METRICS[platform];
-    const mine = rows.filter((r) => r.platform === platform);
+    const sinceGoal = goals.find((g) => g.platform === platform && g.metric === SINCE_METRIC);
+    const since = sinceGoal ? sinceToDay(sinceGoal.target) : null;
+    const mine = rows.filter((r) => r.platform === platform && (!since || r.date.toISOString().slice(0, 10) >= since));
     const months = keys.map((key): MonthValues => {
       const inMonth = mine.filter((r) => r.date.toISOString().startsWith(key));
       const values: Record<string, number | null> = {};
@@ -618,13 +627,16 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       lastYearLabel: monthLabel(keys[0]!),
       partialDay: curRows.length && cutDay < 28 ? cutDay : null,
       firstMonth: firstWithData?.key ?? null,
-      goals: Object.fromEntries(goals.filter((g) => g.platform === platform).map((g) => [g.metric, g.target])),
+      goals: Object.fromEntries(goals.filter((g) => g.platform === platform && g.metric !== SINCE_METRIC).map((g) => [g.metric, g.target])),
+      since,
       lastDay: mine.length ? mine[mine.length - 1]!.date.toISOString().slice(0, 10) : null,
     };
   });
 
   const score = (m: Values) => m.views ?? m.reach ?? m.interactions ?? 0;
+  const sinceOf = new Map(channels.map((c) => [c.platform, c.since]));
   const topPosts = posts
+    .filter((p) => { const s = sinceOf.get(p.platform as PerformancePlatform); return !s || p.publishedAt >= new Date(`${s}T03:00:00Z`); })
     .map((p) => ({ platform: p.platform as PerformancePlatform, format: p.format, caption: p.caption, permalink: p.permalink, thumbnailUrl: p.thumbnailUrl, publishedAt: p.publishedAt, metrics: p.metrics as Values }))
     .sort((a, b) => score(b.metrics) - score(a.metrics))
     .slice(0, 8);

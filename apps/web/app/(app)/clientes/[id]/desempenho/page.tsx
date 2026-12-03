@@ -26,7 +26,7 @@ export default async function ClientPerformancePage({ params }: { params: { id: 
         </div>
         <PerformanceActions
           clientId={client.id}
-          channels={data.channels.map((c) => ({ platform: c.platform, label: PLATFORM_LABEL[c.platform], metrics: CHANNEL_METRICS[c.platform].map((m) => ({ key: m.key, label: m.label, kind: m.kind })), goals: c.goals }))}
+          channels={data.channels.map((c) => ({ platform: c.platform, label: PLATFORM_LABEL[c.platform], metrics: CHANNEL_METRICS[c.platform].map((m) => ({ key: m.key, label: m.label, kind: m.kind })), goals: c.goals, since: c.since }))}
         />
       </div>
       <ChannelPerformanceView data={data} />

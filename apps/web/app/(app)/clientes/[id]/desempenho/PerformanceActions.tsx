@@ -16,7 +16,7 @@ function friendly(results: { platform: string; ok: boolean; detail: string }[]):
   return issues.length ? `Atualizado. ${issues.join(". ")}. O restante foi lido normalmente.` : "Números atualizados.";
 }
 
-interface Channel { platform: string; label: string; metrics: { key: string; label: string; kind: string }[]; goals: Record<string, number> }
+interface Channel { platform: string; label: string; metrics: { key: string; label: string; kind: string }[]; goals: Record<string, number>; since: string | null }
 
 /** "Atualizar agora" e edição das metas mensais por canal. */
 export function PerformanceActions({ clientId, channels }: { clientId: string; channels: Channel[] }) {
@@ -25,7 +25,7 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(channels.flatMap((c) => c.metrics.map((m) => [`${c.platform}:${m.key}`, c.goals[m.key] ? String(c.goals[m.key]) : ""]))),
+    Object.fromEntries(channels.flatMap((c) => c.metrics.map((m) => [`${c.platform}:${m.key}`, c.goals[m.key] ? String(c.goals[m.key]) : ""]).concat([[`${c.platform}:__since`, c.since ?? ""]]))),
   );
 
   async function refresh(history = false) {
@@ -60,10 +60,15 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
       {message && <p className="max-w-md text-right text-xs text-[#475467]">{message}</p>}
       {open && (
         <div className="w-full max-w-xl rounded-xl border border-[#E4E7EC] bg-white p-4 shadow-sm">
-          <p className="mb-3 text-xs text-[#667085]">Meta mensal de cada número. Para seguidores, é o total que se quer atingir. Deixe vazio para não ter meta.</p>
+          <p className="mb-3 text-xs text-[#667085]">Meta mensal de cada número. Para seguidores, é o total que se quer atingir. Deixe vazio para não ter meta. "Contar a partir de" ignora os números antes da data escolhida.</p>
           {channels.map((c) => (
             <div key={c.platform} className="mb-3">
-              <p className="mb-1 text-sm font-semibold text-[#101828]">{c.label}</p>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#101828]">{c.label}</p>
+                <label className="flex items-center gap-1.5 text-xs text-[#344054]">Contar a partir de
+                  <input type="date" value={values[`${c.platform}:__since`] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [`${c.platform}:__since`]: e.target.value }))} className="h-8 rounded-lg border border-[#D0D5DD] px-2 text-xs" />
+                </label>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {c.metrics.map((m) => {
                   const k = `${c.platform}:${m.key}`;
