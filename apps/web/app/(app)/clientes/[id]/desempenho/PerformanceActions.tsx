@@ -60,7 +60,7 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
       {message && <p className="max-w-md text-right text-xs text-[#475467]">{message}</p>}
       {open && (
         <div className="w-full max-w-xl rounded-xl border border-[#E4E7EC] bg-white p-4 shadow-sm">
-          <p className="mb-3 text-xs text-[#667085]">Meta mensal de cada número. Para seguidores, é o total que se quer atingir. Deixe vazio para não ter meta. "Contar a partir de" ignora os números antes da data escolhida.</p>
+          <p className="mb-3 text-xs text-[#667085]">Meta mensal de cada número. Para seguidores, é o total que se quer atingir. Deixe vazio para não ter meta. A opção Contar a partir de ignora os números antes da data escolhida.</p>
           {channels.map((c) => (
             <div key={c.platform} className="mb-3">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
