@@ -402,7 +402,9 @@ export async function backfillHistory(clientId: string, months = 12) {
     const keys = monthKeys(months + 1).slice(0, -1);
     try {
       if (platform === "YOUTUBE" || platform === "LINKEDIN") {
-        results.push({ platform, detail: `${PLATFORM_LABEL[platform]}: histórico conta a partir da primeira leitura` });
+        // Sem histórico na API: pelo menos faz a primeira leitura agora.
+        const first = await snapshotConnection(c.id);
+        results.push({ platform, detail: `${PLATFORM_LABEL[platform]}: ${first.ok ? "primeira leitura feita, histórico conta daqui pra frente" : first.detail}` });
       } else if (platform === "INSTAGRAM") {
         const out: DayValues = {};
         let filled = 0;

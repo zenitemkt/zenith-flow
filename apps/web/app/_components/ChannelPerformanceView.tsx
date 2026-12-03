@@ -73,7 +73,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className={`flex items-center gap-2 text-sm font-semibold ${t.title}`}>
           <Icon size={16} className={ICON_COLOR[channel.platform]} />
-          {PLATFORM_LABEL[channel.platform]} <span className={`font-normal ${t.muted}`}>{channel.username ? `@${channel.username}` : channel.name}</span>
+          {PLATFORM_LABEL[channel.platform]} <span className={`font-normal ${t.muted}`}>{channel.username ? `@${channel.username.replace(/^@/, "")}` : channel.name}</span>
         </h3>
         <span className={`text-[11px] ${t.muted}`}>{channel.lastDay ? `Atualizado até ${channel.lastDay.split("-").reverse().join("/")}` : "Aguardando a primeira leitura"}</span>
       </div>
