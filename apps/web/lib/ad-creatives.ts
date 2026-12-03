@@ -1,5 +1,6 @@
 import { prisma } from "@zenite-mkt/db";
 import type { AdCreativeFolder, AdCreativeStatus } from "@prisma/client";
+import { withAgencyDrive } from "@/lib/drive-auth";
 import { createDriveFolder, getDriveFile, isDriveFolder, listDriveChildren, moveDriveFile, type DriveFile } from "@/lib/google-drive";
 import { raiseSystemAlert } from "@/lib/system-alerts";
 
@@ -121,17 +122,29 @@ export async function syncCreativeFolder(folder: AdCreativeFolder): Promise<{ ad
 }
 
 /**
+ * Põe o arquivo na subpasta da situação, olhando onde ele está de verdade no Drive (não a situação
+ * antiga do banco), com a conta Google da agência. Também corrige arquivo que ficou na pasta errada.
+ */
+export async function placeCreativeFile(creative: { id: string; agencyId: string; driveFileId: string; folder: AdCreativeFolder }, status: AdCreativeStatus) {
+  const f = creative.folder;
+  const target = folderForStatus(f, status);
+  const stages = [f.inboxFolderId, f.liveFolderId, f.pausedFolderId, f.failedFolderId];
+  await withAgencyDrive(creative.agencyId, async () => {
+    const file = await getDriveFile(creative.driveFileId);
+    if (file.parents?.includes(target)) return;
+    const from = file.parents?.find((p) => stages.includes(p));
+    if (from) await moveDriveFile(creative.driveFileId, from, target);
+  }).catch((moveError) => console.error("ad_creative_move_failed", creative.id, moveError));
+}
+
+/**
  * Muda a situação do criativo e move o arquivo para a subpasta correspondente no Drive.
  * Reprovado/Falha também abre alerta na Central de alertas. Falha ao mover não desfaz a situação.
  */
 export async function setCreativeStatus(creativeId: string, status: AdCreativeStatus, error?: string | null) {
   const creative = await prisma.adCreative.findUniqueOrThrow({ where: { id: creativeId }, include: { folder: true } });
   await prisma.adCreative.update({ where: { id: creativeId }, data: { status, lastError: status === "REJECTED" || status === "FAILED" ? error ?? creative.lastError : null } });
-  const target = folderForStatus(creative.folder, status);
-  const source = folderForStatus(creative.folder, creative.status);
-  if (target !== source && !creative.missingInDrive) {
-    await moveDriveFile(creative.driveFileId, source, target).catch((moveError) => console.error("ad_creative_move_failed", creativeId, moveError));
-  }
+  if (!creative.missingInDrive) await placeCreativeFile(creative, status);
   if (status === "REJECTED" || status === "FAILED") {
     await raiseSystemAlert({
       agencyId: creative.agencyId,

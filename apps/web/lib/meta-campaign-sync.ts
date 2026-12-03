@@ -1,5 +1,5 @@
 import { prisma, type AdCreativeStatus, type CampaignStatus, type Prisma } from "@zenite-mkt/db";
-import { setCreativeStatus } from "@/lib/ad-creatives";
+import { placeCreativeFile, setCreativeStatus } from "@/lib/ad-creatives";
 import { decryptSecret } from "@/lib/crypto-secrets";
 import {
   campaignStatusFromMeta,
@@ -346,12 +346,15 @@ async function syncMetaLevels(agencyId: string, token: string, adAccountId: stri
 
   // Criativos do Gestor de tráfego: situação vinda da Meta (move o arquivo de pasta no Drive e alerta se reprovar).
   const adInfoById = new Map(ads.map((a) => [a.id, a]));
-  const creatives = await prisma.adCreative.findMany({ where: { agencyId, metaAdId: { in: Array.from(adInfoById.keys()) } }, select: { id: true, status: true, metaAdId: true } });
+  const creatives = await prisma.adCreative.findMany({ where: { agencyId, metaAdId: { in: Array.from(adInfoById.keys()) } }, select: { id: true, agencyId: true, status: true, metaAdId: true, driveFileId: true, missingInDrive: true, folder: true } });
   for (const creative of creatives) {
     const info = adInfoById.get(creative.metaAdId as string);
     const status = info ? creativeStatusFromAd(info.effectiveStatus) : null;
     if (status && status !== creative.status) {
       await setCreativeStatus(creative.id, status, status === "REJECTED" ? info?.reviewFeedback ?? "Reprovado pela Meta." : null).catch((error) => console.error("creative_status_sync_failed", creative.id, error));
+    } else if (status && !creative.missingInDrive) {
+      // Situação igual, mas o arquivo pode ter ficado na pasta errada (falha ao mover antes): confere e corrige.
+      await placeCreativeFile(creative, status);
     }
   }
 
