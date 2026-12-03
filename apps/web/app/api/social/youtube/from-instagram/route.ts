@@ -4,7 +4,9 @@ import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { canSeeClient } from "@/lib/client-access";
 import { decryptSecret } from "@/lib/crypto-secrets";
-import { buildContentMediaKey, putContentMedia } from "@/lib/content-media-server";
+import { agencyHasDriveUser, withAgencyDrive } from "@/lib/drive-auth";
+import { createDriveResumableUpload } from "@/lib/google-drive";
+import { ensureClientDriveFolders } from "@/lib/client-drive";
 import { REPOST_AUDIT_ACTION, getInstagramVideo, listInstagramVideos } from "@/lib/instagram-repost";
 import { CAPTION_MAX, ScheduleError, scheduleContentPosts } from "@/lib/social-scheduling";
 import { publishPostsNow } from "@/lib/social-publisher";
@@ -68,14 +70,30 @@ export async function POST(request: Request) {
   if (bytes.byteLength > MAX_BYTES) return NextResponse.json({ error: "Vídeo grande demais (máx. 500 MB)." }, { status: 400 });
   const contentType = file.headers.get("content-type")?.startsWith("video/") ? file.headers.get("content-type")! : "video/mp4";
 
+  if (!(await agencyHasDriveUser(loaded.agencyId))) return NextResponse.json({ error: "Conecte o Google Drive da agência: os arquivos ficam só no Drive." }, { status: 409 });
   const item = await prisma.contentItem.create({
     data: { agencyId: loaded.agencyId, clientId: loaded.clientId, title, channel: "YOUTUBE", format: "Reels / Shorts", caption: caption || null, scheduledDate: publishAt, status: "APROVADO", assigneeUserIds: [loaded.session.user.id] },
   });
-  const key = buildContentMediaKey(loaded.agencyId, item.id, `instagram-${mediaId}.mp4`);
-  await putContentMedia(key, bytes, contentType);
+  // Arquivo vai pro Drive do cliente (pasta Aprovado), nunca pro armazenamento interno.
+  let driveFileId: string;
+  try {
+    driveFileId = await withAgencyDrive(loaded.agencyId, async () => {
+      const folders = await ensureClientDriveFolders(loaded.agencyId, loaded.clientId);
+      const day = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+      const uploadUrl = await createDriveResumableUpload({ name: `${day} ${title}`.slice(0, 120) + ` - instagram-${mediaId}.mp4`, mimeType: contentType, size: bytes.byteLength, parentId: folders.approvedId, origin: new URL(request.url).origin });
+      const put = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
+      const saved = (await put.json().catch(() => null)) as { id?: string } | null;
+      if (!put.ok || !saved?.id) throw new Error("O Drive recusou o vídeo.");
+      return saved.id;
+    });
+  } catch (error) {
+    await prisma.contentItem.delete({ where: { id: item.id } });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível salvar o vídeo no Drive." }, { status: 502 });
+  }
+  const key = `drive:${driveFileId}`;
   await prisma.$transaction([
     prisma.contentVersion.create({
-      data: { contentItemId: item.id, versionNumber: 1, notes: `Reaproveitado do Instagram${video.permalink ? `: ${video.permalink}` : ""}`, createdByUserId: loaded.session.user.id, media: { create: { key, fileName: `instagram-${mediaId}.mp4`, contentType, sizeBytes: bytes.byteLength } } },
+      data: { contentItemId: item.id, versionNumber: 1, notes: `Reaproveitado do Instagram${video.permalink ? `: ${video.permalink}` : ""}`, createdByUserId: loaded.session.user.id, media: { create: { key, driveFileId, fileName: `instagram-${mediaId}.mp4`, contentType, sizeBytes: bytes.byteLength } } },
     }),
     prisma.contentStatusHistory.create({ data: { contentItemId: item.id, toStatus: "APROVADO", reason: "Reaproveitado do Instagram para o YouTube Shorts", actorUserId: loaded.session.user.id } }),
   ]);

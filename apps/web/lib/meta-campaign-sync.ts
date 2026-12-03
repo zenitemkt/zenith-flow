@@ -233,6 +233,8 @@ function creativeStatusFromAd(effectiveStatus: string): AdCreativeStatus | null 
     case "CAMPAIGN_PAUSED":
     case "ADSET_PAUSED":
     case "ARCHIVED":
+    case "COMPLETED":
+    case "DELETED":
       return "PAUSED";
     default:
       return null;

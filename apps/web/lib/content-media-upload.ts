@@ -96,15 +96,16 @@ export async function uploadContentMedia(contentId: string, original: File): Pro
 }
 
 /**
- * Publicações: sobe direto para o Drive compartilhado (pasta "1 - Programados"). Se o Drive não
- * estiver conectado (409), cai no envio antigo para o R2.
+ * Publicações: sobe direto para o Drive (pasta do cliente). Sem Drive conectado (409), não envia:
+ * nada de mídia de publicação fica no armazenamento interno.
  */
 export async function uploadSocialMedia(contentId: string, original: File, stage: "awaiting" | "approved" = "awaiting"): Promise<UploadedMedia> {
   const file = await prepareImageForUpload(original);
   const base = { fileName: file.name, contentType: file.type, sizeBytes: file.size };
   const res = await fetch("/api/social/drive-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contentId, stage, ...base }) });
   const body = await res.json().catch(() => null);
-  if (res.status === 409) return uploadContentMedia(contentId, original);
+  // Sem Drive conectado não guarda no armazenamento interno: os arquivos ficam só no Drive.
+  if (res.status === 409) throw new Error(`${body?.error ?? "Drive não conectado."} Reconecte o Google Drive no Gestor de tráfego (aba Criativos) e envie de novo.`);
   if (!res.ok) throw new Error(body?.error ?? `Não foi possível preparar o envio de "${file.name}" ao Drive.`);
   const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file }).catch(() => null);
   const saved = put?.ok ? await put.json().catch(() => null) : null;

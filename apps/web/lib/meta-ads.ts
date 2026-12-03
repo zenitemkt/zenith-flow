@@ -426,6 +426,8 @@ interface RawMetaAd {
   effective_status?: string;
   ad_review_feedback?: { global?: Record<string, string>; placement_specific?: Record<string, Record<string, string>> };
   creative?: { thumbnail_url?: string; image_url?: string };
+  adset?: { end_time?: string };
+  campaign?: { stop_time?: string };
 }
 
 const ALL_AD_STATUSES = JSON.stringify(["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO", "CAMPAIGN_PAUSED", "ADSET_PAUSED"]);
@@ -433,7 +435,7 @@ const ALL_AD_STATUSES = JSON.stringify(["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROC
 export async function fetchMetaAds(accessToken: string, adAccountId: string): Promise<MetaAdInfo[]> {
   const rows = await graphGetAll<RawMetaAd>(`/${adAccountId}/ads`, {
     access_token: accessToken,
-    fields: "id,name,adset_id,effective_status,ad_review_feedback,creative{thumbnail_url,image_url}",
+    fields: "id,name,adset_id,effective_status,ad_review_feedback,creative{thumbnail_url,image_url},adset{end_time},campaign{stop_time}",
     effective_status: ALL_AD_STATUSES,
     thumbnail_width: "256",
     thumbnail_height: "256",
@@ -445,7 +447,8 @@ export async function fetchMetaAds(accessToken: string, adAccountId: string): Pr
       id: r.id,
       name: r.name,
       adSetId: r.adset_id,
-      effectiveStatus: r.effective_status ?? "",
+      // Campanha/conjunto com data de término vencida segue "ACTIVE" na Meta, mas não está mais no ar (Concluída).
+      effectiveStatus: r.effective_status === "ACTIVE" && [r.adset?.end_time, r.campaign?.stop_time].some((t) => t && Date.parse(t) < Date.now()) ? "COMPLETED" : r.effective_status ?? "",
       reviewFeedback: feedback.length ? Array.from(new Set(feedback)).join(" ").slice(0, 2000) : null,
       thumbnailUrl: r.creative?.thumbnail_url ?? r.creative?.image_url ?? null,
     };
