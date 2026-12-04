@@ -192,6 +192,7 @@ export async function publishToFacebookPage(input: {
   token: string;
   caption: string;
   media: PublishMedia[];
+  aiGenerated?: boolean;
 }): Promise<PublishResult> {
   const { pageId, token, caption, media } = input;
   let postId: string;
@@ -199,11 +200,14 @@ export async function publishToFacebookPage(input: {
   if (media.length === 0) {
     postId = (await graphPost<{ id: string }>(`/${pageId}/feed`, { access_token: token, message: caption })).id;
   } else if (media.length === 1 && media[0]!.isVideo) {
-    const video = await graphPost<{ id: string }>(`/${pageId}/videos`, {
-      access_token: token,
-      file_url: media[0]!.url,
-      description: caption,
-    });
+    const params = { access_token: token, file_url: media[0]!.url, description: caption };
+    // Rótulo de IA em vídeo de Página não é documentado pela Meta: tenta e, se recusar o campo, publica sem.
+    const video = input.aiGenerated
+      ? await graphPost<{ id: string }>(`/${pageId}/videos`, { ...params, is_ai_generated: "true" }).catch((error: unknown) => {
+          if (error instanceof Error && /is_ai_generated|param/i.test(error.message)) return graphPost<{ id: string }>(`/${pageId}/videos`, params);
+          throw error;
+        })
+      : await graphPost<{ id: string }>(`/${pageId}/videos`, params);
     postId = video.id;
   } else if (media.length === 1) {
     const photo = await graphPost<{ id: string; post_id?: string }>(`/${pageId}/photos`, {
@@ -302,7 +306,7 @@ async function createIgItemContainer(
   igUserId: string,
   token: string,
   item: PublishMedia,
-  opts: { caption?: string; format: IgFormat; carouselItem?: boolean; collaborators?: string[]; coverUrl?: string | null; thumbOffsetMs?: number | null; trialStrategy?: string | null },
+  opts: { caption?: string; format: IgFormat; carouselItem?: boolean; collaborators?: string[]; coverUrl?: string | null; thumbOffsetMs?: number | null; trialStrategy?: string | null; aiGenerated?: boolean },
 ): Promise<string> {
   const params: Record<string, string> = { access_token: token };
   // Collab: até 3 perfis convidados (feed e Reels; Story e itens de carrossel não aceitam).
@@ -330,6 +334,8 @@ async function createIgItemContainer(
     params.image_url = item.url;
   }
   if (opts.caption && opts.format !== "STORY" && !opts.carouselItem) params.caption = opts.caption;
+  // Rótulo de IA: só no container principal (em item de carrossel a Meta dá erro).
+  if (opts.aiGenerated && !opts.carouselItem) params.is_ai_generated = "true";
   return (await graphPost<{ id: string }>(`/${igUserId}/media`, params)).id;
 }
 
@@ -350,6 +356,7 @@ export async function publishToInstagram(input: {
   coverUrl?: string | null;
   thumbOffsetMs?: number | null;
   trialStrategy?: string | null;
+  aiGenerated?: boolean;
   /**
    * Chamado assim que o container é criado, antes de esperar o processamento —
    * salva o id logo de cara pra, se a função cair no meio (timeout/queda da
@@ -359,7 +366,7 @@ export async function publishToInstagram(input: {
    */
   onContainerCreated?: (containerId: string) => Promise<void>;
 }): Promise<PublishResult> {
-  const { igUserId, token, caption, media, format, budgetMs, collaborators, coverUrl, thumbOffsetMs, trialStrategy, onContainerCreated } = input;
+  const { igUserId, token, caption, media, format, budgetMs, collaborators, coverUrl, thumbOffsetMs, trialStrategy, aiGenerated, onContainerCreated } = input;
   if (media.length === 0) throw new Error("O Instagram exige pelo menos uma imagem ou vídeo.");
   if (format === "STORY" && media.length > 1) throw new Error("Story aceita um arquivo só.");
   const started = Date.now();
@@ -367,7 +374,7 @@ export async function publishToInstagram(input: {
 
   let containerId: string;
   if (media.length === 1) {
-    containerId = await createIgItemContainer(igUserId, token, media[0]!, { caption, format, collaborators, coverUrl, thumbOffsetMs, trialStrategy });
+    containerId = await createIgItemContainer(igUserId, token, media[0]!, { caption, format, collaborators, coverUrl, thumbOffsetMs, trialStrategy, aiGenerated });
   } else {
     const children: string[] = [];
     for (const item of media) children.push(await createIgItemContainer(igUserId, token, item, { format, carouselItem: true }));
@@ -383,6 +390,7 @@ export async function publishToInstagram(input: {
         children: children.join(","),
         caption,
         ...(collaborators?.length ? { collaborators: JSON.stringify(collaborators.slice(0, 3)) } : {}),
+        ...(aiGenerated ? { is_ai_generated: "true" } : {}),
       })
     ).id;
   }

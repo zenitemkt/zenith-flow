@@ -102,6 +102,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         format,
         caption: format === "STORY" ? "" : caption,
         ...(post.platform === "YOUTUBE" ? { title } : {}),
+        ...(post.platform === "INSTAGRAM" || post.platform === "FACEBOOK" ? { aiGenerated: body?.aiGenerated === true } : {}),
         ...(ig ? { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" && (body?.trialStrategy === "MANUAL" || body?.trialStrategy === "SS_PERFORMANCE") ? body.trialStrategy : null } : {}),
         attempts: 0,
         nextAttemptAt: null,

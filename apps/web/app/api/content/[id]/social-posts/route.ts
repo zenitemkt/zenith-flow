@@ -77,6 +77,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (collaborators.length || coverOffsetMs !== null || coverKey || trialStrategy) {
     await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "INSTAGRAM" }, data: { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" ? trialStrategy : null } });
   }
+  if (body?.aiGenerated === true) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: { in: ["INSTAGRAM", "FACEBOOK"] } }, data: { aiGenerated: true } });
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
 
   if (!now) return NextResponse.json({ ok: true, scheduled: ids.length }, { status: 201 });

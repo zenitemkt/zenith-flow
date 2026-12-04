@@ -15,6 +15,7 @@ import { PlatformTimeFields } from "@/components/PlatformTimeFields";
 import { PostPreview, type PreviewProfile } from "@/components/PostPreview";
 import { useCoverPreview } from "@/components/VideoCoverPicker";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
+import { AiLabelToggle } from "@/components/AiLabelToggle";
 
 /** Cliente com Instagram/Facebook conectado — só esses aparecem na publicação direta. */
 export interface QuickPostClient {
@@ -123,6 +124,7 @@ export function QuickPostForm({
   const [coverSeconds, setCoverSeconds] = useState("0");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [trial, setTrial] = useState<TrialStrategy>("");
+  const [aiLabel, setAiLabel] = useState(false);
   const coverPreview = useCoverPreview({ mode: coverMode, seconds: Number(coverSeconds) || 0, file: coverFile });
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
@@ -340,6 +342,7 @@ export function QuickPostForm({
           coverOffsetMs: coverAvailable && coverMode === "frame" ? Math.round((Number(coverSeconds.replace(",", ".")) || 0) * 1000) : null,
           coverKey,
           trialStrategy: platforms.includes("INSTAGRAM") && format === "REEL" ? trial || null : null,
+          aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
                 enabled: true,
@@ -665,6 +668,7 @@ export function QuickPostForm({
         )}
 
         {platforms.includes("INSTAGRAM") && format === "REEL" && <TrialReelPicker value={trial} onChange={setTrial} />}
+        {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
 
         {coverAvailable && (
           <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">

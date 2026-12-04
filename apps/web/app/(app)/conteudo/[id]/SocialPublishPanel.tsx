@@ -35,6 +35,7 @@ import {
 } from "@/components/VideoCoverPicker";
 import { uploadSocialMedia } from "@/lib/content-media-upload";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
+import { AiLabelToggle } from "@/components/AiLabelToggle";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -59,6 +60,7 @@ export interface PanelPost {
   coverKey: string | null;
   trialStrategy: string | null;
   title: string | null;
+  aiGenerated: boolean;
 }
 
 const ICON = {
@@ -209,6 +211,7 @@ export function SocialPublishPanel({
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");
   const trialAvailable = igOn && format === "REEL";
+  const [aiLabel, setAiLabel] = useState(scheduled.some((p) => (p.platform === "INSTAGRAM" || p.platform === "FACEBOOK") && p.aiGenerated));
   const collaborators = collabText
     .split(/[\s,;]+/)
     .map((x) => x.replace(/^@/, "").trim())
@@ -317,6 +320,7 @@ export function SocialPublishPanel({
               : null,
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
+          aiGenerated: aiLabel,
           ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
       });
@@ -348,6 +352,7 @@ export function SocialPublishPanel({
           coverOffsetMs: coverAvailable && cover.mode === "frame" ? Math.round(cover.seconds * 1000) : null,
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
+          aiGenerated: aiLabel,
         }),
       });
       if (!res.ok) {
@@ -453,6 +458,7 @@ export function SocialPublishPanel({
             : null,
         coverKey,
         trialStrategy: trialAvailable ? trial || null : null,
+        aiGenerated: aiLabel,
       }),
     });
     const body = await res.json().catch(() => null);
@@ -812,6 +818,7 @@ export function SocialPublishPanel({
       )}
 
       {trialAvailable && <TrialReelPicker value={trial} onChange={setTrial} />}
+      {(igOn || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
 
       {coverAvailable && (
         <VideoCoverPicker

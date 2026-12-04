@@ -3312,6 +3312,8 @@ model SocialPost {
   /// Google Business Profile: CTA opcional para posts STANDARD.
   googleCallToAction       String?
   googleCallToActionUrl    String?
+  /// Rótulo "Informações de IA" da Meta (Instagram/Facebook).
+  aiGenerated              Boolean                 @default(false)
   publishAt                DateTime
   status                   SocialPostStatus        @default(SCHEDULED)
   attempts                 Int                     @default(0)

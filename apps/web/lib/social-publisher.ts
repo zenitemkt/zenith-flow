@@ -208,6 +208,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
             coverUrl,
             thumbOffsetMs: full.coverOffsetMs,
             trialStrategy: full.trialStrategy,
+            aiGenerated: full.aiGenerated,
             onContainerCreated: async (containerId) => {
               await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: containerId } });
             },
@@ -218,7 +219,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       result =
         full.format === "STORY"
           ? await publishFacebookStory({ pageId: connection.externalId, token, media })
-          : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media });
+          : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media, aiGenerated: full.aiGenerated });
     } else if (full.platform === "LINKEDIN") {
       const connection = full.connection!;
       const token = decryptSecret(connection.accessTokenEnc!);

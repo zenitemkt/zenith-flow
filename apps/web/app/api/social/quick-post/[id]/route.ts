@@ -118,6 +118,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "INSTAGRAM", format: "REEL" }, data: { trialStrategy } });
     await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "INSTAGRAM" }, data: { collaborators, coverOffsetMs, coverKey } });
   }
+  if (body?.aiGenerated === true) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: { in: ["INSTAGRAM", "FACEBOOK"] } }, data: { aiGenerated: true } });
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
 
   if (miniChat) {
