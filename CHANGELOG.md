@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Prospecção V2 — passar das 25 do dia e priorizar decisor
+
+- **As 25 empresas por dia viram o planejado, não uma trava.** Em "Começar cadência" (e no "Colocar na cadência" de cada empresa), passando de 25 o sistema pergunta "Adicionar mais N além do planejado?" e adiciona. Teto de segurança de 100 por dia.
+- **"Priorizar quem tem decisor"** (ligado por padrão): as melhores começam pelas empresas com decisor (preenchido à mão ou achado no enriquecimento) e completam com as sem decisor quando faltar; o aviso diz quantas entraram de cada tipo. Mostra quantas com decisor tem na lista da campanha escolhida.
+
 ### Prospecção V2 — Painel
 
 - Aba **Painel** pronta: empresas encontradas, abordadas, respostas, reuniões marcadas e fechamentos, com as taxas de cada passo.

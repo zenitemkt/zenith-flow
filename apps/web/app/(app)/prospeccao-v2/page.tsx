@@ -4,7 +4,7 @@ import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { CAMPAIGN_STATUS_LABEL, type CampaignStatus } from "@/lib/prospecting-v2/rules";
-import { DAILY_START_LIMIT, STAGE_LABEL, STEP_LABEL, renderText, textFor, type ManualStep } from "@/lib/prospecting-v2/cadence";
+import { DAILY_START_HARD_CAP, DAILY_START_LIMIT, STAGE_LABEL, STEP_LABEL, renderText, textFor, type ManualStep } from "@/lib/prospecting-v2/cadence";
 import type { Diagnosis } from "@/lib/prospecting-v2/enrich-rules";
 import { getDailyQueue, textContext } from "@/lib/prospecting-v2/outreach";
 import { loadDashboard, rate, type DashboardGroup, type Funnel } from "@/lib/prospecting-v2/dashboard";
@@ -329,13 +329,23 @@ function CadenceProgress({ p }: { p: ProgressFields }) {
 
 async function FilaTab({ agencyId, campaigns }: { agencyId: string; campaigns: Campaign[] }) {
   const { items, emailsDue, startedToday } = await getDailyQueue(agencyId);
-  const remaining = Math.max(0, DAILY_START_LIMIT - startedToday);
+  const active = campaigns.filter((c) => c.status === "active").map((c) => ({ id: c.id, name: c.name }));
+  // Empresas na lista com decisor, por campanha ativa ("" = todas), pro "Priorizar quem tem decisor".
+  const decisorRows = await prisma.outreachProspect.groupBy({
+    by: ["campaignId"],
+    where: { agencyId, stage: "novo", campaign: { status: "active" }, decisionMaker: { not: null }, NOT: { decisionMaker: "" } },
+    _count: { _all: true },
+  });
+  const decisorAvailable: Record<string, number> = { "": 0 };
+  for (const r of decisorRows) {
+    decisorAvailable[r.campaignId] = r._count._all;
+    decisorAvailable[""] = (decisorAvailable[""] ?? 0) + r._count._all;
+  }
   const groups: { step: ManualStep; title: string; hint: string }[] = [
     { step: "whatsapp", title: "WhatsApp · Dia 0", hint: "Abra, envie pelo celular e marque Enviado." },
     { step: "direct", title: "Direct do Instagram · Dia 1", hint: "Abre o Direct com o texto copiado: cole, envie e marque." },
     { step: "last_touch", title: "Último toque no WhatsApp · Dia 7", hint: "Mensagem curta de despedida pra quem não respondeu." },
   ];
-  const active = campaigns.filter((c) => c.status === "active").map((c) => ({ id: c.id, name: c.name }));
 
   return (
     <div className="grid gap-4 lg:grid-cols-[3fr_1fr]">
@@ -371,9 +381,9 @@ async function FilaTab({ agencyId, campaigns }: { agencyId: string; campaigns: C
         <section className={CARD}>
           <h2 className="mb-1 text-sm font-semibold text-[#101828]">Começar cadência</h2>
           <p className="mb-3 text-xs text-[#667085]">
-            {startedToday} de {DAILY_START_LIMIT} empresas hoje. As melhores da lista (pela nota) entram na fila do WhatsApp.
+            {startedToday} de {DAILY_START_LIMIT} planejadas hoje. As melhores da lista (pela nota) entram na fila do WhatsApp. Dá pra passar do planejado, em blocos ao longo do dia.
           </p>
-          <StartBestForm campaigns={active} remaining={remaining} />
+          <StartBestForm campaigns={active} started={startedToday} planned={DAILY_START_LIMIT} hardCap={DAILY_START_HARD_CAP} decisorAvailable={decisorAvailable} />
         </section>
         <section className={CARD}>
           <h2 className="mb-1 text-sm font-semibold text-[#101828]">{STEP_LABEL.email}</h2>

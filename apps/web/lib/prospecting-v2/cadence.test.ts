@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TEXTS, addDays, cadenceFinished, dayKey, emailDue, manualStepDue, outreachBrief, parseInstagram, parseTextsInput, renderText, returnDays, textFor, type CadenceState } from "./cadence";
+import { DAILY_START_HARD_CAP, DAILY_START_LIMIT, DEFAULT_TEXTS, addDays, startRoom, cadenceFinished, dayKey, emailDue, manualStepDue, outreachBrief, parseInstagram, parseTextsInput, renderText, returnDays, textFor, type CadenceState } from "./cadence";
 
 // 10h de Brasília em cada dia.
 const at = (day: string) => new Date(`${day}T13:00:00.000Z`);
 const base: CadenceState = { phone: "5519999991234", email: "contato@escola.com.br", whatsappAt: null, whatsappSkipped: false, directAt: null, directSkipped: false, emailAt: null, emailSkipped: false, lastTouchAt: null, lastTouchSkipped: false };
+
+describe("quantas entram na cadência por dia", () => {
+  it("25 é o planejado: além disso só confirmando, até o teto de segurança", () => {
+    expect(DAILY_START_LIMIT).toBe(25);
+    expect(startRoom(20, false)).toBe(5);
+    expect(startRoom(25, false)).toBe(0);
+    expect(startRoom(25, true)).toBe(DAILY_START_HARD_CAP - 25);
+    expect(startRoom(DAILY_START_HARD_CAP, true)).toBe(0);
+    expect(startRoom(130, true)).toBe(0);
+  });
+});
 
 describe("dias", () => {
   it("dia de Brasília e soma de dias atravessando o mês", () => {

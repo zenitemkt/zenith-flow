@@ -13,8 +13,18 @@ export type CadenceStep = ManualStep | "email";
 export const STEP_OFFSET: Record<Exclude<CadenceStep, "whatsapp">, number> = { direct: 1, email: 3, last_touch: 7 };
 export const STEP_LABEL: Record<CadenceStep, string> = { whatsapp: "WhatsApp (D0)", direct: "Direct (D1)", email: "E-mail (D3)", last_touch: "Último toque (D7)" };
 
-/** Empresas que podem entrar na cadência por dia (protege o número de WhatsApp e a sua rotina). */
+/**
+ * Empresas planejadas por dia na cadência. Não é trava: passando disso o usuário confirma ("além do
+ * planejado") e adiciona mais, em blocos ao longo do dia, até o teto de segurança.
+ */
 export const DAILY_START_LIMIT = 25;
+/** Teto de segurança por dia, mesmo confirmando (evita erro de digitação no "Quantas"). */
+export const DAILY_START_HARD_CAP = 100;
+
+/** Quantas ainda cabem hoje: até o planejado, ou até o teto quando o usuário confirmou passar dele. */
+export function startRoom(startedToday: number, beyondPlanned: boolean): number {
+  return Math.max(0, (beyondPlanned ? DAILY_START_HARD_CAP : DAILY_START_LIMIT) - startedToday);
+}
 /** E-mails da V2 por dia (contador próprio, separado do limite da V1). */
 export const DAILY_EMAIL_LIMIT = 50;
 

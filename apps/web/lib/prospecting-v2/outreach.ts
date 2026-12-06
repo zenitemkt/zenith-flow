@@ -14,7 +14,9 @@ import { diagnosisText } from "./enrich-rules";
 import { linkOutreachConversation } from "./conversation";
 import {
   DAILY_EMAIL_LIMIT,
+  DAILY_START_HARD_CAP,
   DAILY_START_LIMIT,
+  startRoom,
   cadenceFinished,
   dayKey,
   emailDue,
@@ -60,25 +62,39 @@ export async function startedToday(agencyId: string, now = new Date()): Promise<
   return prisma.outreachProspect.count({ where: { agencyId, cadenceStartedAt: { gte: start } } });
 }
 
-/** Coloca empresas na cadência (vão pra fila do WhatsApp de hoje), respeitando o limite do dia. */
+/**
+ * Coloca empresas na cadência (vão pra fila do WhatsApp de hoje). Até o planejado do dia entra direto;
+ * acima dele só com `beyondPlanned` (o usuário confirmou), até o teto de segurança. Com
+ * `preferDecisionMaker`, as N melhores começam por quem já tem decisor e completam com o resto.
+ */
 export async function startCadence(
   agencyId: string,
-  input: { ids?: string[]; campaignId?: string; best?: number },
+  input: { ids?: string[]; campaignId?: string; best?: number; beyondPlanned?: boolean; preferDecisionMaker?: boolean },
   actorUserId: string,
   now = new Date(),
-): Promise<Result<{ started: number; remaining: number }>> {
-  const room = DAILY_START_LIMIT - (await startedToday(agencyId, now));
-  if (room <= 0) return { error: `Limite de ${DAILY_START_LIMIT} empresas por dia atingido. Amanhã tem mais.` };
+): Promise<Result<{ started: number; withDecisionMaker: number; remaining: number }>> {
+  const started = await startedToday(agencyId, now);
+  const room = startRoom(started, Boolean(input.beyondPlanned));
+  if (room <= 0) {
+    return input.beyondPlanned || started >= DAILY_START_HARD_CAP
+      ? { error: `Hoje já entraram ${started} empresas, o máximo do dia (${DAILY_START_HARD_CAP}). Amanhã tem mais.` }
+      : { error: `Hoje já entraram ${started} de ${DAILY_START_LIMIT} empresas planejadas.`, status: 409 };
+  }
   const ids = Array.isArray(input.ids) ? input.ids.filter((id) => typeof id === "string").slice(0, 100) : [];
   const best = Math.max(0, Math.min(Number(input.best) || 0, room));
   if (!ids.length && !best) return { error: "Escolha as empresas." };
 
-  const candidates = await prisma.outreachProspect.findMany({
-    where: { agencyId, stage: "novo", ...(ids.length ? { id: { in: ids } } : {}), ...(input.campaignId ? { campaignId: input.campaignId } : {}), campaign: { status: "active" } },
-    orderBy: [{ score: "desc" }, { createdAt: "asc" }],
-    take: ids.length ? Math.min(ids.length, room) : best,
-    select: { id: true, phone: true },
-  });
+  const where = { agencyId, stage: "novo", ...(ids.length ? { id: { in: ids } } : {}), ...(input.campaignId ? { campaignId: input.campaignId } : {}), campaign: { status: "active" } };
+  const orderBy = [{ score: "desc" as const }, { createdAt: "asc" as const }];
+  const take = ids.length ? Math.min(ids.length, room) : best;
+  const select = { id: true, phone: true, decisionMaker: true };
+  // Decisor primeiro (quem você preencheu ou o enriquecimento achou); se faltar, completa com os melhores sem decisor.
+  const withDecisor = input.preferDecisionMaker && !ids.length ? await prisma.outreachProspect.findMany({ where: { ...where, decisionMaker: { not: null }, NOT: { decisionMaker: "" } }, orderBy, take, select }) : [];
+  const rest =
+    withDecisor.length < take
+      ? await prisma.outreachProspect.findMany({ where: { ...where, ...(withDecisor.length ? { id: { notIn: withDecisor.map((c) => c.id) } } : {}) }, orderBy, take: take - withDecisor.length, select })
+      : [];
+  const candidates = [...withDecisor, ...rest];
   if (!candidates.length) return { error: ids.length ? "Nenhuma empresa disponível (já em cadência, descartada ou campanha pausada)." : "Nenhuma empresa nova na lista." };
 
   for (const c of candidates) {
@@ -89,8 +105,9 @@ export async function startCadence(
       data: { stage: "em_cadencia", cadenceStartedAt: now, ...(noPhone ? { whatsappAt: now, whatsappSkipped: true } : {}) },
     });
   }
-  await prisma.auditLog.create({ data: { agencyId, actorUserId, actorType: "user", action: "outreach.cadence.started", resourceType: "outreach_prospect", metadata: { count: candidates.length, ids: candidates.map((c) => c.id) } } });
-  return { started: candidates.length, remaining: room - candidates.length };
+  await prisma.auditLog.create({ data: { agencyId, actorUserId, actorType: "user", action: "outreach.cadence.started", resourceType: "outreach_prospect", metadata: { count: candidates.length, ids: candidates.map((c) => c.id), beyondPlanned: started + candidates.length > DAILY_START_LIMIT, preferDecisionMaker: Boolean(input.preferDecisionMaker) } } });
+  const withDecisionMaker = candidates.filter((c) => c.decisionMaker?.trim()).length;
+  return { started: candidates.length, withDecisionMaker, remaining: startRoom(started + candidates.length, false) };
 }
 
 // ---------------------------------------------------------------- fila do dia

@@ -1,3 +1,9 @@
+## 2026-12-06 — Prospecção V2: 25 por dia é o planejado, não trava
+
+**Contexto**: o Kevin manda o WhatsApp em blocos ao longo do dia (20 de manhã, mais 5 numa pausa, mais 5 à tarde) e trabalha mais de um nicho por dia; a trava de 25 empresas na cadência atrapalhava. Também quer que, ao puxar empresas, venham primeiro as que já têm decisor.
+
+**Decisão**: `DAILY_START_LIMIT` (25) continua como planejado do dia; acima dele `startCadence` só aceita com `beyondPlanned` (a tela confirma; a API devolve 409 sem a confirmação), até `DAILY_START_HARD_CAP` (100), contra erro de digitação. `preferDecisionMaker` busca primeiro as empresas da lista com `decisionMaker` preenchido (maior nota) e completa com as demais. Auditoria registra os dois. Sem migration.
+
 ## 2026-12-07 — Prospecção V2: Painel (fatia 5)
 
 **Decisões**:
