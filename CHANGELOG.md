@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+### Prospecção V2 — Painel
+
+- Aba **Painel** pronta: empresas encontradas, abordadas, respostas, reuniões marcadas e fechamentos, com as taxas de cada passo.
+- Tabelas por campanha e por nicho, com "agora não" e quem pediu pra sair.
+
+### Prospecção V2 — Milena, reunião e "agora não"
+
+- Ao marcar **Enviado** no WhatsApp (dia 0 ou dia 7) da Fila do dia, a conversa fica com a Milena. Se a empresa responder, ela conversa já sabendo a campanha, a oferta, o decisor e o diagnóstico, e tenta marcar uma conversa de 15 minutos pela agenda que já existe.
+- Quem responde vira lead no Comercial (origem "Prospecção V2"), com a campanha, o decisor e o diagnóstico no resumo.
+- **Agora não**: a Milena registra sozinha quando a pessoa pede pra falar mais pra frente, ou você clica no botão. A empresa sai da sequência e volta para "Na lista" em 60 a 90 dias (75 sem prazo combinado), com uma frase de retorno na mensagem.
+- Novo filtro "Agora não" em Empresas, botão **Ver conversa** e aviso aos sócios dizendo que a Milena já está conversando.
+- A retomada automática da Milena (23h, 3 dias e 7 dias, como "vi que você conseguiu ver minha mensagem...") também vale para a V2, a pedido do Kevin.
+
+### Prospecção V2 — enriquecer e revisar
+
+- Botão **Enriquecer** em cada empresa da lista e **Enriquecer as próximas** (em lotes, até acabar ou até você parar): o sistema lê o site (e a página "sobre"), acha o CNPJ e os sócios na Receita (BrasilAPI), consulta o Instagram pela conta conectada da agência e pede para a IA apontar quem decide, com a fonte e o trecho que comprova.
+- Mini-diagnóstico por empresa: nota no Google, site (no ar, cadeado, celular, velocidade) e Instagram (seguidores, último post).
+- Revisão na aba Empresas: decisor com fonte, edição manual (a IA não sobrescreve o que você corrigiu), diagnóstico em selos, gancho da IA e prévia da mensagem do WhatsApp. Aprovar continua sendo "Colocar na cadência".
+- Novas variáveis nas mensagens: `{gancho}` (a linha some quando não há) e `{diagnostico}` (o parágrafo some quando não há). `{nome}` agora usa o decisor encontrado.
+
+### Prospecção V2 — cadência e Fila do dia
+
+- **Colocar na cadência**: por empresa ou "Adicionar as melhores" (até 25 por dia). Elas entram na fila do WhatsApp de hoje.
+- **Fila do dia**: WhatsApp (Dia 0), Direct do Instagram (Dia 1) e último toque (Dia 7). "Abrir" já leva o texto (o Direct copia pra colar), depois "Enviado" ou "Pular". Sem Instagram cadastrado, dá pra procurar e salvar o @ ali mesmo. O que não foi feito continua no dia seguinte como atrasado.
+- **E-mail do Dia 3** sai sozinho às 9h nos dias úteis (ou pelo "Enviar agora"), com link de sair da lista.
+- **Respondeu, parou**: resposta no WhatsApp ou por e-mail tira a empresa da fila sozinha e avisa os sócios. Instagram: botão "Respondeu".
+- **Mensagens por campanha**, com texto padrão pronto e variáveis ({nome}, {empresa}, {cidade}, {oferta}...).
+- Empresas: filtros por etapa (na lista, em cadência, respondeu, sem resposta, pediu pra sair, descartadas) e progresso D0 · D1 · D3 · D7.
+
+### Prospecção V2 — nova aba com campanhas por nicho
+
+- Nova aba **Prospecção V2** no menu, separada da Prospecção automática (que continua igual).
+- **Campanhas**: nicho + até 6 cidades + oferta da época (sugestões prontas: Escolinhas · Matrículas 2027, Academias · Ano novo, Estética · Verão). Editar, pausar, reativar e arquivar.
+- **Buscar empresas** no Google Maps por campanha, com a mesma chave do Apify da V1. Ficam de fora repetidas, quem a V1 já abordou, leads e quem pediu pra sair.
+- **Empresas**: lista por campanha com contato, nota no Google e potencial; descartar e voltar pra lista.
+- A tela mostra o método inteiro (alvo → enriquecer → revisar → cadência → conversa → fechamento → retorno). Fila do dia e Painel aparecem como "Em desenvolvimento".
+
 ### Prospecção — a Milena conduz até o sim ou o não
 
 - Pergunta ou resposta neutra depois da mensagem 3 ("como funciona?", "quanto custa?", "sou eu") não pausa mais a Milena: ela sai do roteiro fixo e segue conversando com IA. Só passa pra equipe com interesse claro (quer conversar, reunião, proposta, pede pra ligar), pela ferramenta `lead_interested` (aviso de lead quente + pausa).

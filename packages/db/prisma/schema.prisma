@@ -159,6 +159,8 @@ model Agency {
   prospectingSettings           ProspectingSettings?
   prospects                     Prospect[]
   prospectTemplates             ProspectTemplate[]
+  outreachCampaigns             OutreachCampaign[]
+  outreachProspects             OutreachProspect[]
   assistantConversations        AssistantConversation[]
   assistantBookings             AssistantBooking[]
   instagramAutomationLogs       InstagramAutomationLog[]
@@ -3508,6 +3510,8 @@ model AssistantConversation {
   counterpartBot      Boolean            @default(false)
   /// Conversa aberta pela prospecção automática (primeiro contato manual): ao responder, o prospect vira Lead.
   prospectId          String?
+  /// Conversa aberta pela Prospecção V2 (WhatsApp D0 "Enviado" na Fila do dia): a Milena responde com o contexto da campanha.
+  outreachProspectId  String?
   /// Roteiro da prospecção ainda não enviado (mensagens 2 e 3, já com as variáveis). Sai sozinho, sem IA,
   /// na primeira resposta da pessoa à saudação; esvaziado na hora (garante envio único).
   prospectScript      String[]           @default([])
@@ -3690,6 +3694,114 @@ model ProspectSendLog {
 
   @@unique([agencyId, channel, day])
   @@map("prospect_send_log")
+}
+
+/// Prospecção V2 (aba própria, separada da V1): campanha = nicho + cidades + oferta da época.
+/// As empresas encontradas ficam em OutreachProspect; a V1 (Prospect) só é lida para não repetir contato.
+model OutreachCampaign {
+  id              String             @id @default(cuid())
+  agencyId        String
+  agency          Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name            String
+  /// Termo buscado no Google Maps (ex.: "escola infantil").
+  segment         String
+  cities          String[]
+  /// Oferta com urgência que guia as mensagens (ex.: "Campanha de Matrículas 2027").
+  offer           String
+  /// active | paused | archived
+  status          String             @default("active")
+  /// Empresas por busca (segmento × cidade) no Apify.
+  maxPerSearch    Int                @default(40)
+  /// Buscas em andamento no Apify ([{ runId, segment, city, startedAt }]).
+  pendingRuns     Json?
+  lastSearchAt    DateTime?
+  lastSearchError String?
+  /// Textos de cada etapa da cadência (nulo = texto padrão). Variáveis: {nome}, {empresa}, {cidade}, {nicho}, {oferta}, {agencia}.
+  whatsappBody    String?
+  directBody      String?
+  emailSubject    String?
+  emailBody       String?
+  lastTouchBody   String?
+  createdById     String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  prospects       OutreachProspect[]
+
+  @@unique([agencyId, name])
+  @@index([agencyId, status])
+  @@map("outreach_campaign")
+}
+
+/// Empresa encontrada por uma campanha da Prospecção V2.
+model OutreachProspect {
+  id                    String              @id @default(cuid())
+  agencyId              String
+  agency                Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  campaignId            String
+  campaign              OutreachCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name                  String
+  /// Telefone em dígitos com 55; e-mail minúsculo.
+  phone                 String?
+  email                 String?
+  website               String?
+  address               String?
+  city                  String
+  category              String?
+  mapsUrl               String?
+  placeId               String?
+  rating                Float?
+  reviewCount           Int?
+  score                 Float               @default(0)
+  temperature           ProspectTemperature @default(FRIO)
+  potential             String?
+  /// novo | descartado | em_cadencia | respondeu | sem_resposta | saiu (próximas fatias: enriquecido, aprovado, reunião, cliente, agora não).
+  stage                 String              @default("novo")
+  /// @ do Instagram (sem @), informado na fila do Direct.
+  instagram             String?
+  /// Entrou na cadência (vai pra fila do WhatsApp do dia). Cada etapa guarda quando foi resolvida e se foi pulada;
+  /// as datas do Direct (D+1), e-mail (D+3) e último toque (D+7) contam a partir do WhatsApp resolvido.
+  cadenceStartedAt      DateTime?
+  whatsappAt            DateTime?
+  whatsappSkipped       Boolean             @default(false)
+  directAt              DateTime?
+  directSkipped         Boolean             @default(false)
+  emailAt               DateTime?
+  emailSkipped          Boolean             @default(false)
+  lastTouchAt           DateTime?
+  lastTouchSkipped      Boolean             @default(false)
+  /// Respondeu (em qualquer canal) ou saiu: a cadência para.
+  repliedAt             DateTime?
+  /// whatsapp | email | instagram | manual
+  replyChannel          String?
+  endedAt               DateTime?
+  /// Token do link "sair da lista" do e-mail (gerado no envio).
+  optOutToken           String?             @unique
+  /// Enriquecimento (fatia 2): quem decide, de onde veio (site | instagram | receita | manual) e o trecho que comprova.
+  decisionMaker         String?
+  decisionMakerRole     String?
+  decisionMakerSource   String?
+  decisionMakerEvidence String?
+  /// CNPJ achado no site (só dígitos) — os sócios vêm da BrasilAPI (dado público da Receita).
+  cnpj                  String?
+  /// Mini-diagnóstico: { items: [{ key, status: good|warn|bad, text }] }.
+  diagnosis             Json?
+  /// Frase de abertura personalizada ({gancho} nas mensagens), escrita pela IA só com fatos coletados.
+  hook                  String?
+  enrichedAt            DateTime?
+  enrichError           String?
+  /// Fatia 4: lead criado quando respondeu; "agora não" volta pra lista em `returnAt` (e `returnedAt` marca a volta).
+  leadId                String?
+  returnAt              DateTime?
+  returnedAt            DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@unique([agencyId, placeId])
+  @@index([agencyId, campaignId, stage])
+  @@index([agencyId, stage])
+  @@index([agencyId, phone])
+  @@index([agencyId, email])
+  @@map("outreach_prospect")
 }
 
 model AssistantMessage {

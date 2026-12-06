@@ -1,3 +1,59 @@
+## 2026-12-07 — Prospecção V2: Painel (fatia 5)
+
+**Decisões**:
+1. Funil: encontradas → abordadas (entraram na cadência) → responderam → reuniões → fechados. Taxa de cada passo sobre o passo anterior.
+2. Reunião conta quando existe agendamento não cancelado na conversa ligada à V2. Fechado conta quando o lead criado pela V2 está como "Convertido" no Comercial: o fechamento continua sendo registrado no Comercial, não na V2.
+3. Nicho agrupa campanhas pelo texto do nicho (sem diferenciar maiúsculas). Sem filtro de período nesta versão.
+
+## 2026-12-07 — Prospecção V2: Milena, reunião e "agora não" (fatia 4)
+
+**Decisões**:
+1. A conversa é ligada à empresa da V2 no "Enviado" do WhatsApp (D0 e D7), com o mesmo mecanismo do "Já enviei" da V1 (`autoTakeoverAt`, eco do celular conta como fala da Milena). Conversa que já é da V1 ou de outro lead não é tocada. Campo novo e opcional `outreachProspectId` (o `prospectId` da V1 continua só da V1, para não ativar o roteiro da V1).
+2. Prompt próprio da V2: objetivo único é a conversa de 15 minutos pelo Meet (agenda e `book_meeting` que já existem). Sem triagem de verba e sem produto de entrada antes da reunião. Pode citar no máximo um ponto do diagnóstico, como oportunidade. Nunca cita a Receita nem de onde veio o nome.
+3. Respondeu no WhatsApp: vira lead no Comercial com origem "Prospecção V2" (antes da Milena responder). E-mail continua só avisando os sócios (a Milena não responde e-mail).
+4. "Agora não": ferramenta `not_now` da Milena ou botão na tela. Volta em 60 a 90 dias (75 sem prazo). A conversa fica sem retomada automática até lá. Na volta, a empresa entra de novo em "Na lista" com a cadência zerada e o gancho de retorno, para revisão antes de abordar.
+5. A retomada automática da Milena (23h/3d/7d) continua valendo para a V2, a pedido do Kevin (2026-12-07). No WhatsApp pode coincidir com o último toque do dia 7: na Fila, pule o D7 se a retomada da Milena já saiu.
+
+## 2026-12-06 — Prospecção V2: enriquecer e revisar (fatia 2)
+
+**Contexto**: terceira entrega da V2. Objetivo: falar com quem decide, com uma mensagem que mostra que olhamos a empresa.
+
+**Decisões**:
+1. Só fontes públicas: site da empresa (home + página "sobre"), Instagram via Business Discovery da conta conectada da agência e quadro de sócios da Receita (BrasilAPI, a partir do CNPJ achado no site). Não buscamos telefone ou e-mail pessoal do decisor. Para LGPD, guardamos de onde veio o nome (`decisionMakerSource`) e o trecho que comprova (`decisionMakerEvidence`).
+2. IA: `claude-opus-5-5` com `effort: "low"` e saída JSON por schema estrito (strings, vazio = não sabe), `fallbacks: "default"` (cabeçalho `server-side-fallback-2026-07-01`), timeout de 40s. Instrução proíbe inventar nome ou deduzir de e-mail/nome da empresa. Custo estimado de centavos por empresa (entrada de até ~8 mil caracteres, saída curta).
+3. Sem IA (sem chave ou falha), o sócio-administrador da Receita vira o decisor, com a fonte "receita". Decisor corrigido à mão fica com a fonte "manual" e o enriquecimento não troca.
+4. Mini-diagnóstico com fatos verificáveis (nota/avaliações, site no ar/https/celular/velocidade, seguidores e último post) e sem nota inventada. Só o que precisa melhorar entra no `{diagnostico}` do e-mail.
+5. Lotes de 3 empresas por chamada (`maxDuration` 60s). A tela repete até acabar e o usuário pode parar. A aprovação continua sendo "Colocar na cadência": não criamos um estado novo de "aprovada".
+6. `{gancho}` some com a linha e `{diagnostico}` com o parágrafo quando vazios, para os textos padrão funcionarem com ou sem enriquecimento.
+
+## 2026-12-06 — Prospecção V2: cadência e Fila do dia (fatia 3)
+
+**Contexto**: segunda entrega da V2 (ordem combinada: 1 → 3 → 2 → 4 → 5). Sem o enriquecimento (fatia 2) ainda, a revisão humana é o botão "Colocar na cadência" / "Adicionar as melhores".
+
+**Decisão**:
+1. Etapas por empresa em colunas próprias (`whatsappAt/Skipped`, `directAt/Skipped`, `emailAt/Skipped`, `lastTouchAt/Skipped`), migration `20261206120000_outreach_v2_cadence` (só ADD COLUMN e índices). Regras puras em `lib/prospecting-v2/cadence.ts`.
+2. **Os dias contam a partir do WhatsApp resolvido** (enviado ou pulado), não da entrada na cadência: se a fila atrasa, nunca saem duas mensagens no mesmo dia. Direct D+1, e-mail D+3, último toque D+7 (só se o WhatsApp saiu de verdade). Uma etapa manual por vez por empresa; o que não foi feito fica na fila como "atrasado".
+3. Sem telefone, o D0 nasce pulado. Telefone fixo entra na fila com o aviso "Fixo" (pode ter WhatsApp Business); quem decide é a pessoa, com "Pular".
+4. Limite de 25 empresas por dia entrando na cadência (protege o número e a rotina) e 50 e-mails/dia da V2, com contador próprio em `prospect_send_log` (canal `v2-email`, sem mexer no limite da V1).
+5. E-mail D+3: Vercel Cron `/api/cron/prospeccao-v2` às 9h de Brasília (12h UTC), só em dia útil, ou botão "Enviar agora" na fila. Usa o remetente e o "Respostas vão para" da configuração da V1 (lidos), link próprio de sair da lista (`/api/public/outreach-optout`) e `List-Unsubscribe`.
+6. **Parada na resposta**: WhatsApp pelo webhook da Milena (`onOutreachWhatsappReply`, chamado para toda mensagem recebida que não é de sócio nem de robô); e-mail pelo webhook do Resend quando a V1 não reconhece o remetente (`onOutreachEmailReply`; a V1 já encaminha o e-mail pra equipe). Instagram não tem webhook para a conta da agência: botão "Respondeu". Os sócios recebem aviso no WhatsApp.
+7. A V1 é reconferida na fila e antes de cada e-mail: se a V1 abordou a empresa depois, a V2 a descarta (`stopIfV1Touched`).
+8. Textos por campanha com padrão no código (`DEFAULT_TEXTS`); igual ao padrão é gravado como nulo. A oferta completa a frase "Pensei numa ideia para a {empresa}: ___". A Milena não assume as conversas da V2 ainda (fatia 4): a conversa fica com a equipe em Conversas.
+
+## 2026-12-05 — Prospecção V2: aba própria, campanhas por nicho e busca (fatia 1)
+
+**Contexto**: o Kevin quer um método novo de prospecção focado em quem decide (dono, gerente), multi-nicho, com oferta da época por nicho, e pediu uma aba "Prospecção V2" **sem alterar a V1**. Fluxo combinado: alvo (nicho + cidades + oferta) → enriquecer (IA acha decisor, mini-diagnóstico, mensagem) → revisão humana → D0 WhatsApp → D1 Direct (fila manual) → D3 e-mail automático → D7 último toque → Milena conversa e agenda → Kevin liga só pra quem respondeu positivo → "agora não" volta em 60–90 dias → painel. Ficaram de fora: ligação D5, filtro de qualificação e prova por nicho.
+
+**Decisão**:
+1. Tabelas próprias (`outreach_campaign`, `outreach_prospect`), só CREATE TABLE. A V1 (`prospect`, `prospect_contact`) é só lida. A busca reaproveita o robô do Apify da V1 e a chave cadastrada lá (`ProspectingSettings.apifyTokenEnc`), sem duplicar a configuração.
+2. Não importa: empresa repetida na V2 (placeId, telefone com/sem 9, e-mail), empresa que a V1 já abordou/descartou ou que pediu pra sair (`v1AlreadyTouched`), lead existente, conversa com `followUpOptOut`, e empresa sem telefone nem e-mail. Empresa só encontrada pela V1 e ainda sem contato **entra** na V2; a cadência (fatia 3) vai reconferir a V1 na hora de cada envio pra não haver contato duplo.
+3. `placeId` único por agência: a mesma empresa não fica em duas campanhas.
+4. Até 6 cidades por campanha e 5–100 empresas por cidade (cada cidade é uma execução paga no Apify).
+5. Alerta de falha usa o prefixo `prospecting:` (mesmo tipo de aviso da V1 no painel de alertas).
+6. **WhatsApp D0 e D7 manuais** (fila do dia, pelo celular), como a V1: primeiro contato pela API exige modelo aprovado e opt-in (política do WhatsApp Business e seção 41.2 do manual), e o número é o mesmo da Milena. E-mail D3 continua automático.
+
+**Ordem das próximas fatias**: 3 (cadência + fila do dia) → 2 (enriquecer e revisar) → 4 (Milena com contexto da V2, agenda já existente em `AssistantBooking`, "agora não") → 5 (painel).
+
 ## 2026-12-02 — Prospecção: despedida no "não" e contorno de objeção
 
 **Contexto**: a resposta negativa à mensagem 3 (ex.: "Já tenho uma empresa da família que faz") desqualificava em silêncio. O Kevin quer: "não" direto → agradecer e se despedir; objeção com motivo → tentar quebrar a objeção, de forma amigável, sem desmerecer ninguém e sem dar muita brecha.

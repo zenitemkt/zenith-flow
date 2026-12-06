@@ -28,8 +28,11 @@ const PUBLIC_PATH_PREFIXES = [
   "/api/public/prospect-media",
   // Respostas aos e-mails de prospecção (webhook do Resend, protegido pela assinatura Svix na rota).
   "/api/public/prospect-inbound",
+  // "Sair da lista" dos e-mails da Prospecção V2 (mesmo motivo do link da V1).
+  "/api/public/outreach-optout",
   // Rotina diária da prospecção: chamada pelo Vercel Cron, protegida por CRON_SECRET na própria rota.
   "/api/cron/prospeccao",
+  "/api/cron/prospeccao-v2",
   // Agendador de redes: chamado pelo cron externo, protegido por CRON_SECRET na própria rota.
   "/api/cron/social-publish",
   "/api/cron/site-monitor",

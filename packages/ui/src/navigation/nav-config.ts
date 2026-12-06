@@ -16,6 +16,7 @@ import {
   BellRing,
   Binoculars,
   Crosshair,
+  Rocket,
 } from "lucide-react";
 import type { NavigationGroup } from "./types";
 
@@ -79,6 +80,7 @@ export const navigationGroups: NavigationGroup[] = [
         ],
       },
       { id: "prospecting", label: "Prospecção automática", icon: Crosshair, href: "/prospeccao", comingSoon: false },
+      { id: "prospecting-v2", label: "Prospecção V2", icon: Rocket, href: "/prospeccao-v2", comingSoon: false },
     ],
   },
   {

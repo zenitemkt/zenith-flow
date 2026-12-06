@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleProspectEmailReply, verifyResendWebhook } from "@/lib/prospecting/inbound";
+import { onOutreachEmailReply } from "@/lib/prospecting-v2/outreach";
 
 export const maxDuration = 30;
 
@@ -17,5 +18,10 @@ export async function POST(request: Request) {
     to: [...(event.data.to ?? []), ...(event.data.received_for ?? [])],
     subject: event.data.subject ?? "",
   });
-  return NextResponse.json({ ok: true, ...result });
+  // Remetente fora da V1: pode ser uma empresa da Prospecção V2 (a V1 já encaminhou o e-mail pra equipe).
+  const outreach = result.matched ? { matched: false } : await onOutreachEmailReply({ from: event.data.from, to: [...(event.data.to ?? []), ...(event.data.received_for ?? [])] }).catch((e) => {
+    console.error("outreach_email_reply_failed", e);
+    return { matched: false };
+  });
+  return NextResponse.json({ ok: true, ...result, outreach: outreach.matched });
 }

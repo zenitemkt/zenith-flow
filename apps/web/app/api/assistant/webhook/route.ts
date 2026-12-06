@@ -8,6 +8,8 @@ import { handleLeadButton, handlePartnerButton, replyAt } from "@/lib/assistant/
 import { verifyWhatsappSignature } from "@/lib/assistant/whatsapp";
 import { phoneVariants } from "@/lib/assistant/form-outreach";
 import { onProspectBotDetected, onProspectReply } from "@/lib/prospecting/outreach";
+import { onOutreachWhatsappReply } from "@/lib/prospecting-v2/outreach";
+import { ensureOutreachLead } from "@/lib/prospecting-v2/conversation";
 import { detectCounterpartBot } from "@/lib/assistant/bot-detection";
 
 /** Conversa pelo número, aceitando o celular com ou sem o 9 extra (o WhatsApp às vezes usa o formato antigo). */
@@ -187,6 +189,19 @@ export async function POST(request: Request) {
             conv = { ...conv, leadId };
             // Com roteiro (Milena ligada), a primeira resposta é só o "tudo bem": o aviso que importa é o de lead aquecido.
             if (!conv.prospectStage || !enabled) await notifyPartners(config, `${config.name}: ${conv.profileName ?? "empresa da prospecção"} (+${conv.phone}) respondeu a prospecção no WhatsApp e virou lead.`).catch(() => false);
+          }
+        }
+
+        // Prospecção V2: resposta de um número em cadência para a sequência (a fila não pede mais WhatsApp/Direct).
+        if (!partners.has(message.from)) {
+          await onOutreachWhatsappReply(agencyId, message.from, { milena: enabled && conv.mode === "bot" && Boolean(conv.outreachProspectId) }).catch((e) => console.error("outreach_reply_failed", conv!.id, e));
+          // Conversa aberta pela V2: respondeu, vira lead no Comercial com a campanha e o diagnóstico.
+          if (conv.outreachProspectId && !conv.leadId) {
+            const leadId = await ensureOutreachLead(conv).catch((e) => {
+              console.error("outreach_lead_failed", conv!.id, e);
+              return null;
+            });
+            if (leadId) conv = { ...conv, leadId };
           }
         }
 

@@ -9,6 +9,7 @@ import { brtDateString, cancelMeeting, createMeeting, findFreeSlots, formatSlot 
 import { raiseSystemAlert } from "@/lib/system-alerts";
 import { disqualifyProspectConversation, markProspectObjection, markProspectWarm, onProspectBotDetected, onProspectStop, reopenProspectLead } from "@/lib/prospecting/outreach";
 import { prospectBrief } from "@/lib/prospecting/brief";
+import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext } from "@/lib/prospecting-v2/conversation";
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
@@ -289,6 +290,11 @@ export const TOOLS = [
     input_schema: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
   },
   {
+    name: "not_now",
+    description: "Só em conversa da Prospecção V2: a pessoa disse \"agora não\" (sem verba agora, depois de uma data, volta mais pra frente). A empresa sai da sequência e volta pra lista da equipe daqui a `days` dias (60 a 90; sem prazo dito pela pessoa, omita).",
+    input_schema: { type: "object", properties: { days: { type: "number", description: "Dias até voltar a falar, entre 60 e 90. Opcional." } }, required: [] },
+  },
+  {
     name: "payment_instructions",
     description: "Dados de pagamento do produto de entrada. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
     input_schema: { type: "object", properties: { method: { type: "string", enum: ["cartao", "pix"] }, discount: { type: "boolean" } }, required: ["method"] },
@@ -372,12 +378,19 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
     case "stop_follow_up": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { followUpOptOut: true } });
       await onProspectStop(conv.agencyId, conv).catch((e) => console.error("prospect_stop_failed", conv.id, e));
+      await optOutFromConversation(conv.agencyId, conv.outreachProspectId).catch((e) => console.error("outreach_stop_failed", conv.id, e));
       return "Registrado. Não insista mais — responda com educação e encerre, sem pedir reunião nem reabrir o assunto.";
     }
     case "detected_bot": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { counterpartBot: true, followUpOptOut: true, replyDueAt: null } });
       await onProspectBotDetected(conv.agencyId, conv).catch((e) => console.error("prospect_bot_detected_failed", conv.id, e));
       return "Registrado. Não responda mais nada nessa conversa.";
+    }
+    case "not_now": {
+      if (!conv.outreachProspectId) return "Esta conversa não é da Prospecção V2. Respeite o \"agora não\" sem ferramenta.";
+      const result = await markNotNow(conv.agencyId, conv.outreachProspectId, input.days, null, now);
+      if ("error" in result) return `Não registrou: ${result.error} Respeite o "agora não" e encerre com educação.`;
+      return `Registrado: a equipe volta a falar a partir de ${result.returnAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}. Agradeça, diga que volta a chamar mais pra frente e encerre sem insistir.`;
     }
     case "payment_instructions": {
       const p = config.entryProduct;
@@ -501,7 +514,8 @@ export async function runConversationTurn(conversationId: string): Promise<void>
 
   try {
     if (conv.prospectId && conv.prospectStage && (await runProspectScript(conv, config))) return;
-    const leadId = await ensureLead(conv);
+    // Prospecção V2: o lead já sai com a campanha e o diagnóstico (o webhook costuma ter criado antes).
+    const leadId = (conv.outreachProspectId && !conv.leadId ? await ensureOutreachLead(conv) : null) ?? (await ensureLead(conv));
     const history = await prisma.assistantMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 30 });
     history.reverse();
     const lastAssistant = history.map((m) => m.role).lastIndexOf("assistant");
@@ -525,6 +539,7 @@ export async function runConversationTurn(conversationId: string): Promise<void>
       profileName: conv.profileName,
       leadSummary: await leadSummary(leadId),
       prospect: await prospectContext(conv.prospectId, conv.agencyId, conv.phone),
+      outreach: await outreachContext(conv.outreachProspectId, conv.agencyId, conv.phone),
       classification: conv.classification,
       upcomingBooking: upcoming ? `${formatSlot(upcoming.startsAt)} (${upcoming.status})` : null,
     });
