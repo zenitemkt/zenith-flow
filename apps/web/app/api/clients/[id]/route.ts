@@ -1,3 +1,4 @@
+import { readPaymentDay } from "@/lib/client-signup";
 import { syncClientDriveAccess } from "@/lib/client-drive";
 import { agencyHasDriveUser, withAgencyDrive } from "@/lib/drive-auth";
 import { NextResponse } from "next/server";
@@ -68,6 +69,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       email: optionalString(body?.email),
       phone: optionalString(body?.phone),
       whatsapp: optionalString(body?.whatsapp),
+      ...(body && "paymentDay" in body ? { preferredPaymentDay: readPaymentDay(body.paymentDay) } : {}),
       segmentId,
       socialLinks: readSocialLinks(body?.socialLinks),
       ...(driveUrl !== undefined ? { driveUrl } : {}),

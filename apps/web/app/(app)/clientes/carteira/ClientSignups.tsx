@@ -87,7 +87,7 @@ export function PendingSignups({ signups, canApprove }: { signups: PendingSignup
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-[#101828]">{s.form.company}</p>
               <p className="text-xs text-[#667085]">
-                {s.form.responsavelNome} · {s.form.segment}{s.form.city ? ` · ${s.form.city}` : ""} · enviado em {new Date(s.submittedAt).toLocaleDateString("pt-BR")}
+                {s.form.responsavelNome} · {s.form.segment}{s.form.city ? ` · ${s.form.city}` : ""}{s.form.paymentDay ? ` · paga dia ${s.form.paymentDay}` : ""} · enviado em {new Date(s.submittedAt).toLocaleDateString("pt-BR")}
               </p>
               {s.form.notes && <p className="mt-1 text-xs text-[#475467]">Obs.: {s.form.notes}</p>}
             </div>
@@ -116,6 +116,7 @@ export function PendingSignups({ signups, canApprove }: { signups: PendingSignup
             phone: reviewing.form.phone,
             whatsapp: reviewing.form.whatsapp,
             segmentName: reviewing.form.segment,
+            paymentDay: reviewing.form.paymentDay ? String(reviewing.form.paymentDay) : "",
             socials: { instagram: "", facebook: "", tiktok: "", youtube: "", linkedin: "", site: "", whatsapp: reviewing.form.whatsapp, ...reviewing.form.socials },
           }}
           initialResponsavel={{ nome: reviewing.form.responsavelNome, email: reviewing.form.responsavelEmail, telefone: reviewing.form.responsavelTelefone }}

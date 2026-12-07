@@ -27,6 +27,8 @@ export interface ClientFormValues {
   whatsapp: string;
   segmentName: string;
   driveUrl: string;
+  /** Melhor dia para pagamento (1–31), vazio se não informado. */
+  paymentDay?: string;
   socials: Record<SocialNetworkId, string>;
 }
 
@@ -236,7 +238,8 @@ export function ClientFormModal({
       | "phone"
       | "whatsapp"
       | "segmentName"
-      | "driveUrl",
+      | "driveUrl"
+      | "paymentDay",
   >(key: K, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
@@ -571,6 +574,15 @@ export function ClientFormModal({
             onChange={(e) => update("whatsapp", e.target.value)}
           />
         </div>
+        <FormField
+          label="Melhor dia para pagamento (opcional)"
+          name="paymentDay"
+          type="number"
+          min={1}
+          max={31}
+          value={values.paymentDay ?? ""}
+          onChange={(e) => update("paymentDay", e.target.value)}
+        />
 
         <div className="mt-1 flex flex-col gap-3 rounded-lg border border-[#EEF0F3] p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#98A2B3]">

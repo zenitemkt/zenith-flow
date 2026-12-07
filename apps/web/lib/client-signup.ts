@@ -22,6 +22,7 @@ export interface ClientSignupForm {
   responsavelTelefone: string;
   socials: Partial<Record<SignupSocial, string>>;
   notes: string;
+  paymentDay: number | null;
 }
 
 export const signupUrl = (token: string) => `${CHECKOUT_BASE_URL}/cadastro/${token}`;
@@ -29,6 +30,12 @@ export const signupUrl = (token: string) => `${CHECKOUT_BASE_URL}/cadastro/${tok
 export async function createClientSignup(agencyId: string, userId: string | null) {
   const signup = await prisma.clientSignup.create({ data: { token: randomBytes(9).toString("base64url"), agencyId, createdById: userId } });
   return { id: signup.id, url: signupUrl(signup.token) };
+}
+
+/** Dia do mês 1–31, ou null. */
+export function readPaymentDay(v: unknown): number | null {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 31 ? n : null;
 }
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -50,12 +57,14 @@ export function parseSignupForm(raw: unknown): { form: ClientSignupForm } | { er
     responsavelTelefone: str(b.responsavelTelefone, 30),
     socials: Object.fromEntries(SIGNUP_SOCIALS.map((k) => [k, str(s[k])]).filter(([, v]) => v)),
     notes: str(b.notes, 2000),
+    paymentDay: readPaymentDay(b.paymentDay),
   };
   if (!form.company) return { error: "Informe o nome da empresa." };
   if (!form.segment) return { error: "Informe o segmento da empresa." };
   if (!form.responsavelNome) return { error: "Informe o nome do responsável." };
   if (!EMAIL.test(form.responsavelEmail)) return { error: "Informe um e-mail válido do responsável." };
   if (form.responsavelTelefone.replace(/\D/g, "").length < 10) return { error: "Informe o telefone do responsável com DDD." };
+  if (!form.paymentDay) return { error: "Escolha o melhor dia para pagamento." };
   if (form.email && !EMAIL.test(form.email)) return { error: "O e-mail da empresa parece inválido." };
   return { form };
 }

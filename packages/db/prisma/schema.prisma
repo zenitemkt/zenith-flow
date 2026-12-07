@@ -334,6 +334,8 @@ model Client {
   workspace              Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   name                   String
   document               String?
+  /// Melhor dia do mês para pagamento (autocadastro); sugere o vencimento da receita recorrente.
+  preferredPaymentDay    Int?
   email                  String?
   phone                  String?
   whatsapp               String?

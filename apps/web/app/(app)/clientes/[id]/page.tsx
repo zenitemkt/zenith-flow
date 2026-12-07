@@ -190,6 +190,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
                 whatsapp: client.whatsapp ?? "",
                 segmentName: client.segment?.name ?? "",
                 driveUrl: client.driveUrl ?? "",
+                paymentDay: client.preferredPaymentDay ? String(client.preferredPaymentDay) : "",
                 socials: { ...EMPTY_SOCIAL_VALUES, ...socialLinks },
               }}
               hasAvatar={Boolean(client.avatarKey)}

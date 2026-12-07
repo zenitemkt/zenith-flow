@@ -24,6 +24,20 @@ interface Option {
   name: string;
 }
 
+interface ClientOption extends Option {
+  /** Melhor dia para pagamento informado pelo cliente (autocadastro ou ficha). */
+  preferredPaymentDay?: number | null;
+}
+
+/** Próxima data (hoje em diante) com o dia preferido; mês curto usa o último dia. */
+function nextDueDate(day: number): string {
+  const now = new Date();
+  const at = (y: number, m: number) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+  let d = at(now.getFullYear(), now.getMonth());
+  if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d = at(now.getFullYear(), now.getMonth() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 const NEW_CATEGORY = "__new__";
 const SELECT_CLASS = "h-11 rounded-lg border border-[#D0D5DD] px-3 text-sm outline-none focus:border-[#FF2B00]";
 
@@ -41,7 +55,7 @@ export function NewFinanceEntryModal({
 }: {
   type: FinanceEntryType;
   categories: Option[];
-  clients: Option[];
+  clients: ClientOption[];
   projects: Option[];
   partners?: PartnerChoice[];
   /** Padrão de divisão de cada cliente (id → partes), para pré-preencher receitas. */
@@ -86,6 +100,7 @@ export function NewFinanceEntryModal({
   const label = type === "RECEITA" ? "Nova receita" : "Nova despesa";
   const isRevenue = type === "RECEITA";
   const recurring = billingKind === "recorrente";
+  const preferredDay = clients.find((c) => c.id === clientId)?.preferredPaymentDay ?? null;
   // Recorrente com taxa de implementação: o 1º mês = mensalidade + taxa (os próximos, só a mensalidade).
   const setupFeeCents = isRevenue && recurring && hasSetupFee ? (amountInputToCents(setupFee) ?? 0) : 0;
   const monthlyCents = amountInputToCents(amount);
@@ -285,6 +300,7 @@ export function NewFinanceEntryModal({
               onChange={(e) => setDueDate(e.target.value)}
             />
           </div>
+          {preferredDay && <p className="-mt-2 text-xs text-[#667085]">Melhor dia para pagamento deste cliente: dia {preferredDay}{recurring ? " (vencimento já sugerido)" : ""}.</p>}
           <FormField
             label="Competência"
             name="competencyDate"
@@ -348,6 +364,8 @@ export function NewFinanceEntryModal({
                 onChange={(e) => {
                   setClientId(e.target.value);
                   followClientDefault(e.target.value, amount);
+                  const day = clients.find((c) => c.id === e.target.value)?.preferredPaymentDay;
+                  if (day && recurring) setDueDate(nextDueDate(day));
                 }}
                 className="h-11 rounded-lg border border-[#D0D5DD] px-3 text-sm outline-none focus:border-[#FF2B00]"
               >
@@ -397,7 +415,10 @@ export function NewFinanceEntryModal({
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="finance-kind" className="text-sm font-medium text-[#344054]">Tipo de serviço</label>
-                  <select id="finance-kind" required value={billingKind} onChange={(e) => setBillingKind(e.target.value as BillingKind)} className={SELECT_CLASS}>
+                  <select id="finance-kind" required value={billingKind} onChange={(e) => {
+                    setBillingKind(e.target.value as BillingKind);
+                    if (e.target.value === "recorrente" && preferredDay) setDueDate(nextDueDate(preferredDay));
+                  }} className={SELECT_CLASS}>
                     <option value="">Escolha...</option>
                     <option value="escopo_fechado">Escopo fechado</option>
                     <option value="recorrente">Serviço recorrente</option>

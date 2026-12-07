@@ -81,7 +81,7 @@ export async function FinanceListPageContent({
     }),
     prisma.client.findMany({
       where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, preferredPaymentDay: true },
       orderBy: { name: "asc" },
     }),
     prisma.project.findMany({

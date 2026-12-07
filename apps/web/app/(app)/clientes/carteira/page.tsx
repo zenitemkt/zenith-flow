@@ -26,6 +26,7 @@ export default async function CarteiraPage() {
         email: true,
         phone: true,
         whatsapp: true,
+        preferredPaymentDay: true,
         driveUrl: true,
         updatedAt: true,
         avatarKey: true,
@@ -81,6 +82,7 @@ export default async function CarteiraPage() {
         whatsapp: client.whatsapp ?? "",
         segmentName: client.segment?.name ?? "",
         driveUrl: client.driveUrl ?? "",
+        paymentDay: client.preferredPaymentDay ? String(client.preferredPaymentDay) : "",
         socials: { ...EMPTY_SOCIAL_VALUES, ...links },
       },
     };

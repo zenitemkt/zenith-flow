@@ -35,7 +35,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 export function SignupForm({ token, status }: { token: string; status: string }) {
-  const [f, setF] = useState({ company: "", document: "", segment: "", city: "", email: "", phone: "", whatsapp: "", responsavelNome: "", responsavelEmail: "", responsavelTelefone: "", notes: "" });
+  const [f, setF] = useState({ company: "", document: "", segment: "", city: "", email: "", phone: "", whatsapp: "", responsavelNome: "", responsavelEmail: "", responsavelTelefone: "", notes: "", paymentDay: "" });
   const [socials, setSocials] = useState<Record<string, string>>({});
   const [done, setDone] = useState(status === "submitted" || status === "approved");
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +101,18 @@ export function SignupForm({ token, status }: { token: string; status: string })
         </div>
       </Section>
 
-      <Section n={4} title="Algo mais?">
+      <Section n={4} title="Pagamento">
+        <Field label="Qual é o melhor dia para pagamento para você?" hint="Usamos esse dia como vencimento das mensalidades.">
+          <select className={INPUT} required value={f.paymentDay} onChange={set("paymentDay")}>
+            <option value="">Escolha o dia...</option>
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>Dia {d}</option>
+            ))}
+          </select>
+        </Field>
+      </Section>
+
+      <Section n={5} title="Algo mais?">
         <Field label="Observações (opcional)" hint="Algo que a equipe precisa saber sobre a empresa.">
           <textarea className="min-h-24 w-full rounded-lg border border-[#D9D4CC] bg-white p-3 text-sm outline-none focus:border-[#F84C12]" value={f.notes} onChange={set("notes")} />
         </Field>

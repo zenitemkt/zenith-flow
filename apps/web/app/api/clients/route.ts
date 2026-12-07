@@ -4,6 +4,7 @@ import { readClientShares, replaceClientShares } from "@/lib/finance-partners";
 import { auth } from "@/lib/auth";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { canManageTeam, isClientRole } from "@/lib/rbac";
+import { readPaymentDay } from "@/lib/client-signup";
 import { readDriveUrl, readSocialLinks, resolveSegmentId } from "@/lib/clients-server";
 import { prisma, type MembershipRole } from "@zenite-mkt/db";
 import { syncClientDriveAccess } from "@/lib/client-drive";
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
   const email = optionalString(body?.email);
   const phone = optionalString(body?.phone);
   const whatsapp = optionalString(body?.whatsapp);
+  const preferredPaymentDay = readPaymentDay(body?.paymentDay);
   const responsavelNome = optionalString(body?.responsavelNome);
   const responsavelEmail = optionalString(body?.responsavelEmail);
   const responsavelTelefone = optionalString(body?.responsavelTelefone);
@@ -112,7 +114,7 @@ export async function POST(request: Request) {
     if (recentDuplicate) return recentDuplicate;
 
     const created = await tx.client.create({
-      data: { agencyId: membership.agencyId, name, document, email, phone, whatsapp, segmentId, socialLinks, driveUrl: driveUrl ?? null },
+      data: { agencyId: membership.agencyId, name, document, email, phone, whatsapp, preferredPaymentDay, segmentId, socialLinks, driveUrl: driveUrl ?? null },
     });
     if (partnerShares && partnerShares.length > 0) await replaceClientShares(tx, created.id, partnerShares);
     if (signupId) {
