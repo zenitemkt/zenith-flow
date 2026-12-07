@@ -88,6 +88,9 @@ export function NewFinanceEntryModal({
   const [payMethod, setPayMethod] = useState<PayMethod>("pix");
   const [installments, setInstallments] = useState(1);
   const [interestMode, setInterestMode] = useState<"" | "assumir" | "repassar">("");
+  const [contractMonths, setContractMonths] = useState("12");
+  const [dunningDay, setDunningDay] = useState("");
+  const [dunningTime, setDunningTime] = useState("18:00");
   const [payerName, setPayerName] = useState("");
   const [payerDocument, setPayerDocument] = useState("");
   const [payerEmail, setPayerEmail] = useState("");
@@ -106,6 +109,9 @@ export function NewFinanceEntryModal({
   const isRevenue = type === "RECEITA";
   const recurring = billingKind === "recorrente";
   const showInstallments = isRevenue && payMethod === "credito" && !recurring;
+  const recurringPix = isRevenue && recurring && payMethod === "pix";
+  // Sem dia escolhido, a Milena cobra no próprio dia do vencimento.
+  const effectiveDunningDay = dunningDay || (dueDate ? String(Number(dueDate.slice(8, 10))) : "");
   // Regra da Zenite: a partir de R$ 1.500 a Zenite assume os juros; abaixo disso, repassa ao cliente.
   const effectiveInterest = interestMode || ((totalCents ?? 0) >= 150000 ? "assumir" : "repassar");
 
@@ -134,6 +140,9 @@ export function NewFinanceEntryModal({
     setPayMethod("pix");
     setInstallments(1);
     setInterestMode("");
+    setContractMonths("12");
+    setDunningDay("");
+    setDunningTime("18:00");
     setPayerName("");
     setPayerDocument("");
     setPayerEmail("");
@@ -173,6 +182,7 @@ export function NewFinanceEntryModal({
                 paymentMethod: payMethod === "nenhuma" ? null : payMethod,
                 installments: showInstallments ? installments : 1,
                 interestMode: effectiveInterest,
+                ...(recurringPix ? { contractMonths: Number(contractMonths), dunningDay: Number(effectiveDunningDay), dunningTime } : {}),
                 payerName: payerName || null,
                 payerDocument: payerDocument || null,
                 payerEmail: payerEmail || null,
@@ -431,7 +441,15 @@ export function NewFinanceEntryModal({
                   )}
                 </div>
               )}
-              {recurring && payMethod !== "nenhuma" && <p className="text-xs text-[#667085]">Recorrente: o Asaas gera uma cobrança por mês a partir do vencimento, e cada mês entra como um lançamento.</p>}
+              {recurring && payMethod !== "nenhuma" && <p className="text-xs text-[#667085]">Recorrente: assinatura no Asaas, uma cobrança por mês a partir do vencimento. Cada mês entra como um lançamento e o link aparece no portal do cliente.</p>}
+              {recurringPix && (
+                <div className="grid grid-cols-3 gap-3">
+                  <FormField label="Meses de contrato" name="contractMonths" type="number" min={1} max={60} required value={contractMonths} onChange={(e) => setContractMonths(e.target.value)} />
+                  <FormField label="Milena cobra no dia" name="dunningDay" type="number" min={1} max={31} required value={effectiveDunningDay} onChange={(e) => setDunningDay(e.target.value)} />
+                  <FormField label="Às (hora)" name="dunningTime" type="time" required value={dunningTime} onChange={(e) => setDunningTime(e.target.value)} />
+                </div>
+              )}
+              {recurringPix && <p className="text-xs text-[#667085]">Se a mensalidade do mês não for paga até esse dia e hora, a Milena manda a cobrança no WhatsApp do cliente. Escolha o cliente acima.</p>}
               {payMethod !== "nenhuma" && (
                 <>
                   <div className="grid grid-cols-2 gap-3">

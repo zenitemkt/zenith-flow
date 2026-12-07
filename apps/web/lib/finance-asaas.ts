@@ -9,6 +9,14 @@ import { canTransitionFinanceEntry } from "@/lib/finance";
 import { financeEntriesCacheTag } from "@/lib/finance-cache";
 import { cardTotalWithFees, createPayment, createSubscription, estimateCardFee, findOrCreateCustomer, installmentNetValue, onlyDigits, pixCopyPaste, subscriptionPayments } from "@/lib/asaas";
 import { recordAsaasFee } from "@/lib/assistant/charge-finance";
+import { loadAssistant } from "@/lib/assistant/agent";
+import { notifyPartners } from "@/lib/assistant/notify";
+import { sendUrlTemplate } from "@/lib/assistant/whatsapp";
+import { phoneVariants } from "@/lib/assistant/form-outreach";
+import { raiseSystemAlert } from "@/lib/system-alerts";
+
+/** Modelo do WhatsApp (categoria Utilidade) que a Milena usa para cobrar mensalidade em aberto. */
+export const FINANCE_DUNNING_TEMPLATE = "cobranca_mensal";
 
 export type EntryPaymentMethod = "pix" | "credito";
 export interface EntryChargeInput {
@@ -17,6 +25,22 @@ export interface EntryChargeInput {
   installments: number;
   interestMode: "assumir" | "repassar";
   payer: { name: string; cpfCnpj: string; email: string | null };
+  /** Recorrente no Pix: meses de contrato e prazo (dia do mês + HH:MM) para a Milena cobrar. */
+  contractMonths?: number | null;
+  dunningDay?: number | null;
+  dunningTime?: string | null;
+}
+
+/** Momento da cobrança da Milena no mês do vencimento: dia `day` (limitado ao fim do mês) às `time`, horário de Brasília. */
+export function computeDunningAt(dueDate: Date, day: number | null | undefined, time: string | null | undefined): Date | null {
+  if (!day || !time || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const brt = new Date(dueDate.getTime() - 3 * 3600_000);
+  const y = brt.getUTCFullYear();
+  const m = brt.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const d = Math.min(Math.max(1, day), last);
+  const at = new Date(`${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}T${time}:00-03:00`);
+  return at;
 }
 
 export function validPayerDocument(value: string | null | undefined): string | null {
@@ -48,7 +72,7 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
   let subscriptionId: string | null = null;
   let invoiceUrl: string | null = null;
   if (recurring) {
-    const sub = await createSubscription({ customer, method, value: total, nextDueDate: ymd(due), description: entry.description, externalReference: entry.id });
+    const sub = await createSubscription({ customer, method, value: total, nextDueDate: ymd(due), description: entry.description, externalReference: entry.id, maxPayments: input.contractMonths ?? null });
     subscriptionId = sub.id;
     const first = (await subscriptionPayments(sub.id)).sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))[0] ?? null;
     paymentId = first?.id ?? null;
@@ -75,6 +99,9 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
       invoiceUrl,
       amountCents,
       status,
+      ...(recurring && method === "pix"
+        ? { contractMonths: input.contractMonths ?? null, dunningDay: input.dunningDay ?? null, dunningTime: input.dunningTime ?? null, dunningAt: computeDunningAt(due, input.dunningDay, input.dunningTime) }
+        : {}),
       ...(status !== entry.status ? { statusHistory: { create: { fromStatus: entry.status, toStatus: status, reason: "Cobrança gerada no Asaas" } } } : {}),
     },
   });
@@ -111,6 +138,10 @@ async function entryForPayment(payment: WebhookPayment): Promise<FinanceEntry | 
       asaasPaymentId: payment.id,
       asaasSubscriptionId: payment.subscription,
       invoiceUrl: payment.invoiceUrl ?? null,
+      contractMonths: template.contractMonths,
+      dunningDay: template.dunningDay,
+      dunningTime: template.dunningTime,
+      dunningAt: computeDunningAt(due, template.dunningDay, template.dunningTime),
       partnerShares: { create: template.partnerShares.map((s) => ({ partnerId: s.partnerId, amountCents: s.amountCents })) },
       statusHistory: { create: { toStatus: "PENDENTE", reason: "Mensalidade gerada pela assinatura no Asaas" } },
     },
@@ -148,4 +179,61 @@ export async function handleFinanceAsaasEvent(event: string, payment: WebhookPay
     await moveTo(entry, "VENCIDO", "Cobrança do Asaas venceu sem pagamento");
   }
   return true;
+}
+
+const brlCents = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Próxima cobrança da Milena pendente (para o cron-wake acordar na hora certa). */
+export async function nextFinanceDunningAt(): Promise<Date | null> {
+  const r = await prisma.financeEntry.aggregate({ where: { dunningAt: { not: null }, dunningSentAt: null, status: { in: ["PENDENTE", "VENCIDO"] } }, _min: { dunningAt: true } });
+  return r._min.dunningAt ?? null;
+}
+
+/**
+ * Mensalidade recorrente no Pix sem pagamento até o prazo cadastrado: a Milena manda o modelo `cobranca_mensal`
+ * (link da fatura do mês) no WhatsApp do cliente e avisa os sócios. Uma vez por mês por lançamento.
+ */
+export async function processFinanceDunning(now = new Date()): Promise<number> {
+  const due = await prisma.financeEntry.findMany({
+    where: { dunningAt: { lte: now }, dunningSentAt: null, status: { in: ["PENDENTE", "VENCIDO"] } },
+    include: { client: { select: { name: true, phone: true } } },
+    take: 20,
+  });
+  let sent = 0;
+  for (const entry of due) {
+    const claimed = await prisma.financeEntry.updateMany({ where: { id: entry.id, dunningSentAt: null }, data: { dunningSentAt: now } });
+    if (claimed.count === 0) continue;
+    const { config } = await loadAssistant(entry.agencyId);
+    const clientName = entry.client?.name ?? "cliente";
+    const digits = (entry.client?.phone ?? "").replace(/\D/g, "");
+    const phone = digits ? (digits.length <= 11 ? `55${digits}` : digits) : null;
+    const suffix = entry.invoiceUrl?.match(/\/i\/([^/?#]+)/)?.[1] ?? null;
+    const dueLabel = entry.dueDate.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    try {
+      if (!phone) throw new Error("cliente sem WhatsApp cadastrado");
+      if (!suffix) throw new Error("cobrança sem link de fatura do Asaas");
+      const firstName = clientName.split(" ")[0] ?? clientName;
+      const waMessageId = await sendUrlTemplate(phone, FINANCE_DUNNING_TEMPLATE, [firstName, entry.description, brlCents(entry.amountCents), dueLabel], suffix);
+      // Registra na caixa de Conversas (conversa nova de cliente fica com a equipe, não com a Milena vendendo).
+      const conv =
+        (await prisma.assistantConversation.findFirst({ where: { agencyId: entry.agencyId, phone: { in: phoneVariants(phone) } } })) ??
+        (await prisma.assistantConversation.create({ data: { agencyId: entry.agencyId, phone, profileName: clientName, mode: "human" } }));
+      await prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "assistant", content: `[cobrança mensal] ${entry.description}: ${brlCents(entry.amountCents)}, vencimento ${dueLabel}. ${entry.invoiceUrl}`, waMessageId } });
+      await notifyPartners(config, `${config.name}: mensalidade de ${clientName} (${entry.description}, ${brlCents(entry.amountCents)}, venc. ${dueLabel}) não foi paga até o prazo. Cobrança enviada no WhatsApp.`).catch(() => false);
+      sent++;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("finance_dunning_failed", entry.id, message);
+      await raiseSystemAlert({
+        agencyId: entry.agencyId,
+        key: `finance:dunning:${entry.id}`,
+        category: "AUTOMATION",
+        severity: "WARNING",
+        title: `Cobrança mensal não enviada: ${clientName}`,
+        detail: `${entry.description} (${brlCents(entry.amountCents)}, venc. ${dueLabel}) passou do prazo sem pagamento, mas a Milena não conseguiu cobrar: ${message}. Cobrem manualmente.`,
+        href: "/financeiro/receber",
+      }).catch(() => null);
+    }
+  }
+  return sent;
 }

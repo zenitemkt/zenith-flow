@@ -59,6 +59,22 @@ export function sendTemplate(to: string, name: string, params: string[], languag
   });
 }
 
+/** Modelo aprovado com botão de link dinâmico (`urlSuffix` completa a URL cadastrada no modelo). */
+export function sendUrlTemplate(to: string, name: string, bodyParams: string[], urlSuffix: string, language = "pt_BR") {
+  return post({
+    to,
+    type: "template",
+    template: {
+      name,
+      language: { code: language },
+      components: [
+        ...(bodyParams.length ? [{ type: "body", parameters: bodyParams.map((text) => ({ type: "text", text })) }] : []),
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: urlSuffix }] },
+      ],
+    },
+  });
+}
+
 /** Modelo aprovado com botões de resposta rápida — `buttonPayloads[i]` é o payload (ex.: `confirm_<id>`) do botão i do modelo. Mesma observação de `language` acima. */
 export function sendButtonTemplate(to: string, name: string, bodyParams: string[], buttonPayloads: string[], language = "pt_BR") {
   return post({

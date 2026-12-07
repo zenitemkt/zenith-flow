@@ -1,4 +1,4 @@
-import { FileDown } from "lucide-react";
+import { ExternalLink, FileDown } from "lucide-react";
 import { requirePortalContext } from "@/lib/portal";
 import { FINANCE_STATUS_LABELS, formatCents, isOverdue } from "@/lib/finance";
 import { prisma } from "@zenite-mkt/db";
@@ -39,7 +39,7 @@ export default async function PortalFinanceiroPage() {
       <PageHeader title="Financeiro" description="Suas faturas com a agência e os boletos pra pagamento." />
 
       {entries.length === 0 ? (
-        <EmptyState title="Nenhuma fatura no momento">Quando houver uma cobrança, ela aparece aqui com o boleto.</EmptyState>
+        <EmptyState title="Nenhuma fatura no momento">Quando houver uma cobrança, ela aparece aqui com o link de pagamento ou o boleto.</EmptyState>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -98,7 +98,12 @@ export default async function PortalFinanceiroPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {entry.boletoAsset ? (
+                        {entry.invoiceUrl && entry.status !== "LIQUIDADO" ? (
+                          <a href={entry.invoiceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[#FF8A5C] hover:text-[#FFB08F]">
+                            <ExternalLink size={15} aria-hidden />
+                            Pagar {entry.paymentMethod === "pix" ? "no Pix" : "agora"}
+                          </a>
+                        ) : entry.boletoAsset ? (
                           <a
                             href={`/api/media/${entry.boletoAsset.id}`}
                             target="_blank"
@@ -109,7 +114,7 @@ export default async function PortalFinanceiroPage() {
                             Baixar PDF
                           </a>
                         ) : (
-                          <span className="text-[#5E6070]">Sem boleto</span>
+                          <span className="text-[#5E6070]">{entry.status === "LIQUIDADO" ? "Pago" : "Sem boleto"}</span>
                         )}
                       </td>
                     </tr>

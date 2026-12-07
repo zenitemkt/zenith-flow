@@ -92,10 +92,10 @@ export async function estimateCardFee(value: number, installments: number): Prom
 }
 
 /** Assinatura mensal (serviço recorrente). Sem custo extra: o Asaas só gera uma cobrança por mês. */
-export async function createSubscription(input: { customer: string; method: "pix" | "cartao"; value: number; nextDueDate: string; description: string; externalReference: string }): Promise<{ id: string }> {
+export async function createSubscription(input: { customer: string; method: "pix" | "cartao"; value: number; nextDueDate: string; description: string; externalReference: string; maxPayments?: number | null }): Promise<{ id: string }> {
   return asaas<{ id: string }>("/subscriptions", {
     method: "POST",
-    body: { customer: input.customer, billingType: input.method === "pix" ? "PIX" : "CREDIT_CARD", value: input.value, nextDueDate: input.nextDueDate, cycle: "MONTHLY", description: input.description, externalReference: input.externalReference },
+    body: { customer: input.customer, billingType: input.method === "pix" ? "PIX" : "CREDIT_CARD", value: input.value, nextDueDate: input.nextDueDate, cycle: "MONTHLY", description: input.description, externalReference: input.externalReference, ...(input.maxPayments ? { maxPayments: input.maxPayments } : {}) },
   });
 }
 

@@ -77,7 +77,18 @@ export async function POST(request: Request) {
       const cpfCnpj = validPayerDocument(optionalString(body?.payerDocument) ?? clientDoc?.document);
       const payerName = optionalString(body?.payerName) ?? clientDoc?.name ?? null;
       if (!cpfCnpj || !payerName) return NextResponse.json({ error: "Para gerar a cobrança, informe nome e CPF/CNPJ de quem paga (ou cadastre o CNPJ no cliente)." }, { status: 400 });
+      let recurringPix: Pick<EntryChargeInput, "contractMonths" | "dunningDay" | "dunningTime"> = {};
+      if (billingKind === "recorrente" && paymentMethod === "pix") {
+        const contractMonths = Math.round(Number(body?.contractMonths));
+        const dunningDay = Math.round(Number(body?.dunningDay));
+        const dunningTime = typeof body?.dunningTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.dunningTime) ? body.dunningTime : null;
+        if (!clientId) return NextResponse.json({ error: "Serviço recorrente no Pix precisa de um cliente (o link de cada mês aparece no portal dele)." }, { status: 400 });
+        if (!(contractMonths >= 1 && contractMonths <= 60)) return NextResponse.json({ error: "Informe os meses de contrato (1 a 60)." }, { status: 400 });
+        if (!(dunningDay >= 1 && dunningDay <= 31) || !dunningTime) return NextResponse.json({ error: "Informe o dia e a hora limite para a Milena cobrar." }, { status: 400 });
+        recurringPix = { contractMonths, dunningDay, dunningTime };
+      }
       charge = {
+        ...recurringPix,
         method: paymentMethod,
         billingKind,
         installments: Math.round(Number(body?.installments) || 1),

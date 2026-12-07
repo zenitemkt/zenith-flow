@@ -1512,6 +1512,14 @@ model FinanceEntry {
   /// Serviço recorrente: assinatura mensal no Asaas; cada mês vira um lançamento próprio.
   asaasSubscriptionId String?
   invoiceUrl          String?
+  /// Recorrente no Pix: meses de contrato (limite de cobranças da assinatura no Asaas).
+  contractMonths      Int?
+  /// Recorrente no Pix: se não pagar até este dia do mês (1-31) e hora (HH:MM, Brasília), a Milena cobra no WhatsApp.
+  dunningDay          Int?
+  dunningTime         String?
+  /// Momento da cobrança da Milena para ESTE mês (calculado de dunningDay/dunningTime) e quando foi enviada.
+  dunningAt           DateTime?
+  dunningSentAt       DateTime?
   createdByUserId  String?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
@@ -1527,6 +1535,7 @@ model FinanceEntry {
   @@index([proposalId])
   @@index([asaasInstallmentId])
   @@index([asaasSubscriptionId])
+  @@index([dunningAt])
   @@map("finance_entry")
 }
 
