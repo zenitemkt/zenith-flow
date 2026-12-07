@@ -4382,6 +4382,8 @@ model AssistantCharge {
   invoiceUrl         String?
   dueDate            DateTime
   paidAt             DateTime?
+  /// Lançamento de receita no Financeiro (Contas a receber).
+  financeEntryId     String?
   createdAt          DateTime  @default(now())
 
   @@index([conversationId])

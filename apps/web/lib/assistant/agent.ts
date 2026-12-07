@@ -13,7 +13,8 @@ import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
-import { cardTotalWithFees, createPayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
+import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
+import { cardTotalWithFees, createPayment, deletePayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
@@ -504,7 +505,15 @@ async function chargeWithAsaas(input: Record<string, unknown>, conv: Conversatio
       const payment = await createPayment({ customer, method, value, installments, dueDate: brtDateString(due), description: `${p.name} - Zenite`, externalReference: conv.id });
       paymentId = payment.id;
       invoiceUrl = payment.invoiceUrl;
-      await prisma.assistantCharge.create({ data: { agencyId: conv.agencyId, conversationId: conv.id, asaasPaymentId: payment.id, asaasInstallmentId: payment.installment ?? null, method, value, installments, invoiceUrl, dueDate: due } });
+      // Cobrança nova substitui as anteriores em aberto: exclui no Asaas e cancela no Financeiro (não conta em dobro).
+      const previous = await prisma.assistantCharge.findMany({ where: { conversationId: conv.id, status: { in: ["pending", "overdue"] } } });
+      for (const old of previous) {
+        await deletePayment(old.asaasPaymentId).catch((e) => console.error("asaas_delete_failed", old.id, e));
+        await prisma.assistantCharge.update({ where: { id: old.id }, data: { status: "cancelled" } });
+        await setChargeEntryStatus(old, "CANCELADO", "Substituída por uma cobrança nova da Milena").catch(() => null);
+      }
+      const charge = await prisma.assistantCharge.create({ data: { agencyId: conv.agencyId, conversationId: conv.id, asaasPaymentId: payment.id, asaasInstallmentId: payment.installment ?? null, method, value, installments, invoiceUrl, dueDate: due } });
+      await createChargeEntry(charge, { leadId: conv.leadId ?? null, productName: p.name, payerName: name }).catch((e) => console.error("asaas_finance_entry_failed", charge.id, e));
       await notifyPartners(config, `${config.name}: cobrança do ${p.name} gerada no Asaas para ${who}: ${brl(value)} ${method === "pix" ? "no Pix" : `no cartão em ${installments}x`}.`).catch(() => false);
     }
     const dueLabel = due.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });

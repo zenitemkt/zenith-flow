@@ -70,3 +70,22 @@ export async function cardTotalWithFees(value: number, installments: number): Pr
   const fixed = card.operationValue ?? 0.49;
   return Math.ceil(((value + fixed) / (1 - pct / 100)) * 100) / 100;
 }
+
+/** Exclui uma cobrança ainda não paga (sem custo no Asaas). */
+export async function deletePayment(paymentId: string): Promise<void> {
+  await asaas(`/payments/${paymentId}`, { method: "DELETE" });
+}
+
+/** Valor líquido total de um parcelamento (para lançar a taxa do Asaas). */
+export async function installmentNetValue(installmentId: string): Promise<number | null> {
+  const data = await asaas<{ netValue?: number; value?: number }>(`/installments/${installmentId}`).catch(() => null);
+  return typeof data?.netValue === "number" ? data.netValue : null;
+}
+
+/** Estimativa da taxa do cartão pela tabela da conta (quando o Asaas não devolve o líquido). */
+export async function estimateCardFee(value: number, installments: number): Promise<number> {
+  const fees = await asaas<{ payment?: { creditCard?: { operationValue?: number; oneInstallmentPercentage?: number; upToSixInstallmentsPercentage?: number; upToTwelveInstallmentsPercentage?: number } } }>("/myAccount/fees").catch(() => null);
+  const card = fees?.payment?.creditCard ?? {};
+  const pct = (installments <= 1 ? card.oneInstallmentPercentage : installments <= 6 ? card.upToSixInstallmentsPercentage : card.upToTwelveInstallmentsPercentage) ?? 3.99;
+  return Math.round((value * (pct / 100) + (card.operationValue ?? 0.49)) * 100) / 100;
+}

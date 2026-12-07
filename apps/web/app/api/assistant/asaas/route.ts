@@ -4,6 +4,8 @@ import { loadAssistant } from "@/lib/assistant/agent";
 import { notifyPartners } from "@/lib/assistant/notify";
 import { sendText } from "@/lib/assistant/whatsapp";
 import { advanceLeadLifecycle } from "@/lib/commercial-flow";
+import { recordChargeFee, setChargeEntryStatus } from "@/lib/assistant/charge-finance";
+import { estimateCardFee, installmentNetValue } from "@/lib/asaas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +15,7 @@ const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency"
 export async function POST(request: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!token || request.headers.get("asaas-access-token") !== token) return new Response("forbidden", { status: 403 });
-  const body = (await request.json().catch(() => null)) as { event?: string; payment?: { id?: string; installment?: string | null } } | null;
+  const body = (await request.json().catch(() => null)) as { event?: string; payment?: { id?: string; installment?: string | null; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
   const event = body?.event ?? "";
   const payment = body?.payment;
   if (!payment?.id) return NextResponse.json({ ok: true });
@@ -43,6 +45,23 @@ export async function POST(request: Request) {
 
   if (paid) {
     await prisma.assistantCharge.update({ where: { id: charge.id }, data: { status: "paid", paidAt: new Date() } });
+    // Financeiro: receita liquidada (lançamento único, mesmo parcelado) + taxa do Asaas como despesa.
+    const dateStr = payment.clientPaymentDate ?? payment.paymentDate;
+    const settled = dateStr ? new Date(`${dateStr}T12:00:00-03:00`) : new Date();
+    const payer = conv?.profileName ?? `+${conv?.phone ?? "?"}`;
+    await setChargeEntryStatus(charge, "LIQUIDADO", `Pagamento confirmado no Asaas (${event})`, settled).catch((e) => console.error("asaas_finance_settle_failed", charge.id, e));
+    try {
+      let fee: number | null = null;
+      if (charge.installments <= 1 && typeof payment.value === "number" && typeof payment.netValue === "number") fee = payment.value - payment.netValue;
+      else if (charge.asaasInstallmentId) {
+        const net = await installmentNetValue(charge.asaasInstallmentId);
+        fee = net !== null ? charge.value - net : null;
+      }
+      if (fee === null && charge.method === "cartao") fee = await estimateCardFee(charge.value, charge.installments);
+      if (fee !== null) await recordChargeFee(charge, fee, settled, payer);
+    } catch (e) {
+      console.error("asaas_finance_fee_failed", charge.id, e);
+    }
     if (conv?.leadId) {
       await prisma.$transaction(async (tx) => {
         const lead = await tx.lead.findUnique({ where: { id: conv.leadId! } });
@@ -53,6 +72,7 @@ export async function POST(request: Request) {
     await notifyPartners(config, `💰 ${config.name}: pagamento do ${config.entryProduct.name} confirmado no Asaas. ${who}, ${label}.${told ? "" : " A janela de 24 h do WhatsApp fechou: avisem a pessoa pelo celular."} Convertam o lead em cliente e iniciem a entrega.`).catch(() => false);
   } else {
     await prisma.assistantCharge.update({ where: { id: charge.id }, data: { status: "overdue" } });
+    await setChargeEntryStatus(charge, "VENCIDO", "Cobrança do Asaas venceu sem pagamento").catch((e) => console.error("asaas_finance_overdue_failed", charge.id, e));
     const told = await say(`Oi! Vi que a cobrança do ${config.entryProduct.name} venceu sem pagamento. Se ainda fizer sentido pra você, me avisa que eu gero uma nova. 😊`);
     await notifyPartners(config, `${config.name}: a cobrança do ${config.entryProduct.name} de ${who} (${label}) venceu sem pagamento.${told ? " Mandei um lembrete." : " Janela de 24 h fechada, sem lembrete automático."}`).catch(() => false);
   }
