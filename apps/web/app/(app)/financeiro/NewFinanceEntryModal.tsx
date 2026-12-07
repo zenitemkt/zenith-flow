@@ -24,6 +24,35 @@ interface Option {
 }
 
 const NEW_CATEGORY = "__new__";
+const SELECT_CLASS = "h-11 rounded-lg border border-[#D0D5DD] px-3 text-sm outline-none focus:border-[#FF2B00]";
+
+type BillingKind = "" | "escopo_fechado" | "recorrente";
+type PayMethod = "pix" | "credito" | "nenhuma";
+interface ChargeResult {
+  invoiceUrl: string | null;
+  pixPayload: string | null;
+  amountCents: number;
+  payerName: string;
+  whatsapp: string | null;
+}
+
+const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Mensagem pronta para mandar a cobrança no WhatsApp do cliente. */
+function chargeMessage(c: ChargeResult, description: string, method: PayMethod, installments: number, recurring: boolean): string {
+  const first = c.payerName.split(" ")[0] ?? "";
+  const how = method === "pix" ? "no Pix" : installments > 1 ? `em ${installments}x de ${brl(Math.round(c.amountCents / installments))} no cartão` : "no cartão";
+  const lines = [
+    `Olá${first ? `, ${first}` : ""}! Tudo bem? 😊`,
+    "",
+    `Segue a cobrança de ${description}: ${brl(c.amountCents)} ${how}${recurring ? ", com cobrança mensal" : ""}.`,
+    "",
+    `Link para pagamento: ${c.invoiceUrl ?? ""}`,
+  ];
+  if (c.pixPayload) lines.push("", "Se preferir, use o Pix copia e cola abaixo:", c.pixPayload);
+  lines.push("", "Qualquer dúvida, é só me chamar!");
+  return lines.join("\n");
+}
 
 export function NewFinanceEntryModal({
   type,
@@ -55,12 +84,30 @@ export function NewFinanceEntryModal({
   const [split, setSplit] = useState<SplitFormValue>(EMPTY_SPLIT);
   /** Enquanto a pessoa não mexe na divisão, ela segue o padrão do cliente escolhido. */
   const [splitTouched, setSplitTouched] = useState(false);
+  const [billingKind, setBillingKind] = useState<BillingKind>("");
+  const [payMethod, setPayMethod] = useState<PayMethod>("pix");
+  const [installments, setInstallments] = useState(1);
+  const [interestMode, setInterestMode] = useState<"" | "assumir" | "repassar">("");
+  const [payerName, setPayerName] = useState("");
+  const [payerDocument, setPayerDocument] = useState("");
+  const [payerEmail, setPayerEmail] = useState("");
+  const [payerPhone, setPayerPhone] = useState("");
+  const [result, setResult] = useState<ChargeResult | null>(null);
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  /** Lançamento já criado mas cobrança falhou: não deixa criar de novo (duplicaria a receita). */
+  const [created, setCreated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const guardSubmit = useSubmitGuard();
 
   const label = type === "RECEITA" ? "Nova receita" : "Nova despesa";
   const totalCents = amountInputToCents(amount);
+  const isRevenue = type === "RECEITA";
+  const recurring = billingKind === "recorrente";
+  const showInstallments = isRevenue && payMethod === "credito" && !recurring;
+  // Regra da Zenite: a partir de R$ 1.500 a Zenite assume os juros; abaixo disso, repassa ao cliente.
+  const effectiveInterest = interestMode || ((totalCents ?? 0) >= 150000 ? "assumir" : "repassar");
 
   /** Receita de cliente com padrão cadastrado: já vem dividida como no cadastro dele. */
   function followClientDefault(nextClientId: string, nextAmount: string) {
@@ -83,6 +130,18 @@ export function NewFinanceEntryModal({
     setProjectId("");
     setSplit(EMPTY_SPLIT);
     setSplitTouched(false);
+    setBillingKind("");
+    setPayMethod("pix");
+    setInstallments(1);
+    setInterestMode("");
+    setPayerName("");
+    setPayerDocument("");
+    setPayerEmail("");
+    setPayerPhone("");
+    setResult(null);
+    setMessage("");
+    setCopied(false);
+    setCreated(false);
     setError(null);
     setOpen(false);
   }
@@ -108,6 +167,18 @@ export function NewFinanceEntryModal({
           clientId: clientId || null,
           projectId: projectId || null,
           shares: splitValueToBody(split),
+          ...(isRevenue
+            ? {
+                billingKind,
+                paymentMethod: payMethod === "nenhuma" ? null : payMethod,
+                installments: showInstallments ? installments : 1,
+                interestMode: effectiveInterest,
+                payerName: payerName || null,
+                payerDocument: payerDocument || null,
+                payerEmail: payerEmail || null,
+                payerPhone: payerPhone || null,
+              }
+            : {}),
         }),
       });
 
@@ -118,10 +189,24 @@ export function NewFinanceEntryModal({
         return;
       }
 
-      close();
+      const body = await response.json().catch(() => null);
       router.refresh();
+      if (body?.chargeError) {
+        setCreated(true);
+        setError(`${body.chargeError} Gere a cobrança manualmente no Asaas ou exclua o lançamento e tente de novo.`);
+        return;
+      }
+      if (body?.charge) {
+        const charge = body.charge as ChargeResult;
+        setResult(charge);
+        setMessage(chargeMessage(charge, description, payMethod, showInstallments ? installments : 1, recurring));
+        return;
+      }
+      close();
     });
   }
+
+  const waHref = result ? `https://wa.me/${result.whatsapp ?? ""}?text=${encodeURIComponent(message)}` : "#";
 
   return (
     <>
@@ -133,7 +218,39 @@ export function NewFinanceEntryModal({
       >
         {label}
       </button>
-      <Modal open={open} onClose={close} title={label}>
+      <Modal open={open} onClose={close} title={result ? "Cobrança gerada" : label}>
+        {result ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-[#475467]">
+              Receita criada e cobrança de <strong className="text-[#101828]">{brl(result.amountCents)}</strong> gerada no Asaas. Revise a mensagem e envie ao cliente.
+            </p>
+            <textarea
+              aria-label="Mensagem para o cliente"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              rows={10}
+              className="rounded-lg border border-[#D0D5DD] p-3 text-sm outline-none focus:border-[#FF2B00]"
+            />
+            {!result.whatsapp && <p className="text-xs text-[#667085]">Sem WhatsApp cadastrado no cliente: o botão abre o WhatsApp para você escolher o contato.</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(message).then(() => setCopied(true));
+                }}
+                className="flex h-10 items-center justify-center rounded-lg border border-[#E4E7EC] px-4 text-sm font-medium text-[#344054]"
+              >
+                {copied ? "Copiada!" : "Copiar mensagem"}
+              </button>
+              <a href={waHref} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold text-white" style={{ backgroundColor: "#16A36A" }}>
+                Enviar no WhatsApp
+              </a>
+              <button type="button" onClick={close} className="flex h-10 items-center justify-center rounded-lg px-4 text-sm font-medium text-[#475467] hover:bg-[#F6F7FB]">
+                Concluir
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <FormField
             label="Descrição"
@@ -273,6 +390,63 @@ export function NewFinanceEntryModal({
             idPrefix="new-entry"
           />
 
+          {isRevenue && (
+            <div className="flex flex-col gap-3 rounded-lg border border-[#E4E7EC] p-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="finance-kind" className="text-sm font-medium text-[#344054]">Tipo de serviço</label>
+                  <select id="finance-kind" required value={billingKind} onChange={(e) => setBillingKind(e.target.value as BillingKind)} className={SELECT_CLASS}>
+                    <option value="">Escolha...</option>
+                    <option value="escopo_fechado">Escopo fechado</option>
+                    <option value="recorrente">Serviço recorrente</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="finance-method" className="text-sm font-medium text-[#344054]">Forma de pagamento</label>
+                  <select id="finance-method" value={payMethod} onChange={(e) => setPayMethod(e.target.value as PayMethod)} className={SELECT_CLASS}>
+                    <option value="pix">Pix</option>
+                    <option value="credito">Cartão de crédito</option>
+                    <option value="nenhuma">Não gerar cobrança</option>
+                  </select>
+                </div>
+              </div>
+              {showInstallments && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="finance-installments" className="text-sm font-medium text-[#344054]">Parcelas</label>
+                    <select id="finance-installments" value={installments} onChange={(e) => setInstallments(Number(e.target.value))} className={SELECT_CLASS}>
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>{n === 1 ? "À vista (1x)" : `${n}x`}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {installments > 1 && (
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="finance-interest" className="text-sm font-medium text-[#344054]">Juros do parcelamento</label>
+                      <select id="finance-interest" value={effectiveInterest} onChange={(e) => setInterestMode(e.target.value as "assumir" | "repassar")} className={SELECT_CLASS}>
+                        <option value="assumir">Zenite assume</option>
+                        <option value="repassar">Repassar ao cliente</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+              {recurring && payMethod !== "nenhuma" && <p className="text-xs text-[#667085]">Recorrente: o Asaas gera uma cobrança por mês a partir do vencimento, e cada mês entra como um lançamento.</p>}
+              {payMethod !== "nenhuma" && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField label="Nome de quem paga" name="payerName" value={payerName} onChange={(e) => setPayerName(e.target.value)} placeholder="Vazio = nome do cliente" />
+                    <FormField label="CPF ou CNPJ" name="payerDocument" inputMode="numeric" value={payerDocument} onChange={(e) => setPayerDocument(e.target.value)} placeholder="Vazio = do cliente" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField label="E-mail (opcional)" name="payerEmail" type="email" value={payerEmail} onChange={(e) => setPayerEmail(e.target.value)} />
+                    <FormField label="WhatsApp (opcional)" name="payerPhone" inputMode="tel" value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder="Vazio = do cliente" />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {error && <p className="text-sm font-medium text-[#D94343]">{error}</p>}
 
           <div className="mt-2 flex justify-end gap-2">
@@ -285,14 +459,15 @@ export function NewFinanceEntryModal({
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || created}
               className="flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-60"
               style={{ backgroundColor: "#FF2B00" }}
             >
-              {loading ? "Criando..." : "Criar"}
+              {loading ? "Criando..." : isRevenue && payMethod !== "nenhuma" ? "Criar e gerar cobrança" : "Criar"}
             </button>
           </div>
         </form>
+        )}
       </Modal>
     </>
   );

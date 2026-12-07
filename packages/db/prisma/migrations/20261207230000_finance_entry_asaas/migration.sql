@@ -1,0 +1,11 @@
+ALTER TABLE "finance_entry" ADD COLUMN "billingKind" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "paymentMethod" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "installments" INTEGER;
+ALTER TABLE "finance_entry" ADD COLUMN "interestMode" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "asaasPaymentId" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "asaasInstallmentId" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "asaasSubscriptionId" TEXT;
+ALTER TABLE "finance_entry" ADD COLUMN "invoiceUrl" TEXT;
+CREATE UNIQUE INDEX "finance_entry_asaasPaymentId_key" ON "finance_entry"("asaasPaymentId");
+CREATE INDEX "finance_entry_asaasInstallmentId_idx" ON "finance_entry"("asaasInstallmentId");
+CREATE INDEX "finance_entry_asaasSubscriptionId_idx" ON "finance_entry"("asaasSubscriptionId");

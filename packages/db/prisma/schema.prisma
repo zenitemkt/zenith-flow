@@ -1499,6 +1499,19 @@ model FinanceEntry {
   /// `onDelete: SetNull`: apagar o arquivo nunca apaga o lançamento financeiro.
   boletoAssetId    String?            @unique
   boletoAsset      MediaAsset?        @relation(fields: [boletoAssetId], references: [id], onDelete: SetNull)
+  /// Receita: escopo_fechado | recorrente (2026-12-07).
+  billingKind         String?
+  /// pix | credito | null (lançamento sem cobrança gerada).
+  paymentMethod       String?
+  installments        Int?
+  /// Cartão parcelado: assumir (Zenite paga a taxa) | repassar (soma no valor do cliente).
+  interestMode        String?
+  /// Cobrança gerada no Asaas para este lançamento (o webhook liquida/vence).
+  asaasPaymentId      String?            @unique
+  asaasInstallmentId  String?
+  /// Serviço recorrente: assinatura mensal no Asaas; cada mês vira um lançamento próprio.
+  asaasSubscriptionId String?
+  invoiceUrl          String?
   createdByUserId  String?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
@@ -1512,6 +1525,8 @@ model FinanceEntry {
   @@index([projectId])
   @@index([opportunityId])
   @@index([proposalId])
+  @@index([asaasInstallmentId])
+  @@index([asaasSubscriptionId])
   @@map("finance_entry")
 }
 

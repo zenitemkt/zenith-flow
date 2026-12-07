@@ -32,6 +32,7 @@ export interface AsaasPayment {
   id: string;
   status: string;
   invoiceUrl: string;
+  dueDate?: string;
   installment?: string | null;
   externalReference?: string | null;
 }
@@ -62,8 +63,8 @@ export const NO_INTEREST_MIN_VALUE = 1500;
  * Valor total do cartão parcelado. Abaixo de NO_INTEREST_MIN_VALUE e em mais de 1x, soma a taxa do Asaas da faixa de parcelas
  * (lida da própria conta) para a Zenite receber o valor cheio. Não usa nenhum serviço pago extra do Asaas.
  */
-export async function cardTotalWithFees(value: number, installments: number): Promise<number> {
-  if (installments <= 1 || value >= NO_INTEREST_MIN_VALUE) return value;
+export async function cardTotalWithFees(value: number, installments: number, mode: "auto" | "assumir" | "repassar" = "auto"): Promise<number> {
+  if (installments <= 1 || mode === "assumir" || (mode === "auto" && value >= NO_INTEREST_MIN_VALUE)) return value;
   const fees = await asaas<{ payment?: { creditCard?: { operationValue?: number; upToSixInstallmentsPercentage?: number; upToTwelveInstallmentsPercentage?: number } } }>("/myAccount/fees");
   const card = fees.payment?.creditCard ?? {};
   const pct = (installments <= 6 ? card.upToSixInstallmentsPercentage : card.upToTwelveInstallmentsPercentage) ?? (installments <= 6 ? 3.49 : 3.99);
@@ -88,4 +89,17 @@ export async function estimateCardFee(value: number, installments: number): Prom
   const card = fees?.payment?.creditCard ?? {};
   const pct = (installments <= 1 ? card.oneInstallmentPercentage : installments <= 6 ? card.upToSixInstallmentsPercentage : card.upToTwelveInstallmentsPercentage) ?? 3.99;
   return Math.round((value * (pct / 100) + (card.operationValue ?? 0.49)) * 100) / 100;
+}
+
+/** Assinatura mensal (serviço recorrente). Sem custo extra: o Asaas só gera uma cobrança por mês. */
+export async function createSubscription(input: { customer: string; method: "pix" | "cartao"; value: number; nextDueDate: string; description: string; externalReference: string }): Promise<{ id: string }> {
+  return asaas<{ id: string }>("/subscriptions", {
+    method: "POST",
+    body: { customer: input.customer, billingType: input.method === "pix" ? "PIX" : "CREDIT_CARD", value: input.value, nextDueDate: input.nextDueDate, cycle: "MONTHLY", description: input.description, externalReference: input.externalReference },
+  });
+}
+
+export async function subscriptionPayments(subscriptionId: string): Promise<AsaasPayment[]> {
+  const data = await asaas<{ data: AsaasPayment[] }>(`/subscriptions/${subscriptionId}/payments`);
+  return data.data ?? [];
 }

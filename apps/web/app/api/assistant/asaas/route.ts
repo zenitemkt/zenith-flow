@@ -6,6 +6,7 @@ import { sendText } from "@/lib/assistant/whatsapp";
 import { advanceLeadLifecycle } from "@/lib/commercial-flow";
 import { recordChargeFee, setChargeEntryStatus } from "@/lib/assistant/charge-finance";
 import { estimateCardFee, installmentNetValue } from "@/lib/asaas";
+import { handleFinanceAsaasEvent } from "@/lib/finance-asaas";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency"
 export async function POST(request: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!token || request.headers.get("asaas-access-token") !== token) return new Response("forbidden", { status: 403 });
-  const body = (await request.json().catch(() => null)) as { event?: string; payment?: { id?: string; installment?: string | null; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
+  const body = (await request.json().catch(() => null)) as { event?: string; payment?: { id?: string; installment?: string | null; subscription?: string | null; dueDate?: string; invoiceUrl?: string; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
   const event = body?.event ?? "";
   const payment = body?.payment;
   if (!payment?.id) return NextResponse.json({ ok: true });
@@ -23,7 +24,11 @@ export async function POST(request: Request) {
   const charge = await prisma.assistantCharge.findFirst({
     where: { OR: [{ asaasPaymentId: payment.id }, ...(payment.installment ? [{ asaasInstallmentId: payment.installment }] : [])] },
   });
-  if (!charge) return NextResponse.json({ ok: true }); // cobrança feita fora da Milena
+  if (!charge) {
+    // Cobrança gerada pelo Financeiro (Nova receita) ou mês novo de assinatura.
+    await handleFinanceAsaasEvent(event, { ...payment, id: payment.id }).catch((e) => console.error("asaas_finance_event_failed", payment.id, e));
+    return NextResponse.json({ ok: true });
+  }
 
   const paid = event === "PAYMENT_CONFIRMED" || event === "PAYMENT_RECEIVED";
   const overdue = event === "PAYMENT_OVERDUE";

@@ -59,22 +59,26 @@ export async function setChargeEntryStatus(charge: Pick<AssistantCharge, "agency
 }
 
 /** Taxa do Asaas como despesa já paga (descontada no repasse). */
-export async function recordChargeFee(charge: AssistantCharge, feeReais: number, settledDate: Date, payerName: string) {
+export async function recordAsaasFee(agencyId: string, method: string, label: string, feeReais: number, settledDate: Date) {
   const feeCents = cents(feeReais);
   if (feeCents <= 0) return;
   await prisma.financeEntry.create({
     data: {
-      agencyId: charge.agencyId,
+      agencyId,
       type: "DESPESA",
       status: "LIQUIDADO",
-      description: `Taxa Asaas - ${payerName} (${charge.method === "pix" ? "Pix" : "cartão"})`,
+      description: `Taxa Asaas - ${label} (${method === "pix" ? "Pix" : "cartão"})`,
       amountCents: feeCents,
-      categoryId: await categoryId(charge.agencyId, FEE_CATEGORY, "DESPESA", "DESPESA_FINANCEIRA"),
+      categoryId: await categoryId(agencyId, FEE_CATEGORY, "DESPESA", "DESPESA_FINANCEIRA"),
       competencyDate: settledDate,
       dueDate: settledDate,
       settledDate,
       statusHistory: { create: { toStatus: "LIQUIDADO", reason: "Taxa descontada pelo Asaas no recebimento" } },
     },
   });
-  touch(charge.agencyId);
+  touch(agencyId);
+}
+
+export async function recordChargeFee(charge: AssistantCharge, feeReais: number, settledDate: Date, payerName: string) {
+  await recordAsaasFee(charge.agencyId, charge.method, payerName, feeReais, settledDate);
 }
