@@ -99,6 +99,11 @@ export async function createSubscription(input: { customer: string; method: "pix
   });
 }
 
+/** Muda o valor de uma cobrança ainda não paga (ex.: 1º mês da assinatura com taxa de implementação). */
+export async function updatePaymentValue(paymentId: string, value: number): Promise<AsaasPayment> {
+  return asaas<AsaasPayment>(`/payments/${paymentId}`, { method: "PUT", body: { value } });
+}
+
 export async function subscriptionPayments(subscriptionId: string): Promise<AsaasPayment[]> {
   const data = await asaas<{ data: AsaasPayment[] }>(`/subscriptions/${subscriptionId}/payments`);
   return data.data ?? [];

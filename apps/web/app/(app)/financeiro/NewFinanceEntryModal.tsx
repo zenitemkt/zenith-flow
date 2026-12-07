@@ -39,13 +39,15 @@ interface ChargeResult {
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Mensagem pronta para mandar a cobrança no WhatsApp do cliente. */
-function chargeMessage(c: ChargeResult, description: string, method: PayMethod, installments: number, recurring: boolean): string {
+function chargeMessage(c: ChargeResult, description: string, method: PayMethod, installments: number, recurring: boolean, setupFeeCents = 0): string {
   const first = c.payerName.split(" ")[0] ?? "";
   const how = method === "pix" ? "no Pix" : installments > 1 ? `em ${installments}x de ${brl(Math.round(c.amountCents / installments))} no cartão` : "no cartão";
   const lines = [
     `Olá${first ? `, ${first}` : ""}! Tudo bem? 😊`,
     "",
-    `Segue a cobrança de ${description}: ${brl(c.amountCents)} ${how}${recurring ? ", com cobrança mensal" : ""}.`,
+    setupFeeCents > 0
+      ? `Segue a primeira cobrança de ${description}: ${brl(c.amountCents)} ${how}, sendo ${brl(c.amountCents - setupFeeCents)} da mensalidade e ${brl(setupFeeCents)} da taxa de implementação. Nos próximos meses, a cobrança é de ${brl(c.amountCents - setupFeeCents)}.`
+      : `Segue a cobrança de ${description}: ${brl(c.amountCents)} ${how}${recurring ? ", com cobrança mensal" : ""}.`,
     "",
     `Link para pagamento: ${c.invoiceUrl ?? ""}`,
   ];
@@ -88,6 +90,8 @@ export function NewFinanceEntryModal({
   const [payMethod, setPayMethod] = useState<PayMethod>("pix");
   const [installments, setInstallments] = useState(1);
   const [interestMode, setInterestMode] = useState<"" | "assumir" | "repassar">("");
+  const [hasSetupFee, setHasSetupFee] = useState(false);
+  const [setupFee, setSetupFee] = useState("");
   const [contractMonths, setContractMonths] = useState("12");
   const [dunningDay, setDunningDay] = useState("");
   const [dunningTime, setDunningTime] = useState("18:00");
@@ -105,9 +109,12 @@ export function NewFinanceEntryModal({
   const guardSubmit = useSubmitGuard();
 
   const label = type === "RECEITA" ? "Nova receita" : "Nova despesa";
-  const totalCents = amountInputToCents(amount);
   const isRevenue = type === "RECEITA";
   const recurring = billingKind === "recorrente";
+  // Recorrente com taxa de implementação: o 1º mês = mensalidade + taxa (os próximos, só a mensalidade).
+  const setupFeeCents = isRevenue && recurring && hasSetupFee ? (amountInputToCents(setupFee) ?? 0) : 0;
+  const monthlyCents = amountInputToCents(amount);
+  const totalCents = monthlyCents === null ? null : monthlyCents + setupFeeCents;
   const showInstallments = isRevenue && payMethod === "credito" && !recurring;
   const recurringPix = isRevenue && recurring && payMethod === "pix";
   // Sem dia escolhido, a Milena cobra no próprio dia do vencimento.
@@ -140,6 +147,8 @@ export function NewFinanceEntryModal({
     setPayMethod("pix");
     setInstallments(1);
     setInterestMode("");
+    setHasSetupFee(false);
+    setSetupFee("");
     setContractMonths("12");
     setDunningDay("");
     setDunningTime("18:00");
@@ -155,6 +164,13 @@ export function NewFinanceEntryModal({
     setOpen(false);
   }
 
+  /** Divisão no valor final (com taxa de implementação somada), se ainda segue o padrão do cliente. */
+  function submitSplit(): SplitFormValue {
+    const weights = clientShares[clientId] ?? [];
+    if (type !== "RECEITA" || splitTouched || weights.length < 2 || !totalCents) return split;
+    return splitValueFromShares(splitProportionally(totalCents, weights));
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     await guardSubmit(async () => {
@@ -167,7 +183,8 @@ export function NewFinanceEntryModal({
         body: JSON.stringify({
           type,
           description,
-          amount: Number(amount.replace(",", ".")),
+          amount: (totalCents ?? 0) / 100,
+          setupFee: setupFeeCents / 100,
           competencyDate,
           dueDate,
           categoryId: categoryId && categoryId !== NEW_CATEGORY ? categoryId : null,
@@ -175,7 +192,7 @@ export function NewFinanceEntryModal({
           categoryNature: categoryId === NEW_CATEGORY && type === "DESPESA" ? newCategoryNature : null,
           clientId: clientId || null,
           projectId: projectId || null,
-          shares: splitValueToBody(split),
+          shares: splitValueToBody(submitSplit()),
           ...(isRevenue
             ? {
                 billingKind,
@@ -209,7 +226,7 @@ export function NewFinanceEntryModal({
       if (body?.charge) {
         const charge = body.charge as ChargeResult;
         setResult(charge);
-        setMessage(chargeMessage(charge, description, payMethod, showInstallments ? installments : 1, recurring));
+        setMessage(chargeMessage(charge, description, payMethod, showInstallments ? installments : 1, recurring, setupFeeCents));
         return;
       }
       close();
@@ -272,7 +289,7 @@ export function NewFinanceEntryModal({
           />
           <div className="grid grid-cols-2 gap-3">
             <FormField
-              label="Valor (R$)"
+              label={isRevenue && recurring ? "Mensalidade (R$)" : "Valor (R$)"}
               name="amount"
               type="text"
               inputMode="decimal"
@@ -442,6 +459,22 @@ export function NewFinanceEntryModal({
                 </div>
               )}
               {recurring && payMethod !== "nenhuma" && <p className="text-xs text-[#667085]">Recorrente: assinatura no Asaas, uma cobrança por mês a partir do vencimento. Cada mês entra como um lançamento e o link aparece no portal do cliente.</p>}
+              {recurring && (
+                <div className="flex flex-col gap-2">
+                  <label className="flex items-center gap-2 text-sm font-medium text-[#344054]">
+                    <input type="checkbox" checked={hasSetupFee} onChange={(e) => setHasSetupFee(e.target.checked)} className="h-4 w-4 accent-[#FF2B00]" />
+                    Tem taxa de implementação?
+                  </label>
+                  {hasSetupFee && (
+                    <FormField label="Taxa de implementação (R$)" name="setupFee" inputMode="decimal" required value={setupFee} onChange={(e) => setSetupFee(e.target.value)} placeholder="500,00" />
+                  )}
+                  {hasSetupFee && totalCents !== null && setupFeeCents > 0 && (
+                    <p className="text-xs text-[#667085]">
+                      1º mês: <strong className="text-[#101828]">{brl(totalCents)}</strong> (mensalidade + implementação). Próximos meses: {brl(monthlyCents ?? 0)}.
+                    </p>
+                  )}
+                </div>
+              )}
               {recurringPix && (
                 <div className="grid grid-cols-3 gap-3">
                   <FormField label="Meses de contrato" name="contractMonths" type="number" min={1} max={60} required value={contractMonths} onChange={(e) => setContractMonths(e.target.value)} />

@@ -7,7 +7,8 @@ import { revalidateTag } from "next/cache";
 import { prisma, type FinanceEntry } from "@zenite-mkt/db";
 import { canTransitionFinanceEntry } from "@/lib/finance";
 import { financeEntriesCacheTag } from "@/lib/finance-cache";
-import { cardTotalWithFees, createPayment, createSubscription, estimateCardFee, findOrCreateCustomer, installmentNetValue, onlyDigits, pixCopyPaste, subscriptionPayments } from "@/lib/asaas";
+import { splitProportionally } from "@/lib/finance-shares";
+import { cardTotalWithFees, updatePaymentValue, createPayment, createSubscription, estimateCardFee, findOrCreateCustomer, installmentNetValue, onlyDigits, pixCopyPaste, subscriptionPayments } from "@/lib/asaas";
 import { recordAsaasFee } from "@/lib/assistant/charge-finance";
 import { loadAssistant } from "@/lib/assistant/agent";
 import { notifyPartners } from "@/lib/assistant/notify";
@@ -27,6 +28,8 @@ export interface EntryChargeInput {
   payer: { name: string; cpfCnpj: string; email: string | null };
   /** Recorrente no Pix: meses de contrato e prazo (dia do mês + HH:MM) para a Milena cobrar. */
   contractMonths?: number | null;
+  /** Recorrente: taxa de implementação (centavos) somada só à 1ª mensalidade. O lançamento já vem com ela somada. */
+  setupFeeCents?: number;
   dunningDay?: number | null;
   dunningTime?: string | null;
 }
@@ -62,7 +65,8 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
   const method = input.method === "pix" ? "pix" : "cartao";
   const recurring = input.billingKind === "recorrente";
   const installments = method === "cartao" && !recurring ? Math.min(12, Math.max(1, input.installments)) : 1;
-  const base = entry.amountCents / 100;
+  const setupFee = recurring ? (input.setupFeeCents ?? 0) / 100 : 0;
+  const base = entry.amountCents / 100 - setupFee;
   const total = method === "cartao" && installments > 1 ? await cardTotalWithFees(base, installments, input.interestMode) : base;
   const customer = await findOrCreateCustomer({ name: input.payer.name, cpfCnpj: input.payer.cpfCnpj, email: input.payer.email });
   const due = entry.dueDate.getTime() < Date.now() - 12 * 3600_000 ? new Date() : entry.dueDate;
@@ -77,6 +81,8 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
     const first = (await subscriptionPayments(sub.id)).sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))[0] ?? null;
     paymentId = first?.id ?? null;
     invoiceUrl = first?.invoiceUrl ?? null;
+    // Taxa de implementação: só a 1ª cobrança da assinatura fica maior; as próximas seguem a mensalidade.
+    if (paymentId && setupFee > 0) await updatePaymentValue(paymentId, Math.round((total + setupFee) * 100) / 100);
   } else {
     const payment = await createPayment({ customer, method, value: total, installments, dueDate: ymd(due), description: entry.description, externalReference: entry.id });
     paymentId = payment.id;
@@ -84,7 +90,7 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
     invoiceUrl = payment.invoiceUrl;
   }
 
-  const amountCents = Math.round(total * 100);
+  const amountCents = Math.round((total + setupFee) * 100);
   const status = canTransitionFinanceEntry(entry.status, "PENDENTE") ? "PENDENTE" : entry.status;
   await prisma.financeEntry.update({
     where: { id: entry.id },
@@ -142,7 +148,8 @@ async function entryForPayment(payment: WebhookPayment): Promise<FinanceEntry | 
       dunningDay: template.dunningDay,
       dunningTime: template.dunningTime,
       dunningAt: computeDunningAt(due, template.dunningDay, template.dunningTime),
-      partnerShares: { create: template.partnerShares.map((s) => ({ partnerId: s.partnerId, amountCents: s.amountCents })) },
+      // Mesma divisão do original, na proporção (o 1º mês pode ter taxa de implementação somada).
+      partnerShares: { create: splitProportionally(Math.round((payment.value ?? template.amountCents / 100) * 100), template.partnerShares.map((s) => ({ partnerId: s.partnerId, amountCents: s.amountCents }))) },
       statusHistory: { create: { toStatus: "PENDENTE", reason: "Mensalidade gerada pela assinatura no Asaas" } },
     },
   });

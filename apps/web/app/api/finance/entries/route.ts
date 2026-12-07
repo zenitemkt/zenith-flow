@@ -87,8 +87,11 @@ export async function POST(request: Request) {
         if (!(dunningDay >= 1 && dunningDay <= 31) || !dunningTime) return NextResponse.json({ error: "Informe o dia e a hora limite para a Milena cobrar." }, { status: 400 });
         recurringPix = { contractMonths, dunningDay, dunningTime };
       }
+      const setupFee = billingKind === "recorrente" ? Number(body?.setupFee) : 0;
+      if (Number.isFinite(setupFee) && setupFee >= amount) return NextResponse.json({ error: "A taxa de implementação não pode ser maior que o valor total do 1º mês." }, { status: 400 });
       charge = {
         ...recurringPix,
+        setupFeeCents: Number.isFinite(setupFee) && setupFee > 0 ? reaisToCents(setupFee) : 0,
         method: paymentMethod,
         billingKind,
         installments: Math.round(Number(body?.installments) || 1),
