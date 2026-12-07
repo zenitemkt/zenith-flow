@@ -5,6 +5,7 @@ import { contentBoardColumnForStatus } from "@/lib/content";
 import { prisma } from "@zenite-mkt/db";
 import { canManageTeam } from "@/lib/rbac";
 import { ClientsBoard, type ClientCardData } from "./ClientsBoard";
+import type { ClientSignupForm } from "@/lib/client-signup";
 import { getHiddenClientIds, visibleByClientWhere, visibleClientWhere } from "@/lib/client-access";
 
 export default async function CarteiraPage() {
@@ -85,5 +86,8 @@ export default async function CarteiraPage() {
     };
   });
 
-  return <ClientsBoard clients={cards} agencyName={membership.agency.name} canDelete={canManageTeam(membership.role)} />;
+  const pending = await prisma.clientSignup.findMany({ where: { agencyId: membership.agencyId, status: "submitted" }, orderBy: { submittedAt: "asc" }, select: { id: true, submittedAt: true, form: true } });
+  const signups = pending.map((s) => ({ id: s.id, submittedAt: (s.submittedAt ?? new Date()).toISOString(), form: s.form as unknown as ClientSignupForm }));
+
+  return <ClientsBoard clients={cards} agencyName={membership.agency.name} canDelete={canManageTeam(membership.role)} signups={signups} />;
 }

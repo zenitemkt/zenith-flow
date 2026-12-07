@@ -3,7 +3,7 @@ import { ShareError } from "@/lib/finance-shares";
 import { readClientShares, replaceClientShares } from "@/lib/finance-partners";
 import { auth } from "@/lib/auth";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
-import { isClientRole } from "@/lib/rbac";
+import { canManageTeam, isClientRole } from "@/lib/rbac";
 import { readDriveUrl, readSocialLinks, resolveSegmentId } from "@/lib/clients-server";
 import { prisma, type MembershipRole } from "@zenite-mkt/db";
 import { syncClientDriveAccess } from "@/lib/client-drive";
@@ -95,6 +95,14 @@ export async function POST(request: Request) {
     throw error;
   }
 
+  // Aprovação de autocadastro: só admin, e só cadastro enviado e ainda não analisado.
+  const signupId = optionalString(body?.signupId);
+  if (signupId) {
+    if (!canManageTeam(membership.role)) return NextResponse.json({ error: "Só um admin pode aprovar o autocadastro." }, { status: 403 });
+    const signup = await prisma.clientSignup.findFirst({ where: { id: signupId, agencyId: membership.agencyId, status: "submitted" } });
+    if (!signup) return NextResponse.json({ error: "Este autocadastro já foi analisado." }, { status: 409 });
+  }
+
   const client = await prisma.$transaction(async (tx) => {
     // Idempotência: reenvio do mesmo cadastro em poucos segundos devolve o cliente já criado.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`client:${membership.agencyId}:${name}`}))`;
@@ -107,6 +115,9 @@ export async function POST(request: Request) {
       data: { agencyId: membership.agencyId, name, document, email, phone, whatsapp, segmentId, socialLinks, driveUrl: driveUrl ?? null },
     });
     if (partnerShares && partnerShares.length > 0) await replaceClientShares(tx, created.id, partnerShares);
+    if (signupId) {
+      await tx.clientSignup.update({ where: { id: signupId }, data: { status: "approved", clientId: created.id, reviewedAt: new Date(), reviewedById: session.user.id } });
+    }
     await tx.clientStatusHistory.create({
       data: { clientId: created.id, toStatus: "PROSPECT", actorUserId: session.user.id },
     });

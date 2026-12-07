@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { SOCIAL_NETWORKS, socialChipLabel, type SocialNetworkId } from "@/lib/clients";
 import { DeleteRecordButton } from "@/app/_components/DeleteRecordButton";
+import { PendingSignups, SignupLinkButton, type PendingSignup } from "./ClientSignups";
 import { NewClientForm } from "./NewClientForm";
 
 export interface ClientCardData {
@@ -229,10 +230,12 @@ export function ClientsBoard({
   clients,
   agencyName,
   canDelete,
+  signups = [],
 }: {
   clients: ClientCardData[];
   agencyName: string;
   canDelete: boolean;
+  signups?: PendingSignup[];
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -288,8 +291,11 @@ export function ClientsBoard({
             Mostrar demonstração
           </label>
         )}
+        <SignupLinkButton />
         <NewClientForm />
       </div>
+
+      <PendingSignups signups={signups} canApprove={canDelete} />
 
       {clients.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#E4E7EC] bg-white p-10 text-center">

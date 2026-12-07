@@ -54,6 +54,9 @@ interface ClientFormModalProps {
   /** Imagens já salvas (modo edição) — mostradas como prévia via /api/clients/:id/image/:kind. */
   hasAvatar?: boolean;
   hasBanner?: boolean;
+  /** Aprovação de autocadastro: responsável já preenchido e o id vai junto pro POST. */
+  initialResponsavel?: { nome: string; email: string; telefone: string };
+  signupId?: string;
 }
 
 type ImageKind = "avatar" | "banner";
@@ -193,6 +196,8 @@ export function ClientFormModal({
   initialValues,
   hasAvatar,
   hasBanner,
+  initialResponsavel,
+  signupId,
 }: ClientFormModalProps) {
   const router = useRouter();
   const [values, setValues] = useState<ClientFormValues>({
@@ -210,9 +215,9 @@ export function ClientFormModal({
   const [bannerPreset, setBannerPreset] = useState<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
   const [bannerRemoved, setBannerRemoved] = useState(false);
-  const [responsavelNome, setResponsavelNome] = useState("");
-  const [responsavelEmail, setResponsavelEmail] = useState("");
-  const [responsavelTelefone, setResponsavelTelefone] = useState("");
+  const [responsavelNome, setResponsavelNome] = useState(initialResponsavel?.nome ?? "");
+  const [responsavelEmail, setResponsavelEmail] = useState(initialResponsavel?.email ?? "");
+  const [responsavelTelefone, setResponsavelTelefone] = useState(initialResponsavel?.telefone ?? "");
   const [portalEnabled, setPortalEnabled] = useState(false);
   const [portalEmail, setPortalEmail] = useState("");
   const [portalPassword, setPortalPassword] = useState("");
@@ -362,6 +367,7 @@ export function ClientFormModal({
             responsavelNome,
             responsavelEmail,
             responsavelTelefone,
+            ...(signupId ? { signupId } : {}),
             ...(portalEnabled
               ? { portalEmail, portalPassword, portalRole }
               : {}),
@@ -423,7 +429,7 @@ export function ClientFormModal({
       open={open}
       onClose={close}
       size="lg"
-      title={mode === "create" ? "Novo cliente" : "Editar dados do cliente"}
+      title={signupId ? "Conferir e aprovar autocadastro" : mode === "create" ? "Novo cliente" : "Editar dados do cliente"}
       description="Só o nome fantasia é obrigatório — pode salvar assim e completar o resto depois."
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">

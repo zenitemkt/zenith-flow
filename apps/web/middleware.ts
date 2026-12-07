@@ -8,6 +8,9 @@ const PUBLIC_PATH_PREFIXES = [
   "/esqueci-senha",
   "/redefinir-senha",
   "/convite",
+  // Autocadastro de cliente (link com token, aprovado por admin depois).
+  "/cadastro",
+  "/api/cadastro",
   "/aprovar",
   "/pesquisa",
   "/pesquisa-interna",

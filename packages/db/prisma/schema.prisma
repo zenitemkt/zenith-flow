@@ -4444,3 +4444,21 @@ model StartOrder {
   @@index([conversationId])
   @@map("start_order")
 }
+
+/// Autocadastro de cliente: link público que a equipe manda depois da reunião; um admin confere e aprova.
+model ClientSignup {
+  id           String    @id @default(cuid())
+  token        String    @unique
+  agencyId     String
+  createdById  String?
+  status       String    @default("open") // open | submitted | approved | rejected
+  form         Json?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedById String?
+  clientId     String?
+  createdAt    DateTime  @default(now())
+
+  @@index([agencyId, status])
+  @@map("client_signup")
+}
