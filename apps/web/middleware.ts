@@ -33,6 +33,10 @@ const PUBLIC_PATH_PREFIXES = [
   // Rotina diária da prospecção: chamada pelo Vercel Cron, protegida por CRON_SECRET na própria rota.
   "/api/cron/prospeccao",
   "/api/cron/prospeccao-v2",
+  // Checagem diária do webhook do Asaas (Vercel Cron, CRON_SECRET na rota).
+  "/api/cron/asaas-health",
+  // Foto diária dos canais (aba Desempenho): Vercel Cron, CRON_SECRET na rota.
+  "/api/cron/channel-metrics",
   // Agendador de redes: chamado pelo cron externo, protegido por CRON_SECRET na própria rota.
   "/api/cron/social-publish",
   "/api/cron/site-monitor",

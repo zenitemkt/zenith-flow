@@ -1,6 +1,7 @@
 import type { FinanceEntryStatus, FinanceEntryType } from "@zenite-mkt/db";
 import { FINANCE_STATUS_LABELS, formatCents, isOverdue, isFinanceEntryEditable } from "@/lib/finance";
 import { FinanceEntryActions } from "./FinanceEntryActions";
+import { EntryChargeButton } from "./EntryChargeButton";
 import { AttachBoletoButton } from "./AttachBoletoButton";
 import { EditFinanceEntryButton } from "./EditFinanceEntryButton";
 import { FINANCE_STATUS_TRANSITIONS } from "@/lib/finance";
@@ -25,6 +26,7 @@ export interface FinanceEntryRow {
   partnerShares: ShareInput[];
   asaasPaymentId: string | null;
   asaasSubscriptionId: string | null;
+  invoiceUrl: string | null;
 }
 
 const STATUS_BADGE_CLASS: Record<FinanceEntryStatus, string> = {
@@ -135,6 +137,9 @@ export function FinanceEntryTable({
                         amountCents={entry.amountCents}
                         dueDateISO={entry.dueDate.toISOString().slice(0, 10)}
                       />
+                    )}
+                    {!isReversal && entry.type === "RECEITA" && (entry.invoiceUrl ? !["LIQUIDADO", "CANCELADO"].includes(entry.status) : ["PREVISTO", "PENDENTE", "VENCIDO"].includes(entry.status)) && (
+                      <EntryChargeButton entryId={entry.id} hasCharge={Boolean(entry.invoiceUrl)} amountCents={entry.amountCents} description={entry.description} />
                     )}
                     {!isReversal && (
                       <FinanceEntryActions

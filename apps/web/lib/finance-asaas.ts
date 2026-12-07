@@ -96,7 +96,7 @@ export async function generateEntryCharge(entry: FinanceEntry, input: EntryCharg
   await prisma.financeEntry.update({
     where: { id: entry.id },
     data: {
-      billingKind: input.billingKind,
+      billingKind: entry.billingKind ?? input.billingKind,
       paymentMethod: input.method,
       installments,
       interestMode: method === "cartao" && installments > 1 ? input.interestMode : null,

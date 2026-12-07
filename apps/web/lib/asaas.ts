@@ -126,3 +126,20 @@ export async function receiveInCash(paymentId: string, paymentDate: string, valu
 export async function updatePayment(paymentId: string, data: { value?: number; dueDate?: string }): Promise<AsaasPayment> {
   return asaas<AsaasPayment>(`/payments/${paymentId}`, { method: "PUT", body: data });
 }
+
+export interface AsaasWebhook {
+  id: string;
+  url: string;
+  enabled: boolean;
+  interrupted: boolean;
+}
+
+export async function listWebhooks(): Promise<AsaasWebhook[]> {
+  const data = await asaas<{ data: AsaasWebhook[] }>("/webhooks");
+  return data.data ?? [];
+}
+
+/** Retoma um webhook pausado pelo Asaas: ele reenvia os avisos que ficaram na fila. */
+export async function resumeWebhook(id: string): Promise<void> {
+  await asaas(`/webhooks/${id}`, { method: "PUT", body: { interrupted: false, enabled: true } });
+}

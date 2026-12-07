@@ -17,6 +17,7 @@ import {
   type SplitFormValue,
 } from "@/lib/finance-shares";
 import { PartnerSplitFields, type PartnerChoice } from "./PartnerSplitFields";
+import { brlCents, chargeMessage, whatsappHref, type ChargePayMethod, type ChargeResult } from "@/lib/finance-charge-message";
 
 interface Option {
   id: string;
@@ -27,34 +28,8 @@ const NEW_CATEGORY = "__new__";
 const SELECT_CLASS = "h-11 rounded-lg border border-[#D0D5DD] px-3 text-sm outline-none focus:border-[#FF2B00]";
 
 type BillingKind = "" | "escopo_fechado" | "recorrente";
-type PayMethod = "pix" | "credito" | "nenhuma";
-interface ChargeResult {
-  invoiceUrl: string | null;
-  pixPayload: string | null;
-  amountCents: number;
-  payerName: string;
-  whatsapp: string | null;
-}
-
-const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-/** Mensagem pronta para mandar a cobrança no WhatsApp do cliente. */
-function chargeMessage(c: ChargeResult, description: string, method: PayMethod, installments: number, recurring: boolean, setupFeeCents = 0): string {
-  const first = c.payerName.split(" ")[0] ?? "";
-  const how = method === "pix" ? "no Pix" : installments > 1 ? `em ${installments}x de ${brl(Math.round(c.amountCents / installments))} no cartão` : "no cartão";
-  const lines = [
-    `Olá${first ? `, ${first}` : ""}! Tudo bem? 😊`,
-    "",
-    setupFeeCents > 0
-      ? `Segue a primeira cobrança de ${description}: ${brl(c.amountCents)} ${how}, sendo ${brl(c.amountCents - setupFeeCents)} da mensalidade e ${brl(setupFeeCents)} da taxa de implementação. Nos próximos meses, a cobrança é de ${brl(c.amountCents - setupFeeCents)}.`
-      : `Segue a cobrança de ${description}: ${brl(c.amountCents)} ${how}${recurring ? ", com cobrança mensal" : ""}.`,
-    "",
-    `Link para pagamento: ${c.invoiceUrl ?? ""}`,
-  ];
-  if (c.pixPayload) lines.push("", "Se preferir, use o Pix copia e cola abaixo:", c.pixPayload);
-  lines.push("", "Qualquer dúvida, é só me chamar!");
-  return lines.join("\n");
-}
+type PayMethod = ChargePayMethod;
+const brl = brlCents;
 
 export function NewFinanceEntryModal({
   type,
@@ -233,7 +208,7 @@ export function NewFinanceEntryModal({
     });
   }
 
-  const waHref = result ? `https://wa.me/${result.whatsapp ?? ""}?text=${encodeURIComponent(message)}` : "#";
+  const waHref = result ? whatsappHref(result.whatsapp, message) : "#";
 
   return (
     <>

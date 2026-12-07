@@ -12,7 +12,8 @@
     { "path": "/api/cron/site-monitor", "schedule": "0 13 * * *" },
     { "path": "/api/cron/prospeccao", "schedule": "0 10 * * *" },
     { "path": "/api/cron/prospeccao", "schedule": "40 10 * * *" },
-    { "path": "/api/cron/prospeccao-v2", "schedule": "0 12 * * *" }
+    { "path": "/api/cron/prospeccao-v2", "schedule": "0 12 * * *" },
+    { "path": "/api/cron/asaas-health", "schedule": "15 11 * * *" }
   ],
   "regions": [
     "gru1"
