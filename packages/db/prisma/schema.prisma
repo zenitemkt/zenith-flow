@@ -4366,3 +4366,24 @@ model ChannelGoal {
   @@unique([clientId, platform, metric])
   @@map("channel_goal")
 }
+
+/// Cobrança gerada pela Milena no Asaas (Pix ou cartão). O webhook do Asaas marca como paga/vencida.
+model AssistantCharge {
+  id                 String    @id @default(cuid())
+  agencyId           String
+  conversationId     String
+  asaasPaymentId     String    @unique
+  /// Cartão parcelado: o Asaas cria uma cobrança por parcela, todas com este id.
+  asaasInstallmentId String?   @unique
+  method             String // pix | cartao
+  value              Float
+  installments       Int       @default(1)
+  status             String    @default("pending") // pending | paid | overdue
+  invoiceUrl         String?
+  dueDate            DateTime
+  paidAt             DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([conversationId])
+  @@map("assistant_charge")
+}

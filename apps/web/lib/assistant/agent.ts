@@ -13,6 +13,7 @@ import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
+import { createPayment, findOrCreateCustomer, isAsaasConfigured, onlyDigits, pixCopyPaste } from "@/lib/asaas";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
@@ -296,8 +297,19 @@ export const TOOLS = [
   },
   {
     name: "payment_instructions",
-    description: "Dados de pagamento do produto de entrada. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
-    input_schema: { type: "object", properties: { method: { type: "string", enum: ["cartao", "pix"] }, discount: { type: "boolean" } }, required: ["method"] },
+    description: "Gera a cobrança do produto de entrada no Asaas e envia ao contato o link (cartão) ou o link + código Pix copia e cola. Antes, colete nome completo ou razão social, CPF ou CNPJ e e-mail. No cartão, pergunte em quantas vezes. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
+    input_schema: {
+      type: "object",
+      properties: {
+        method: { type: "string", enum: ["cartao", "pix"] },
+        discount: { type: "boolean" },
+        installments: { type: "number", description: "Só no cartão: número de parcelas escolhido pela pessoa (1 a 12)." },
+        name: { type: "string", description: "Nome completo (CPF) ou razão social (CNPJ) de quem paga." },
+        cpfCnpj: { type: "string", description: "CPF ou CNPJ de quem paga, só números ou formatado." },
+        email: { type: "string", description: "E-mail de quem paga (opcional)." },
+      },
+      required: ["method"],
+    },
   },
 ];
 
@@ -395,6 +407,7 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
     case "payment_instructions": {
       const p = config.entryProduct;
       const pix = input.discount === true ? p.pricePix : p.priceCard;
+      if (isAsaasConfigured()) return await chargeWithAsaas(input, conv, config);
       if (input.method === "pix") {
         if (!config.payment.pixKey) {
           await notifyPartners(config, `${config.name}: ${who} quer pagar o ${p.name} no Pix (${brl(pix)}). Chave Pix ainda não configurada no painel.`);
@@ -408,6 +421,55 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
     }
     default:
       return "Ferramenta desconhecida.";
+  }
+}
+
+/** Envia ao contato uma mensagem saída da própria ferramenta (link/código que o modelo não deve reescrever). */
+async function sendToolMessage(conv: Conversation, text: string) {
+  const waMessageId = await sendText(conv.phone, text);
+  await prisma.assistantMessage.create({ data: { conversationId: conv.id, role: "assistant", content: text, waMessageId } });
+}
+
+/** Cobrança pelo Asaas: cliente pelo CPF/CNPJ, cobrança Pix ou cartão, e o link/código vai direto pro contato. */
+async function chargeWithAsaas(input: Record<string, unknown>, conv: Conversation, config: AssistantConfig): Promise<string> {
+  const p = config.entryProduct;
+  const method = input.method === "pix" ? "pix" : "cartao";
+  const cpfCnpj = onlyDigits(input.cpfCnpj);
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || (cpfCnpj.length !== 11 && cpfCnpj.length !== 14)) {
+    return "Faltam dados para gerar a cobrança. Peça, numa mensagem só, o nome completo (ou a razão social), o CPF ou CNPJ e o e-mail. Depois chame payment_instructions de novo com esses dados.";
+  }
+  const installments = method === "cartao" ? Math.min(p.maxInstallments, Math.max(1, Math.round(Number(input.installments) || 1))) : 1;
+  const value = method === "pix" && input.discount === true ? p.pricePix : p.priceCard;
+  const who = `${name} (+${conv.phone})`;
+
+  // Mesma cobrança ainda em aberto (a pessoa pediu de novo): reenvia em vez de duplicar.
+  const open = await prisma.assistantCharge.findFirst({ where: { conversationId: conv.id, status: "pending", method, value, installments, dueDate: { gte: new Date() } }, orderBy: { createdAt: "desc" } });
+  try {
+    let paymentId = open?.asaasPaymentId ?? null;
+    let invoiceUrl = open?.invoiceUrl ?? null;
+    const due = open?.dueDate ?? new Date(Date.now() + 2 * 24 * 3600_000);
+    if (!paymentId) {
+      const customer = await findOrCreateCustomer({ name, cpfCnpj, email: typeof input.email === "string" ? input.email.trim() : null, mobilePhone: conv.phone.replace(/^55/, "") });
+      const payment = await createPayment({ customer, method, value, installments, dueDate: brtDateString(due), description: `${p.name} - Zenite`, externalReference: conv.id });
+      paymentId = payment.id;
+      invoiceUrl = payment.invoiceUrl;
+      await prisma.assistantCharge.create({ data: { agencyId: conv.agencyId, conversationId: conv.id, asaasPaymentId: payment.id, asaasInstallmentId: payment.installment ?? null, method, value, installments, invoiceUrl, dueDate: due } });
+      await notifyPartners(config, `${config.name}: cobrança do ${p.name} gerada no Asaas para ${who}: ${brl(value)} ${method === "pix" ? "no Pix" : `no cartão em ${installments}x`}.`).catch(() => false);
+    }
+    const dueLabel = due.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+    if (method === "pix") {
+      await sendToolMessage(conv, `Link da cobrança (${brl(value)}, vence em ${dueLabel}): ${invoiceUrl}`);
+      await sendToolMessage(conv, await pixCopyPaste(paymentId));
+      return `Cobrança Pix de ${brl(value)} enviada: o link e, em seguida, o código Pix copia e cola já foram mandados ao contato. Não repita link nem código. Explique em uma mensagem curta que é só copiar o código e colar no app do banco (Pix copia e cola) ou abrir o link, e que a confirmação chega aqui automaticamente assim que o pagamento cair, sem precisar de comprovante. O prazo de ${p.deliveryBusinessDays} dias úteis começa na confirmação.`;
+    }
+    await sendToolMessage(conv, `Link para pagar no cartão (${brl(value)}${installments > 1 ? ` em ${installments}x sem juros` : ""}): ${invoiceUrl}`);
+    return `Link do cartão (${brl(value)}${installments > 1 ? `, ${installments}x sem juros` : ""}) já enviado ao contato. Não repita o link. Diga em uma mensagem curta que é só abrir e preencher os dados do cartão, e que a confirmação chega aqui automaticamente. O prazo de ${p.deliveryBusinessDays} dias úteis começa na confirmação.`;
+  } catch (error) {
+    console.error("asaas_charge_failed", conv.id, error);
+    await notifyPartners(config, `${config.name}: não consegui gerar a cobrança no Asaas para ${who} (${method}). Erro: ${error instanceof Error ? error.message : String(error)}. Enviem o pagamento manualmente.`).catch(() => false);
+    const reason = error instanceof Error && /cpf|cnpj/i.test(error.message) ? " O Asaas recusou o CPF/CNPJ: confirme o número com a pessoa." : "";
+    return `Não foi possível gerar a cobrança agora.${reason} Diga que a equipe envia os dados de pagamento em instantes.`;
   }
 }
 

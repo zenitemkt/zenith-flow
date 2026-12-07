@@ -42,6 +42,8 @@ const PUBLIC_PATH_PREFIXES = [
   // sessão. Webhook protegido por assinatura (x-hub-signature-256) + verify token no handshake, não por login.
   "/api/instagram/webhook",
   "/api/assistant/webhook",
+  // Asaas (cobranças da Milena): protegido pelo token asaas-access-token, não por login.
+  "/api/assistant/asaas",
   "/api/meta/leads/webhook",
   "/api/assistant/process",
   "/api/instagram/click",
