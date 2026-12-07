@@ -43,11 +43,11 @@ export function CheckoutForm(props: {
 }) {
   const s = props.saved;
   const [form, setForm] = useState({
-    name: s?.name ?? props.prefill.name ?? "",
-    email: s?.email ?? props.prefill.email ?? "",
-    phone: s?.phone ?? props.prefill.phone ?? "",
+    name: s?.name ?? "",
+    email: s?.email ?? "",
+    phone: s?.phone ?? "",
     cpf: s?.cpf ?? "",
-    company: s?.company ?? props.prefill.company ?? "",
+    company: s?.company ?? "",
     cnpj: s?.cnpj ?? "",
     segment: s?.segment ?? "",
     city: s?.city ?? "",

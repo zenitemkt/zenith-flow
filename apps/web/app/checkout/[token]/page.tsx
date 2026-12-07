@@ -17,7 +17,7 @@ export default async function CheckoutPage({ params }: { params: { token: string
   if (!agencyId) notFound();
   const { config } = await loadAssistant(agencyId);
   const p = config.entryProduct;
-  const order = state?.order ?? { token: "exemplo", status: "open", priceCardCents: Math.round(p.priceCard * 100), pricePixCents: Math.round(p.priceCard * 100), maxInstallments: p.maxInstallments, prefill: { name: "Maria Exemplo", phone: "19999999999", email: "maria@exemplo.com.br", company: "Empresa Exemplo" }, form: null };
+  const order = state?.order ?? { token: "exemplo", status: "open", priceCardCents: Math.round(p.priceCard * 100), pricePixCents: Math.round(p.priceCard * 100), maxInstallments: p.maxInstallments, prefill: {}, form: null };
   const charge = state?.charge;
   const pendingCharge = charge && charge.status === "pending" && charge.dueDate > new Date() ? await startChargeView(charge) : null;
 
