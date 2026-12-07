@@ -261,8 +261,8 @@ export const TOOLS = [
   { name: "cancel_meeting", description: "Desmarca a reunião futura desta pessoa (use antes de reagendar).", input_schema: { type: "object", properties: {}, required: [] } },
   {
     name: "save_contact",
-    description: "Salva no card do lead o nome que a pessoa disse (e a empresa, se disse). Chame assim que ela informar o nome ou a empresa, sem avisar a pessoa.",
-    input_schema: { type: "object", properties: { name: { type: "string", description: "Nome da pessoa como ela disse." }, company: { type: "string", description: "Nome da empresa/negócio, se ela disse." } }, required: ["name"] },
+    description: "Salva no card do lead o nome da pessoa e a empresa. Chame assim que souber: o nome que ela disse, e a empresa que ela disse ou que a nossa primeira mensagem citou sem ela negar. Sem avisar a pessoa.",
+    input_schema: { type: "object", properties: { name: { type: "string", description: "Nome da pessoa como ela disse (vazio se ainda não disse)." }, company: { type: "string", description: "Nome da empresa/negócio: o que ela disse ou o citado na nossa mensagem sem ela negar." } }, required: [] },
   },
   {
     name: "classify_lead",
@@ -431,6 +431,20 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
     default:
       return "Ferramenta desconhecida.";
   }
+}
+
+/**
+ * Completa o card quando a empresa está vazia: busca o telefone nas listas de prospecção (V2 e V1), mesmo se a
+ * conversa não ficou ligada à empresa (ex.: mensagem enviada pelo celular sem o "✓ Enviado" da Fila).
+ */
+async function fillLeadGaps(conv: Conversation, leadId: string) {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { company: true } });
+  if (!lead || lead.company) return;
+  const phones = phoneVariants(conv.phone);
+  const found =
+    (await prisma.outreachProspect.findFirst({ where: { agencyId: conv.agencyId, phone: { in: phones } }, orderBy: { createdAt: "desc" }, select: { name: true } })) ??
+    (await prisma.prospect.findFirst({ where: { agencyId: conv.agencyId, phone: { in: phones } }, orderBy: { createdAt: "desc" }, select: { name: true } }));
+  if (found?.name) await prisma.lead.update({ where: { id: leadId }, data: { company: found.name.slice(0, 160) } });
 }
 
 const GENERIC_LEAD_NAMES = /^(contato do whatsapp|contato da prospecção|contato)$/i;
@@ -614,6 +628,7 @@ export async function runConversationTurn(conversationId: string): Promise<void>
     if (conv.prospectId && conv.prospectStage && (await runProspectScript(conv, config))) return;
     // Prospecção V2: o lead já sai com a campanha e o diagnóstico (o webhook costuma ter criado antes).
     const leadId = (conv.outreachProspectId && !conv.leadId ? await ensureOutreachLead(conv) : null) ?? (await ensureLead(conv));
+    if (leadId) await fillLeadGaps(conv, leadId).catch((e) => console.error("assistant_fill_lead_failed", conv.id, e));
     const history = await prisma.assistantMessage.findMany({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 30 });
     history.reverse();
     const lastAssistant = history.map((m) => m.role).lastIndexOf("assistant");
