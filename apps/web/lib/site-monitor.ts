@@ -91,9 +91,16 @@ export async function scanSite(siteUrl: string) {
   const blog = await get(`${siteUrl}/blog/`);
   // /blog sem barra: os links relativos são resolvidos a partir do endereço final que o navegador vê.
   // Foi assim que quebrou em 12/11/2026 (sem redirecionamento, "./artigo/" virava "/artigo/").
-  const blogBare = await get(`${siteUrl}/blog`);
+  // Sem seguir o redirecionamento: na Vercel o fetch às vezes devolve o endereço inicial em vez do
+  // final, e "./artigo/" era lido a partir de /blog, gerando 404 falso (alerta de 06/12/2026).
+  // Redirecionou (3xx com Location): o navegador chega em /blog/ e os links funcionam.
+  // Respondeu 200 direto em /blog: aí sim os links relativos quebram, então lê a partir de /blog.
+  const bare = await fetch(`${siteUrl}/blog`, { redirect: "manual", headers: { "user-agent": "ZeniteFlow-Monitor/1.0" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
+  const bareRedirects = Boolean(bare && bare.status >= 300 && bare.status < 400 && bare.headers.get("location"));
+  const blogBare = bareRedirects ? { status: 200, body: "", finalUrl: `${siteUrl}/blog/` } : await get(`${siteUrl}/blog`);
   const blogNoSlash = blogBare.status;
-  for (const [page, html] of [[home.finalUrl, home.body], [blog.finalUrl, blog.body], [blogBare.finalUrl, blogBare.body]] as const) {
+  const blogBase = (r: { finalUrl: string }, fallback: string) => (r.finalUrl.endsWith("/") ? r.finalUrl : fallback);
+  for (const [page, html] of [[home.finalUrl, home.body], [blogBase(blog, `${siteUrl}/blog/`), blog.body], [blogBare.finalUrl, blogBare.body]] as const) {
     for (const link of internalLinks(html, page, origin)) if (!foundOn.has(link)) foundOn.set(link, page);
   }
   // 2. Sitemap.
