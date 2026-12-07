@@ -260,6 +260,11 @@ export const TOOLS = [
   },
   { name: "cancel_meeting", description: "Desmarca a reunião futura desta pessoa (use antes de reagendar).", input_schema: { type: "object", properties: {}, required: [] } },
   {
+    name: "save_contact",
+    description: "Salva no card do lead o nome que a pessoa disse (e a empresa, se disse). Chame assim que ela informar o nome ou a empresa, sem avisar a pessoa.",
+    input_schema: { type: "object", properties: { name: { type: "string", description: "Nome da pessoa como ela disse." }, company: { type: "string", description: "Nome da empresa/negócio, se ela disse." } }, required: ["name"] },
+  },
+  {
     name: "classify_lead",
     description: "Registra a triagem.",
     input_schema: { type: "object", properties: { classification: { type: "string", enum: ["icp", "fora_icp", "vendedor", "indefinido"] }, reason: { type: "string" } }, required: ["classification", "reason"] },
@@ -367,6 +372,10 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       await cancelBooking(booking.id, config, "pela conversa");
       return `Reunião de ${formatSlot(booking.startsAt)} desmarcada.`;
     }
+    case "save_contact": {
+      await saveContact(conv, String(input.name ?? ""), typeof input.company === "string" ? input.company : null);
+      return "Salvo.";
+    }
     case "classify_lead": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: String(input.classification) } });
       return "Registrado.";
@@ -424,6 +433,28 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
   }
 }
 
+const GENERIC_LEAD_NAMES = /^(contato do whatsapp|contato da prospecção|contato)$/i;
+
+/** Nome dito na conversa vai pro card (só troca nome genérico; empresa só se estiver vazia). */
+async function saveContact(conv: Conversation, rawName: string, rawCompany: string | null) {
+  const name = rawName.trim().replace(/\s+/g, " ").slice(0, 120);
+  const company = rawCompany?.trim().slice(0, 120) || null;
+  if (!name && !company) return;
+  if (name && !conv.profileName) await prisma.assistantConversation.update({ where: { id: conv.id }, data: { profileName: name } });
+  const leadId = conv.leadId ?? (await ensureLead(conv));
+  if (!leadId) return;
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { name: true, company: true } });
+  if (!lead) return;
+  const [firstName, ...rest] = name.split(" ");
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: {
+      ...(name && (GENERIC_LEAD_NAMES.test(lead.name.trim()) || lead.name.trim() === conv.profileName?.trim()) ? { name, firstName: firstName || null, lastName: rest.join(" ") || null } : {}),
+      ...(company && !lead.company ? { company } : {}),
+    },
+  });
+}
+
 /** Envia ao contato uma mensagem saída da própria ferramenta (link/código que o modelo não deve reescrever). */
 async function sendToolMessage(conv: Conversation, text: string) {
   const waMessageId = await sendText(conv.phone, text);
@@ -446,6 +477,7 @@ async function chargeWithAsaas(input: Record<string, unknown>, conv: Conversatio
   const withInterest = method === "cartao" && installments > 1 && base < NO_INTEREST_MIN_VALUE;
   const plan = installments > 1 ? ` em ${installments}x ${withInterest ? `de ${(value / installments).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} (com juros do parcelamento)` : "sem juros"}` : "";
   const who = `${name} (+${conv.phone})`;
+  await saveContact(conv, name, null).catch(() => null);
 
   // Mesma cobrança ainda em aberto (a pessoa pediu de novo): reenvia em vez de duplicar.
   const open = await prisma.assistantCharge.findFirst({ where: { conversationId: conv.id, status: "pending", method, value, installments, dueDate: { gte: new Date() } }, orderBy: { createdAt: "desc" } });

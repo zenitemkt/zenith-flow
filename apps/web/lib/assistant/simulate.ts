@@ -51,6 +51,9 @@ async function simulateTool(name: string, input: Record<string, unknown>, config
     case "cancel_meeting":
       actions.push("Desmarcaria a reunião desta pessoa e avisaria os sócios");
       return "Reunião desmarcada.";
+    case "save_contact":
+      actions.push(`Salvaria no card: ${input.name}${input.company ? ` · ${input.company}` : ""}`);
+      return "Salvo.";
     case "classify_lead":
       actions.push(`Triagem: ${String(input.classification).replace("_", " ")} · ${input.reason}`);
       return "Registrado.";
