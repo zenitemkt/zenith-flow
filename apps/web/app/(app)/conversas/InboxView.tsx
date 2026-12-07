@@ -21,6 +21,8 @@ export interface InboxItem {
   account: string;
   /** WhatsApp: a última fala foi nossa e o contato está sem responder há 2+ dias. */
   needsFollowUp: boolean;
+  /** Card do lead no Comercial (WhatsApp: vínculo da conversa ou mesmo telefone). */
+  leadId: string | null;
 }
 
 export interface InboxMessage {
@@ -242,6 +244,12 @@ export function InboxView({ items, selected, messages, followUp = null, channel 
                   {CHANNEL_STYLE[current.channel].label} · {current.account} {current.sub && `· ${current.sub}`}
                 </p>
               </div>
+              {current.leadId && (
+                <Link href={`/comercial/leads/${current.leadId}`} title="Abrir o card do lead no Comercial" className="inline-flex items-center gap-1 rounded-lg border border-[#D0D5DD] px-3 py-1.5 text-xs font-semibold text-[#344054] hover:bg-[#F9FAFB]">
+                  <ExternalLink size={13} aria-hidden />
+                  Ver card do lead
+                </Link>
+              )}
               <button type="button" disabled={busy} onClick={() => void clearHistory()} title="Apagar histórico" aria-label="Apagar histórico" className="rounded-lg border border-[#D0D5DD] p-1.5 text-[#667085] hover:text-[#B42318] disabled:opacity-60">
                 <Eraser size={15} aria-hidden />
               </button>

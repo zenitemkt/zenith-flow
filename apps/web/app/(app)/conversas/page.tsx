@@ -60,6 +60,7 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
       classification: c.classification,
       account: "Milena",
       needsFollowUp: waState(c, c.messages[0]).needsFollowUp,
+      leadId: leadOf(c)?.id ?? null,
     })),
     ...igThreads.map((t) => ({
       key: `ig:${t.id}`,
@@ -73,6 +74,7 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
       classification: null,
       account: (t.clientId && clientName.get(t.clientId)) || (t.channel === "MESSENGER" ? "Facebook" : "Instagram"),
       needsFollowUp: false,
+      leadId: null,
     })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 
