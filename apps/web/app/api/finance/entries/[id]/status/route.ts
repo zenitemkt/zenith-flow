@@ -1,3 +1,4 @@
+import { syncAsaasStatus } from "@/lib/finance-asaas";
 import { canActOnEntry } from "@/lib/finance-scope";
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
@@ -69,6 +70,14 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "A data não pode ser no futuro." }, { status: 400 });
     }
     settledDate = raw;
+  }
+
+  // Cobrança no Asaas: cancela/registra o recebimento lá antes; se o Asaas recusar, nada muda aqui.
+  try {
+    await syncAsaasStatus(entry, toStatus, { endSubscription: body?.endSubscription === true, settledDate });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: `O Asaas recusou a mudança, nada foi alterado: ${message}` }, { status: 502 });
   }
 
   const settledOpportunity = await prisma.$transaction(async (tx) => {

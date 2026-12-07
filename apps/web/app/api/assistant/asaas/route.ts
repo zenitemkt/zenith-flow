@@ -6,7 +6,7 @@ import { sendText } from "@/lib/assistant/whatsapp";
 import { advanceLeadLifecycle } from "@/lib/commercial-flow";
 import { recordChargeFee, setChargeEntryStatus } from "@/lib/assistant/charge-finance";
 import { estimateCardFee, installmentNetValue } from "@/lib/asaas";
-import { handleFinanceAsaasEvent } from "@/lib/finance-asaas";
+import { handleFinanceAsaasEvent, handleSubscriptionDeleted } from "@/lib/finance-asaas";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +16,13 @@ const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency"
 export async function POST(request: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!token || request.headers.get("asaas-access-token") !== token) return new Response("forbidden", { status: 403 });
-  const body = (await request.json().catch(() => null)) as { event?: string; payment?: { id?: string; installment?: string | null; subscription?: string | null; dueDate?: string; invoiceUrl?: string; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
+  const body = (await request.json().catch(() => null)) as { event?: string; subscription?: { id?: string }; payment?: { id?: string; installment?: string | null; subscription?: string | null; dueDate?: string; invoiceUrl?: string; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
   const event = body?.event ?? "";
   const payment = body?.payment;
+  if (event === "SUBSCRIPTION_DELETED" && body?.subscription?.id) {
+    await handleSubscriptionDeleted(body.subscription.id).catch((e) => console.error("asaas_subscription_deleted_failed", e));
+    return NextResponse.json({ ok: true });
+  }
   if (!payment?.id) return NextResponse.json({ ok: true });
 
   const charge = await prisma.assistantCharge.findFirst({
@@ -32,6 +36,12 @@ export async function POST(request: Request) {
 
   const paid = event === "PAYMENT_CONFIRMED" || event === "PAYMENT_RECEIVED";
   const overdue = event === "PAYMENT_OVERDUE";
+  // Cobrança da Milena excluída/estornada/alterada no Asaas: o lançamento do Financeiro acompanha.
+  if (!paid && !overdue) {
+    if (event === "PAYMENT_DELETED" && charge.status !== "paid") await prisma.assistantCharge.update({ where: { id: charge.id }, data: { status: "cancelled" } });
+    await handleFinanceAsaasEvent(event, { ...payment, id: payment.id }).catch((e) => console.error("asaas_finance_event_failed", payment.id, e));
+    return NextResponse.json({ ok: true });
+  }
   if ((!paid && !overdue) || charge.status === "paid" || (overdue && charge.status === "overdue")) return NextResponse.json({ ok: true });
 
   const conv = await prisma.assistantConversation.findUnique({ where: { id: charge.conversationId } });

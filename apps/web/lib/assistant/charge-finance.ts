@@ -39,6 +39,12 @@ export async function createChargeEntry(charge: AssistantCharge, input: { leadId
       opportunityId: opportunity?.id ?? null,
       competencyDate: charge.createdAt,
       dueDate: charge.dueDate,
+      // Mesmo id da cobrança: cancelar/liquidar/editar no Financeiro chega ao Asaas, e mudanças no Asaas voltam pra cá.
+      asaasPaymentId: charge.asaasPaymentId,
+      asaasInstallmentId: charge.asaasInstallmentId,
+      paymentMethod: charge.method === "pix" ? "pix" : "credito",
+      installments: charge.installments,
+      invoiceUrl: charge.invoiceUrl,
       statusHistory: { create: { toStatus: "PENDENTE", reason: "Cobrança gerada pela Milena no Asaas" } },
     },
   });

@@ -108,3 +108,21 @@ export async function subscriptionPayments(subscriptionId: string): Promise<Asaa
   const data = await asaas<{ data: AsaasPayment[] }>(`/subscriptions/${subscriptionId}/payments`);
   return data.data ?? [];
 }
+
+export async function deleteInstallment(installmentId: string): Promise<void> {
+  await asaas(`/installments/${installmentId}`, { method: "DELETE" });
+}
+
+/** Encerra a assinatura: o Asaas para de gerar mensalidades (as já pagas ficam). */
+export async function deleteSubscription(subscriptionId: string): Promise<void> {
+  await asaas(`/subscriptions/${subscriptionId}`, { method: "DELETE" });
+}
+
+/** Registra que a cobrança foi paga por fora (transferência, dinheiro). Sem custo; não gera taxa. */
+export async function receiveInCash(paymentId: string, paymentDate: string, value: number): Promise<void> {
+  await asaas(`/payments/${paymentId}/receiveInCash`, { method: "POST", body: { paymentDate, value, notifyCustomer: false } });
+}
+
+export async function updatePayment(paymentId: string, data: { value?: number; dueDate?: string }): Promise<AsaasPayment> {
+  return asaas<AsaasPayment>(`/payments/${paymentId}`, { method: "PUT", body: data });
+}

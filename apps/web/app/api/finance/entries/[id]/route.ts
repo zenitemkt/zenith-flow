@@ -1,3 +1,4 @@
+import { computeDunningAt, syncAsaasEdit } from "@/lib/finance-asaas";
 import { canActOnEntry } from "@/lib/finance-scope";
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
@@ -59,8 +60,16 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   }
 
   const amountCents = reaisToCents(amount);
+  // Cobrança no Asaas: o link do cliente precisa mostrar o mesmo valor/vencimento; se o Asaas recusar, nada muda.
+  try {
+    await syncAsaasEdit(entry, { amountCents, dueDate });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: `O Asaas recusou a alteração, nada foi mudado: ${message}` }, { status: 502 });
+  }
+  const dunningAt = dueDate.getTime() !== entry.dueDate.getTime() && !entry.dunningSentAt ? computeDunningAt(dueDate, entry.dunningDay, entry.dunningTime) : entry.dunningAt;
   await prisma.$transaction(async (tx) => {
-    await tx.financeEntry.update({ where: { id: entry.id }, data: { description, amountCents, dueDate } });
+    await tx.financeEntry.update({ where: { id: entry.id }, data: { description, amountCents, dueDate, dunningAt } });
     // Valor mudou: a divisão entre sócios acompanha na mesma proporção, para a soma continuar fechando.
     if (amountCents !== entry.amountCents) {
       const current = await tx.financeEntryShare.findMany({

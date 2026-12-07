@@ -23,6 +23,8 @@ export interface FinanceEntryRow {
   reversedBy: { id: string } | null;
   boletoAsset: { id: string; fileName: string } | null;
   partnerShares: ShareInput[];
+  asaasPaymentId: string | null;
+  asaasSubscriptionId: string | null;
 }
 
 const STATUS_BADGE_CLASS: Record<FinanceEntryStatus, string> = {
@@ -141,6 +143,8 @@ export function FinanceEntryTable({
                         status={entry.status}
                         options={FINANCE_STATUS_TRANSITIONS[entry.status]}
                         canReverse={entry.status === "LIQUIDADO" && !entry.reversedBy}
+                        asaas={Boolean(entry.asaasPaymentId || entry.asaasSubscriptionId)}
+                        subscription={Boolean(entry.asaasSubscriptionId)}
                       />
                     )}
                   </div>

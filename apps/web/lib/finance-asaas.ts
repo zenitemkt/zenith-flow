@@ -8,6 +8,7 @@ import { prisma, type FinanceEntry } from "@zenite-mkt/db";
 import { canTransitionFinanceEntry } from "@/lib/finance";
 import { financeEntriesCacheTag } from "@/lib/finance-cache";
 import { splitProportionally } from "@/lib/finance-shares";
+import { deleteInstallment, deletePayment, deleteSubscription, receiveInCash, updatePayment } from "@/lib/asaas";
 import { cardTotalWithFees, updatePaymentValue, createPayment, createSubscription, estimateCardFee, findOrCreateCustomer, installmentNetValue, onlyDigits, pixCopyPaste, subscriptionPayments } from "@/lib/asaas";
 import { recordAsaasFee } from "@/lib/assistant/charge-finance";
 import { loadAssistant } from "@/lib/assistant/agent";
@@ -184,8 +185,101 @@ export async function handleFinanceAsaasEvent(event: string, payment: WebhookPay
     if (fee !== null) await recordAsaasFee(entry.agencyId, entry.paymentMethod === "pix" ? "pix" : "cartao", entry.description, fee, settled).catch((e) => console.error("asaas_entry_fee_failed", entry.id, e));
   } else if (event === "PAYMENT_OVERDUE") {
     await moveTo(entry, "VENCIDO", "Cobrança do Asaas venceu sem pagamento");
+  } else if (event === "PAYMENT_DELETED") {
+    await cancelFromAsaas(entry, "Cobrança excluída no Asaas");
+  } else if (event === "PAYMENT_REFUNDED" || event === "PAYMENT_CHARGEBACK_REQUESTED") {
+    await reverseFromAsaas(entry, event === "PAYMENT_REFUNDED" ? "Pagamento estornado no Asaas" : "Chargeback (contestação) do cartão no Asaas");
+  } else if (event === "PAYMENT_UPDATED") {
+    await updateFromAsaas(entry, payment);
   }
   return true;
+}
+
+async function cancelFromAsaas(entry: FinanceEntry, reason: string) {
+  if (!canTransitionFinanceEntry(entry.status, "CANCELADO")) return;
+  await prisma.financeEntry.update({ where: { id: entry.id }, data: { status: "CANCELADO", statusHistory: { create: { fromStatus: entry.status, toStatus: "CANCELADO", reason } } } });
+  touch(entry.agencyId);
+}
+
+/** Dinheiro devolvido ao cliente no Asaas: contra-lançamento (estorno), igual ao botão Estornar. */
+async function reverseFromAsaas(entry: FinanceEntry, reason: string) {
+  if (entry.status !== "LIQUIDADO") return;
+  if (await prisma.financeEntry.findUnique({ where: { reversalOfId: entry.id }, select: { id: true } })) return;
+  const shares = await prisma.financeEntryShare.findMany({ where: { financeEntryId: entry.id }, select: { partnerId: true, amountCents: true } });
+  const now = new Date();
+  await prisma.financeEntry.create({
+    data: {
+      agencyId: entry.agencyId,
+      type: entry.type,
+      status: "LIQUIDADO",
+      description: `Estorno: ${entry.description}`,
+      amountCents: -entry.amountCents,
+      categoryId: entry.categoryId,
+      clientId: entry.clientId,
+      projectId: entry.projectId,
+      competencyDate: now,
+      dueDate: now,
+      settledDate: now,
+      reversalOfId: entry.id,
+      partnerShares: { create: shares.map((x) => ({ partnerId: x.partnerId, amountCents: -x.amountCents })) },
+      statusHistory: { create: { toStatus: "LIQUIDADO", reason } },
+    },
+  });
+  touch(entry.agencyId);
+}
+
+/** Valor ou vencimento mudado no painel do Asaas: o lançamento acompanha (só enquanto não pago). */
+async function updateFromAsaas(entry: FinanceEntry, payment: WebhookPayment) {
+  if (entry.status !== "PENDENTE" && entry.status !== "VENCIDO") return;
+  if ((entry.installments ?? 1) > 1) return; // parcelado: o valor de cada parcela não é o do lançamento
+  const amountCents = typeof payment.value === "number" ? Math.round(payment.value * 100) : entry.amountCents;
+  const dueDate = payment.dueDate ? new Date(`${payment.dueDate}T12:00:00-03:00`) : entry.dueDate;
+  if (amountCents === entry.amountCents && dueDate.getTime() === entry.dueDate.getTime() && (!payment.invoiceUrl || payment.invoiceUrl === entry.invoiceUrl)) return;
+  const shares = amountCents !== entry.amountCents ? await prisma.financeEntryShare.findMany({ where: { financeEntryId: entry.id }, select: { partnerId: true, amountCents: true } }) : [];
+  await prisma.$transaction(async (tx) => {
+    await tx.financeEntry.update({
+      where: { id: entry.id },
+      data: { amountCents, dueDate, invoiceUrl: payment.invoiceUrl ?? entry.invoiceUrl, dunningAt: entry.dunningSentAt ? entry.dunningAt : computeDunningAt(dueDate, entry.dunningDay, entry.dunningTime) },
+    });
+    if (shares.length) {
+      await tx.financeEntryShare.deleteMany({ where: { financeEntryId: entry.id } });
+      await tx.financeEntryShare.createMany({ data: splitProportionally(amountCents, shares).map((x) => ({ financeEntryId: entry.id, ...x })) });
+    }
+  });
+  touch(entry.agencyId);
+}
+
+/** Assinatura excluída no Asaas: mensalidades ainda em aberto deixam de valer. */
+export async function handleSubscriptionDeleted(subscriptionId: string) {
+  const open = await prisma.financeEntry.findMany({ where: { asaasSubscriptionId: subscriptionId, status: { in: ["PENDENTE", "VENCIDO", "PREVISTO"] } } });
+  for (const entry of open) await cancelFromAsaas(entry, "Assinatura cancelada no Asaas");
+}
+
+/**
+ * Antes de mudar o status de um lançamento com cobrança no Asaas, leva a mudança pro Asaas. Se o Asaas recusar, lança
+ * erro e o status não muda (Financeiro e Asaas nunca ficam diferentes).
+ * - Cancelado: exclui a cobrança (o parcelamento inteiro, se for parcelado); `endSubscription` também encerra a assinatura.
+ * - Liquidado à mão: registra no Asaas como recebido por fora (sem taxa), e a Milena não cobra mais.
+ */
+export async function syncAsaasStatus(entry: FinanceEntry, to: string, opts: { endSubscription?: boolean; settledDate?: Date | null } = {}) {
+  if (!entry.asaasPaymentId && !entry.asaasSubscriptionId) return;
+  if (to === "CANCELADO") {
+    if (entry.asaasInstallmentId) await deleteInstallment(entry.asaasInstallmentId);
+    else if (entry.asaasPaymentId) await deletePayment(entry.asaasPaymentId);
+    if (opts.endSubscription && entry.asaasSubscriptionId) await deleteSubscription(entry.asaasSubscriptionId);
+  } else if (to === "LIQUIDADO" && entry.asaasPaymentId && (entry.installments ?? 1) <= 1) {
+    await receiveInCash(entry.asaasPaymentId, ymd(opts.settledDate ?? new Date()), entry.amountCents / 100);
+  }
+}
+
+/** Antes de editar valor/vencimento de um lançamento com cobrança no Asaas, atualiza a cobrança. */
+export async function syncAsaasEdit(entry: FinanceEntry, next: { amountCents: number; dueDate: Date }) {
+  if (!entry.asaasPaymentId) return;
+  const valueChanged = next.amountCents !== entry.amountCents;
+  const dueChanged = ymd(next.dueDate) !== ymd(entry.dueDate);
+  if (!valueChanged && !dueChanged) return;
+  if ((entry.installments ?? 1) > 1 && valueChanged) throw new Error("Cobrança parcelada no cartão não muda de valor: cancele e crie uma receita nova.");
+  await updatePayment(entry.asaasPaymentId, { ...(valueChanged ? { value: next.amountCents / 100 } : {}), ...(dueChanged ? { dueDate: ymd(next.dueDate) } : {}) });
 }
 
 const brlCents = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

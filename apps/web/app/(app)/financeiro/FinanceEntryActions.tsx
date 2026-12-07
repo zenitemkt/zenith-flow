@@ -11,12 +11,18 @@ export function FinanceEntryActions({
   status,
   options,
   canReverse,
+  asaas = false,
+  subscription = false,
 }: {
   entryId: string;
   type: FinanceEntryType;
   status: FinanceEntryStatus;
   options: FinanceEntryStatus[];
   canReverse: boolean;
+  /** Tem cobrança no Asaas: cancelar exclui lá também; liquidar registra lá como recebido por fora. */
+  asaas?: boolean;
+  /** Mensalidade de assinatura: ao cancelar, pergunta se encerra as próximas também. */
+  subscription?: boolean;
 }) {
   const router = useRouter();
   const [reversing, setReversing] = useState(false);
@@ -26,7 +32,7 @@ export function FinanceEntryActions({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function move(toStatus: FinanceEntryStatus, extra?: { settledDate?: string }) {
+  async function move(toStatus: FinanceEntryStatus, extra?: { settledDate?: string; endSubscription?: boolean }) {
     setError(null);
     setLoading(true);
     const response = await fetch(`/api/finance/entries/${entryId}/status`, {
@@ -86,6 +92,7 @@ export function FinanceEntryActions({
           max={new Date().toISOString().slice(0, 10)}
           className="h-8 rounded-md border border-[#D0D5DD] px-2 text-xs outline-none focus:border-[#FF2B00]"
         />
+        {asaas && <p className="max-w-[220px] text-xs text-[#667085]">Fica registrado no Asaas como recebido por fora (sem taxa), e a cobrança some do link do cliente.</p>}
         {error && <p className="text-xs font-medium text-[#D94343]">{error}</p>}
         <div className="flex justify-end gap-2">
           <button
@@ -155,6 +162,12 @@ export function FinanceEntryActions({
               if (option === "LIQUIDADO") {
                 setSettledDate(new Date().toISOString().slice(0, 10));
                 setSettling(true);
+                return;
+              }
+              if (option === "CANCELADO" && asaas) {
+                if (!window.confirm("Cancelar este lançamento também exclui a cobrança no Asaas (o cliente não consegue mais pagar por ela). Continuar?")) return;
+                const endSubscription = subscription && window.confirm("Encerrar também a assinatura? OK = cancela as próximas mensalidades. Cancelar = só este mês.");
+                void move(option, { endSubscription });
                 return;
               }
               void move(option);
