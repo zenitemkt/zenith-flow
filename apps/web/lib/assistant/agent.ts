@@ -14,6 +14,7 @@ import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES,
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
 import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
+import { createStartOrder } from "@/lib/start-checkout";
 import { cardTotalWithFees, createPayment, deletePayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
@@ -302,6 +303,11 @@ export const TOOLS = [
     input_schema: { type: "object", properties: { days: { type: "number", description: "Dias até voltar a falar, entre 60 e 90. Opcional." } }, required: [] },
   },
   {
+    name: "send_checkout_link",
+    description: "Quando a pessoa decidiu comprar o produto de entrada, envia o link do checkout: ela preenche os dados dela e da empresa, escolhe Pix ou cartão e paga ali mesmo. Depois do pagamento o sistema cria o cliente e manda o acesso ao portal sozinho. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
+    input_schema: { type: "object", properties: { discount: { type: "boolean" } }, required: [] },
+  },
+  {
     name: "payment_instructions",
     description: "Gera a cobrança do produto de entrada no Asaas e envia ao contato o link (cartão) ou o link + código Pix copia e cola. Antes, colete nome completo ou razão social, CPF ou CNPJ e e-mail. No cartão, pergunte em quantas vezes. discount=true só se a pessoa pediu desconto e você já ofereceu o valor com desconto à vista no Pix.",
     input_schema: {
@@ -413,6 +419,13 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       const result = await markNotNow(conv.agencyId, conv.outreachProspectId, input.days, null, now);
       if ("error" in result) return `Não registrou: ${result.error} Respeite o "agora não" e encerre com educação.`;
       return `Registrado: a equipe volta a falar a partir de ${result.returnAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}. Agradeça, diga que volta a chamar mais pra frente e encerre sem insistir.`;
+    }
+    case "send_checkout_link": {
+      if (!isAsaasConfigured()) return "Checkout indisponível agora. Use payment_instructions.";
+      const url = await createStartOrder(conv, config, input.discount === true);
+      await sendToolMessage(conv, url);
+      await notifyPartners(config, `${config.name}: mandei o link do checkout do ${config.entryProduct.name} para ${who}.`).catch(() => false);
+      return `Link do checkout enviado: ${url}. Diga numa frase curta que é só preencher os dados e escolher Pix ou cartão, e que depois do pagamento chega no e-mail o acesso ao portal. Não repita o link.`;
     }
     case "payment_instructions": {
       const p = config.entryProduct;

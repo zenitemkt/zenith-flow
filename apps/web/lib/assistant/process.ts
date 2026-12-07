@@ -1,4 +1,5 @@
 import { nextFinanceDunningAt, processFinanceDunning } from "@/lib/finance-asaas";
+import { nextCheckoutReminderAt, processCheckoutReminders } from "@/lib/start-checkout";
 import { prisma } from "@zenite-mkt/db";
 import { cancelBooking, confirmBookingEvent, loadAssistant, runConversationTurn } from "./agent";
 import { nextAutoFollowUpWakeTimes, runAutoFollowUps } from "./auto-follow-up";
@@ -77,6 +78,8 @@ export async function nextAssistantWorkAt(now = new Date()): Promise<Date[]> {
   if (firstReply._min.replyDueAt) candidates.push(firstReply._min.replyDueAt);
   const dunning = await nextFinanceDunningAt();
   if (dunning) candidates.push(dunning);
+  const checkout = await nextCheckoutReminderAt(now);
+  if (checkout) candidates.push(checkout);
   // Lead aquecido ainda sem lembrete: acorda 15 min depois (fora do horário comercial, só às 8h).
   const warm = await prisma.assistantConversation.aggregate({ where: { classification: "aquecido", mode: "human", warmAt: { not: null }, warmNudgedAt: null }, _min: { warmAt: true } });
   if (warm._min.warmAt) candidates.push(nextBusinessMoment(new Date(Math.max(warm._min.warmAt.getTime() + WARM_NUDGE_MS, now.getTime() + 60_000))));
@@ -108,9 +111,13 @@ export async function nextAssistantWorkAt(now = new Date()): Promise<Date[]> {
 /** Rodada do agendador (chamada a cada minuto): respostas vencidas, aprovações expiradas, lembretes e aviso de início. */
 export async function processAssistantQueue(): Promise<Record<string, number>> {
   const now = new Date();
-  const stats = { replies: 0, expired: 0, reminders: 0, startNotices: 0, followUps: 0, warmNudges: 0, dunning: 0 };
+  const stats = { replies: 0, expired: 0, reminders: 0, startNotices: 0, followUps: 0, warmNudges: 0, dunning: 0, checkoutReminders: 0 };
   stats.dunning = await processFinanceDunning(now).catch((e) => {
     console.error("finance_dunning_round_failed", e);
+    return 0;
+  });
+  stats.checkoutReminders = await processCheckoutReminders(now).catch((e) => {
+    console.error("checkout_reminders_failed", e);
     return 0;
   });
 

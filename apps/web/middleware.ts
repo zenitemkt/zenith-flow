@@ -48,6 +48,9 @@ const PUBLIC_PATH_PREFIXES = [
   "/api/assistant/webhook",
   // Asaas (cobranças da Milena): protegido pelo token asaas-access-token, não por login.
   "/api/assistant/asaas",
+  // Checkout público do START (link mandado pela Milena), token aleatório na URL.
+  "/checkout",
+  "/api/checkout",
   "/api/meta/leads/webhook",
   "/api/assistant/process",
   "/api/instagram/click",

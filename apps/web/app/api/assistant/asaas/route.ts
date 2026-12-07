@@ -7,6 +7,7 @@ import { advanceLeadLifecycle } from "@/lib/commercial-flow";
 import { recordChargeFee, setChargeEntryStatus } from "@/lib/assistant/charge-finance";
 import { estimateCardFee, installmentNetValue } from "@/lib/asaas";
 import { handleFinanceAsaasEvent, handleSubscriptionDeleted } from "@/lib/finance-asaas";
+import { fulfillStartOrder } from "@/lib/start-checkout";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,16 @@ export async function POST(request: Request) {
       if (fee !== null) await recordChargeFee(charge, fee, settled, payer);
     } catch (e) {
       console.error("asaas_finance_fee_failed", charge.id, e);
+    }
+    // Checkout do START: cria cliente, converte o lead e manda o convite do portal.
+    const fulfilled = await fulfillStartOrder(charge.id, config).catch((e) => {
+      console.error("start_order_fulfill_failed", charge.id, e);
+      return null;
+    });
+    if (fulfilled) {
+      const told = await say(`Pagamento confirmado! ✅ Boas-vindas à Zenite. Mandei o acesso ao portal do cliente para ${fulfilled.email}. Agora a equipe vai te mandar um formulário com algumas perguntas sobre o seu negócio, e o prazo de ${config.entryProduct.deliveryBusinessDays} dias úteis começa quando você responder.`);
+      if (!told) await notifyPartners(config, `${config.name}: a janela de 24 h do WhatsApp de ${fulfilled.clientName} fechou, avisem do pagamento pelo celular.`).catch(() => false);
+      return NextResponse.json({ ok: true });
     }
     if (conv?.leadId) {
       await prisma.$transaction(async (tx) => {

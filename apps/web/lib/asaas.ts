@@ -143,3 +143,8 @@ export async function listWebhooks(): Promise<AsaasWebhook[]> {
 export async function resumeWebhook(id: string): Promise<void> {
   await asaas(`/webhooks/${id}`, { method: "PUT", body: { interrupted: false, enabled: true } });
 }
+
+/** QR Code (imagem PNG em base64) e código copia e cola de uma cobrança Pix. */
+export async function pixQrCode(paymentId: string): Promise<{ encodedImage: string; payload: string }> {
+  return asaas<{ encodedImage: string; payload: string }>(`/payments/${paymentId}/pixQrCode`);
+}

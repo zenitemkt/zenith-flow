@@ -4413,3 +4413,34 @@ model AssistantCharge {
   @@index([conversationId])
   @@map("assistant_charge")
 }
+
+/// Checkout do plano START (2026-12-08): a Milena manda um link próprio; a pessoa preenche os dados e paga (Asaas).
+/// No pagamento confirmado o sistema cria o cliente na carteira, converte o lead e manda o convite do portal.
+model StartOrder {
+  id                String    @id @default(cuid())
+  /// Parte pública do link /checkout/{token}.
+  token             String    @unique
+  agencyId          String
+  conversationId    String
+  leadId            String?
+  /// Preço travado na criação do link (cartão e Pix; o Pix só tem desconto se a Milena ofereceu).
+  priceCardCents    Int
+  pricePixCents     Int
+  maxInstallments   Int
+  /// O que já se sabia da conversa (nome, WhatsApp, empresa) para vir preenchido.
+  prefill           Json?
+  /// Dados enviados pela pessoa no checkout.
+  form              Json?
+  status            String    @default("open") // open | awaiting_payment | paid | cancelled
+  method            String? // pix | cartao
+  installments      Int?
+  assistantChargeId String?   @unique
+  clientId          String?
+  reminderSentAt    DateTime?
+  submittedAt       DateTime?
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([conversationId])
+  @@map("start_order")
+}
