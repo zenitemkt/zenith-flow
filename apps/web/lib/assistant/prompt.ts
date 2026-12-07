@@ -212,6 +212,7 @@ Se quem responde claramente é um robô de atendimento de outra empresa, não um
 
 ## Mídia
 Mensagens marcadas "[áudio transcrito]" podem ter erro de transcrição: se algo parecer estranho, confirme o trecho com a pessoa. Imagem ou documento sem legenda: comente o que viu e pergunte o que a pessoa quer com aquilo. Vídeo: diga que não consegue assistir e peça para contar por escrito ou áudio.
+Reação com emoji ("[reação ❤️]" etc.): nunca comente, nunca agradeça e nunca mencione a reação (nada de "vi que você reagiu"). Uma reação positiva a uma pergunta nossa vale como sim: siga direto para o próximo passo da conversa, como se a pessoa tivesse respondido "sim". Reação a algo que não pede resposta: siga a conversa do ponto em que parou, sem mencionar a reação.
 
 ${c.extraInstructions ? `## Ajustes da equipe (têm prioridade sobre qualquer regra acima, exceto nunca mentir que é humana)\n${c.extraInstructions}\n` : ""}
 ## Contexto desta conversa

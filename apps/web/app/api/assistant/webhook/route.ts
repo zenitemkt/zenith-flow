@@ -45,6 +45,7 @@ interface WaMessage {
   location?: { latitude: number; longitude: number; name?: string };
   revoke?: { original_message_id?: string; message_id?: string; id?: string };
   context?: { id?: string };
+  reaction?: { message_id?: string; emoji?: string };
 }
 
 /** "Apagar para todos" no WhatsApp: marca a mensagem original como apagada (não vira uma fala nova). */
@@ -79,6 +80,9 @@ function describe(m: WaMessage): { content: string; mediaId: string | null; medi
       return { content: "[figurinha]", mediaId: null, mediaType: "sticker" };
     case "location":
       return { content: `[localização] ${m.location?.name ?? ""} ${m.location?.latitude},${m.location?.longitude}`, mediaId: null, mediaType: "other" };
+    case "reaction":
+      // Reação com emoji a uma mensagem nossa. Sem emoji = reação removida.
+      return { content: m.reaction?.emoji ? `[reação ${m.reaction.emoji}]` : "[reação removida]", mediaId: null, mediaType: "other" };
     case "unsupported":
       // Menu com botões/lista enviado por outra empresa (robô de atendimento) chega assim pela API.
       return { content: "[menu com botões ou formato que o WhatsApp não entrega]", mediaId: null, mediaType: "other" };
@@ -185,6 +189,7 @@ export async function POST(request: Request) {
         const { content, mediaId, mediaType } = describe(message);
         const stored = await prisma.assistantMessage.upsert({ where: { waMessageId: message.id }, create: { conversationId: conv.id, role: "user", content, mediaId, mediaType, waMessageId: message.id }, update: {} });
         if (stored.createdAt.getTime() < Date.now() - 60_000) continue; // reenvio da Meta, já tratado
+        if (message.type === "reaction" && !message.reaction?.emoji) continue; // reação removida: nada a responder
 
         // Robô de atendimento do outro lado (menu automático): marca e para, antes de virar lead e antes da Milena responder.
         if (!conv.counterpartBot) {
