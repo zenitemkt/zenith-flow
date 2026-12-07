@@ -13,7 +13,7 @@ import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
-import { createPayment, findOrCreateCustomer, isAsaasConfigured, onlyDigits, pixCopyPaste } from "@/lib/asaas";
+import { cardTotalWithFees, createPayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
@@ -440,7 +440,11 @@ async function chargeWithAsaas(input: Record<string, unknown>, conv: Conversatio
     return "Faltam dados para gerar a cobrança. Peça, numa mensagem só, o nome completo (ou a razão social), o CPF ou CNPJ e o e-mail. Depois chame payment_instructions de novo com esses dados.";
   }
   const installments = method === "cartao" ? Math.min(p.maxInstallments, Math.max(1, Math.round(Number(input.installments) || 1))) : 1;
-  const value = method === "pix" && input.discount === true ? p.pricePix : p.priceCard;
+  const base = method === "pix" && input.discount === true ? p.pricePix : p.priceCard;
+  // Cartão: sem juros a partir de R$ 1.500; abaixo disso a taxa do parcelamento entra no valor do cliente.
+  const value = method === "cartao" ? await cardTotalWithFees(base, installments) : base;
+  const withInterest = method === "cartao" && installments > 1 && base < NO_INTEREST_MIN_VALUE;
+  const plan = installments > 1 ? ` em ${installments}x ${withInterest ? `de ${(value / installments).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} (com juros do parcelamento)` : "sem juros"}` : "";
   const who = `${name} (+${conv.phone})`;
 
   // Mesma cobrança ainda em aberto (a pessoa pediu de novo): reenvia em vez de duplicar.
@@ -463,8 +467,8 @@ async function chargeWithAsaas(input: Record<string, unknown>, conv: Conversatio
       await sendToolMessage(conv, await pixCopyPaste(paymentId));
       return `Cobrança Pix de ${brl(value)} enviada: o link e, em seguida, o código Pix copia e cola já foram mandados ao contato. Não repita link nem código. Explique em uma mensagem curta que é só copiar o código e colar no app do banco (Pix copia e cola) ou abrir o link, e que a confirmação chega aqui automaticamente assim que o pagamento cair, sem precisar de comprovante. O prazo de ${p.deliveryBusinessDays} dias úteis começa na confirmação.`;
     }
-    await sendToolMessage(conv, `Link para pagar no cartão (${brl(value)}${installments > 1 ? ` em ${installments}x sem juros` : ""}): ${invoiceUrl}`);
-    return `Link do cartão (${brl(value)}${installments > 1 ? `, ${installments}x sem juros` : ""}) já enviado ao contato. Não repita o link. Diga em uma mensagem curta que é só abrir e preencher os dados do cartão, e que a confirmação chega aqui automaticamente. O prazo de ${p.deliveryBusinessDays} dias úteis começa na confirmação.`;
+    await sendToolMessage(conv, `Link para pagar no cartão (${brl(base)}${plan}): ${invoiceUrl}`);
+    return `Link do cartão (${brl(base)}${plan}) já enviado ao contato. Não repita o link. Diga em uma mensagem curta que é só abrir e preencher os dados do cartão, e que a confirmação chega aqui automaticamente. O prazo de ${p.deliveryBusinessDays} dias úteis começa na confirmação.`;
   } catch (error) {
     console.error("asaas_charge_failed", conv.id, error);
     await notifyPartners(config, `${config.name}: não consegui gerar a cobrança no Asaas para ${who} (${method}). Erro: ${error instanceof Error ? error.message : String(error)}. Enviem o pagamento manualmente.`).catch(() => false);

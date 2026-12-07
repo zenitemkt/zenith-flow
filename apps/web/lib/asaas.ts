@@ -54,3 +54,19 @@ export async function pixCopyPaste(paymentId: string): Promise<string> {
 export function onlyDigits(value: unknown): string {
   return typeof value === "string" ? value.replace(/\D/g, "") : "";
 }
+
+/** Venda a partir deste valor: parcelamento sem juros (a Zenite absorve a taxa). Abaixo dele, a taxa do parcelamento vai para o cliente. */
+export const NO_INTEREST_MIN_VALUE = 1500;
+
+/**
+ * Valor total do cartão parcelado. Abaixo de NO_INTEREST_MIN_VALUE e em mais de 1x, soma a taxa do Asaas da faixa de parcelas
+ * (lida da própria conta) para a Zenite receber o valor cheio. Não usa nenhum serviço pago extra do Asaas.
+ */
+export async function cardTotalWithFees(value: number, installments: number): Promise<number> {
+  if (installments <= 1 || value >= NO_INTEREST_MIN_VALUE) return value;
+  const fees = await asaas<{ payment?: { creditCard?: { operationValue?: number; upToSixInstallmentsPercentage?: number; upToTwelveInstallmentsPercentage?: number } } }>("/myAccount/fees");
+  const card = fees.payment?.creditCard ?? {};
+  const pct = (installments <= 6 ? card.upToSixInstallmentsPercentage : card.upToTwelveInstallmentsPercentage) ?? (installments <= 6 ? 3.49 : 3.99);
+  const fixed = card.operationValue ?? 0.49;
+  return Math.ceil(((value + fixed) / (1 - pct / 100)) * 100) / 100;
+}
