@@ -53,7 +53,7 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
       channel: "WHATSAPP" as const,
       name: (c.leadId && leadNameById.get(c.leadId)) || leadNameByPhone.get(c.phone) || c.profileName || `+${c.phone}`,
       sub: `+${c.phone}`,
-      preview: c.messages[0]?.content ?? "",
+      preview: c.messages[0]?.deletedAt ? "🚫 Mensagem apagada" : (c.messages[0]?.content ?? ""),
       lastAt: (c.messages[0]?.createdAt ?? c.updatedAt).toISOString(),
       mode: c.mode as "bot" | "human",
       counterpartBot: c.counterpartBot,
@@ -102,7 +102,7 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
         previousFollowUps,
       };
     }
-    messages = rows.reverse().map((m) => ({ id: m.id, author: m.role === "user" ? "contact" : m.role === "assistant" ? "bot" : "team", text: m.content, at: m.createdAt.toISOString() }));
+    messages = rows.reverse().map((m) => ({ id: m.id, author: m.role === "user" ? "contact" : m.role === "assistant" ? "bot" : "team", text: m.content, at: m.createdAt.toISOString(), deleted: Boolean(m.deletedAt) }));
   } else if (kind === "ig" && id) {
     const rows = await prisma.socialInboxMessage.findMany({ where: { threadId: id, thread: { agencyId } }, orderBy: { createdAt: "desc" }, take: 300 });
     messages = rows.reverse().map((m) => ({ id: m.id, author: m.author as InboxMessage["author"], text: m.text, at: m.createdAt.toISOString() }));

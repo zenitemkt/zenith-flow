@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Bot, Clock, Eraser, ExternalLink, Instagram, MessageCircle, Search, Send, Trash2, User } from "lucide-react";
+import { AlertCircle, Ban, Bot, Clock, Eraser, ExternalLink, Instagram, MessageCircle, Search, Send, Trash2, User } from "lucide-react";
 import { confirmDialog } from "@/lib/dialogs";
 import { buildWhatsappLink } from "@/lib/whatsapp";
 
@@ -28,6 +28,8 @@ export interface InboxMessage {
   author: "contact" | "bot" | "team";
   text: string;
   at: string;
+  /** Apagada para todos no WhatsApp. */
+  deleted?: boolean;
 }
 
 const CHANNELS = [
@@ -274,15 +276,16 @@ export function InboxView({ items, selected, messages, followUp = null, channel 
                   const mine = m.author !== "contact";
                   return (
                     <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.author === "contact" ? "bg-white text-[#101828] ring-1 ring-[#EEF0F3]" : m.author === "bot" ? "bg-[#FFF4ED] text-[#101828] ring-1 ring-[#FED7C3]" : "bg-[#101828] text-white"}`}>
+                      <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.deleted ? "border border-dashed border-[#FDA29B] bg-[#FEF3F2] text-[#B42318]" : m.author === "contact" ? "bg-white text-[#101828] ring-1 ring-[#EEF0F3]" : m.author === "bot" ? "bg-[#FFF4ED] text-[#101828] ring-1 ring-[#FED7C3]" : "bg-[#101828] text-white"}`}>
                         {mine && (
                           <span className={`mb-0.5 flex items-center gap-1 text-[10px] font-semibold ${m.author === "bot" ? "text-[#C42100]" : "text-white/70"}`}>
                             {m.author === "bot" ? <Bot size={11} aria-hidden /> : <User size={11} aria-hidden />}
                             {m.author === "bot" ? (current.channel === "WHATSAPP" ? "Milena" : "Automação") : "Equipe"}
                           </span>
                         )}
-                        <p className="whitespace-pre-wrap break-words">{m.text}</p>
-                        <span className={`mt-0.5 block text-right text-[10px] ${m.author === "team" ? "text-white/60" : "text-[#98A2B3]"}`}>{when(m.at)}</span>
+                        {m.deleted && <span className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase text-[#B42318]"><Ban size={11} aria-hidden />Mensagem apagada no WhatsApp</span>}
+                        <p className={`whitespace-pre-wrap break-words ${m.deleted ? "line-through opacity-80" : ""}`}>{m.text}</p>
+                        <span className={`mt-0.5 block text-right text-[10px] ${m.deleted ? "text-[#B42318]/70" : m.author === "team" ? "text-white/60" : "text-[#98A2B3]"}`}>{when(m.at)}</span>
                       </div>
                     </div>
                   );

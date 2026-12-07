@@ -3813,6 +3813,8 @@ model AssistantMessage {
   mediaId        String?
   mediaType      String? // audio | image | document | video | sticker | other
   waMessageId    String?               @unique
+  /// Apagada para todos no WhatsApp (pelo celular da equipe ou pelo contato).
+  deletedAt      DateTime?
   createdAt      DateTime              @default(now())
 
   @@index([conversationId, createdAt])

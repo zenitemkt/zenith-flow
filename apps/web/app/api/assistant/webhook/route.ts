@@ -43,6 +43,20 @@ interface WaMessage {
   audio?: { id: string };
   video?: { id: string; caption?: string };
   location?: { latitude: number; longitude: number; name?: string };
+  revoke?: { original_message_id?: string; message_id?: string; id?: string };
+  context?: { id?: string };
+}
+
+/** "Apagar para todos" no WhatsApp: marca a mensagem original como apagada (não vira uma fala nova). */
+async function markRevoked(conversationId: string, m: WaMessage) {
+  const originalId = m.revoke?.original_message_id ?? m.revoke?.message_id ?? m.revoke?.id ?? m.context?.id ?? null;
+  const original = originalId ? await prisma.assistantMessage.findUnique({ where: { waMessageId: originalId }, select: { id: true } }) : null;
+  if (original) {
+    await prisma.assistantMessage.update({ where: { id: original.id }, data: { deletedAt: new Date() } });
+    return;
+  }
+  // Original desconhecida (ex.: enviada antes do registro): deixa só o aviso, já marcado como apagado.
+  await prisma.assistantMessage.upsert({ where: { waMessageId: m.id }, create: { conversationId, role: m.to ? "partner" : "user", content: "Mensagem apagada", waMessageId: m.id, deletedAt: new Date() }, update: {} });
 }
 
 function describe(m: WaMessage): { content: string; mediaId: string | null; mediaType: string | null } {
@@ -132,6 +146,11 @@ export async function POST(request: Request) {
         const conv = (await findConversation(agencyId, echo.to)) ?? (await prisma.assistantConversation.create({ data: { agencyId, phone: echo.to, mode: "human" } }));
         // Primeira mensagem manual marcada com "Já enviei": conta como fala da própria Milena, que segue dali.
         const handoff = conv.autoTakeoverAt && Date.now() - conv.autoTakeoverAt.getTime() < 7 * 24 * 3600_000;
+        if (echo.type === "revoke") {
+          await markRevoked(conv.id, echo);
+          if (!handoff) await prisma.assistantConversation.update({ where: { id: conv.id }, data: { mode: "human", replyDueAt: null } });
+          continue;
+        }
         const echoContent = describe(echo).content;
         // "Já enviei" clicado antes do eco chegar: o texto preparado já foi registrado sem id da Meta — só completa, não duplica.
         const takeoverAt = conv.autoTakeoverAt?.getTime() ?? 0;
@@ -157,6 +176,10 @@ export async function POST(request: Request) {
           continue;
         }
         let conv = await findConversation(agencyId, message.from);
+        if (message.type === "revoke") {
+          if (conv) await markRevoked(conv.id, message);
+          continue;
+        }
         const isNew = !conv;
         if (!conv) conv = await prisma.assistantConversation.create({ data: { agencyId, phone: message.from, profileName: profiles.get(message.from) || null } });
         const { content, mediaId, mediaType } = describe(message);

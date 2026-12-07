@@ -42,7 +42,7 @@ export async function ensureLead(conversation: Conversation): Promise<string | n
 
 /** Mensagens da pessoa depois da nossa última fala (em ordem), sem as notas "[sistema]". */
 async function pendingReplies(conversationId: string): Promise<string[]> {
-  const recent = await prisma.assistantMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 10 });
+  const recent = await prisma.assistantMessage.findMany({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 10 });
   const replies: string[] = [];
   for (const m of recent) {
     if (m.role !== "user") break;
@@ -516,7 +516,7 @@ export async function runConversationTurn(conversationId: string): Promise<void>
     if (conv.prospectId && conv.prospectStage && (await runProspectScript(conv, config))) return;
     // Prospecção V2: o lead já sai com a campanha e o diagnóstico (o webhook costuma ter criado antes).
     const leadId = (conv.outreachProspectId && !conv.leadId ? await ensureOutreachLead(conv) : null) ?? (await ensureLead(conv));
-    const history = await prisma.assistantMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 30 });
+    const history = await prisma.assistantMessage.findMany({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 30 });
     history.reverse();
     const lastAssistant = history.map((m) => m.role).lastIndexOf("assistant");
     const fresh = history.slice(lastAssistant + 1).filter((m) => m.role === "user");
