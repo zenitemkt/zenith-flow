@@ -39,6 +39,7 @@ export function CheckoutForm(props: {
   prefill: StartPrefill;
   saved: StartCheckoutForm | null;
   initialCharge: CheckoutCharge | null;
+  preview?: boolean;
 }) {
   const s = props.saved;
   const [form, setForm] = useState({
@@ -78,6 +79,7 @@ export function CheckoutForm(props: {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (props.preview) return setError("Página de exemplo: no link de verdade, este botão gera o pagamento.");
     setLoading(true);
     const r = await fetch(`/api/checkout/${props.token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, installments: Number(form.installments) }) });
     const body = await r.json().catch(() => null);
