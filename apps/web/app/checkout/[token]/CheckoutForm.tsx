@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { WelcomeModal } from "../WelcomeModal";
 import type { CheckoutCharge, StartCheckoutForm, StartPrefill } from "@/lib/start-checkout";
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -63,6 +64,7 @@ export function CheckoutForm(props: {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [welcome, setWelcome] = useState(!props.saved && !props.initialCharge && props.status !== "paid");
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const discount = props.pricePixCents < props.priceCardCents;
 
@@ -129,6 +131,7 @@ export function CheckoutForm(props: {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
+      {welcome && <WelcomeModal variant="start" onStart={() => setWelcome(false)} />}
       <Section n={1} title="Seus dados">
         <Field label="Nome completo"><input className={INPUT} required value={form.name} onChange={set("name")} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">

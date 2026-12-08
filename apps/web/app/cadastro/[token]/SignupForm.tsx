@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { WelcomeModal } from "@/app/checkout/WelcomeModal";
 
 const INPUT = "h-11 w-full rounded-lg border border-[#D9D4CC] bg-white px-3 text-sm outline-none focus:border-[#F84C12]";
 const SOCIALS = [
@@ -40,6 +41,7 @@ export function SignupForm({ token, status }: { token: string; status: string })
   const [done, setDone] = useState(status === "submitted" || status === "approved");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [welcome, setWelcome] = useState(true);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   if (status === "rejected") return <p className="rounded-2xl border border-[#E8E2D9] bg-white p-6 text-center text-sm">Este link não está mais ativo. Fale com a equipe da Zenite.</p>;
@@ -67,6 +69,7 @@ export function SignupForm({ token, status }: { token: string; status: string })
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
+      {welcome && <WelcomeModal variant="cadastro" onStart={() => setWelcome(false)} />}
       <Section n={1} title="Responsável">
         <Field label="Nome completo"><input className={INPUT} required value={f.responsavelNome} onChange={set("responsavelNome")} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
