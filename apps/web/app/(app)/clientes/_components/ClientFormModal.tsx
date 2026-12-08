@@ -63,6 +63,14 @@ interface ClientFormModalProps {
 
 type ImageKind = "avatar" | "banner";
 
+/** Senha aleatória do portal (12 caracteres, sem letras ambíguas). */
+function randomPassword(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = new Uint32Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
 function ImagePicker({
   kind,
   label,
@@ -222,6 +230,9 @@ export function ClientFormModal({
   const [responsavelTelefone, setResponsavelTelefone] = useState(initialResponsavel?.telefone ?? "");
   const [portalEnabled, setPortalEnabled] = useState(false);
   const [portalEmail, setPortalEmail] = useState("");
+  /** E-mail de acesso acompanha o do responsável até alguém editar à mão. */
+  const [portalEmailAuto, setPortalEmailAuto] = useState(true);
+  const [passwordCopied, setPasswordCopied] = useState(false);
   const [portalPassword, setPortalPassword] = useState("");
   const [portalRole, setPortalRole] = useState<
     "CLIENT_ADMIN" | "CLIENT_VIEWER"
@@ -619,7 +630,10 @@ export function ClientFormModal({
                 type="email"
                 name="responsavel-email"
                 value={responsavelEmail}
-                onChange={(e) => setResponsavelEmail(e.target.value)}
+                onChange={(e) => {
+                  setResponsavelEmail(e.target.value);
+                  if (portalEnabled && portalEmailAuto) setPortalEmail(e.target.value.trim());
+                }}
               />
               <FormField
                 label="Telefone"
@@ -638,7 +652,12 @@ export function ClientFormModal({
               <input
                 type="checkbox"
                 checked={portalEnabled}
-                onChange={(e) => setPortalEnabled(e.target.checked)}
+                onChange={(e) => {
+                  setPortalEnabled(e.target.checked);
+                  if (!e.target.checked) return;
+                  if (!portalEmail || portalEmailAuto) setPortalEmail(responsavelEmail.trim());
+                  if (!portalPassword) setPortalPassword(randomPassword());
+                }}
               />
             </label>
             {portalEnabled && (
@@ -653,13 +672,16 @@ export function ClientFormModal({
                   name="portal-email"
                   required={portalEnabled}
                   value={portalEmail}
-                  onChange={(e) => setPortalEmail(e.target.value)}
+                  onChange={(e) => {
+                    setPortalEmail(e.target.value);
+                    setPortalEmailAuto(false);
+                  }}
                   placeholder="contato@cliente.com"
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <FormField
-                    label="Senha"
-                    type="password"
+                    label="Senha (gerada automaticamente)"
+                    type="text"
                     name="portal-password"
                     required={portalEnabled}
                     minLength={8}
@@ -689,6 +711,19 @@ export function ClientFormModal({
                       <option value="CLIENT_VIEWER">Cliente - Visualizador</option>
                     </select>
                   </div>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-[#98A2B3]">
+                  <span className="flex-1">Copie e envie a senha ao cliente; ele pode trocar depois em &quot;Esqueci a senha&quot;.</span>
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard.writeText(`Portal da Zenite\nE-mail: ${portalEmail}\nSenha: ${portalPassword}`).then(() => setPasswordCopied(true))}
+                    className="font-semibold text-[#FF2B00] hover:underline"
+                  >
+                    {passwordCopied ? "Copiado!" : "Copiar acesso"}
+                  </button>
+                  <button type="button" onClick={() => { setPortalPassword(randomPassword()); setPasswordCopied(false); }} className="font-semibold text-[#667085] hover:underline">
+                    Gerar outra
+                  </button>
                 </div>
               </>
             )}

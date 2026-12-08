@@ -51,27 +51,31 @@ export async function ensureClientDriveFolders(agencyId: string, clientId: strin
 }
 
 /**
- * Garante a pasta e dá acesso de editor ao cliente: e-mail do cadastro e logins do portal.
- * Cada e-mail recebe o convite uma vez só (lista guardada em `sharedEmails`).
+ * Garante a pasta e compartilha com o cliente: todos os e-mails dele (responsável, cadastro e logins do portal) veem
+ * todas as pastas (leitor na raiz) e editam só "0 - Materiais brutos", onde mandam fotos e vídeos. Visualizador do
+ * portal só lê. Cada e-mail é processado uma vez só (lista guardada em `sharedEmails`).
  */
 export async function syncClientDriveAccess(agencyId: string, clientId: string): Promise<string[]> {
   // A própria agência (ex.: ZENITE HUB) não tem pasta em Clientes: usa Criativos Meta e Publicações.
   if (await isAgencyOwnClient(clientId)) return [];
   const folder = await ensureClientDriveFolders(agencyId, clientId);
-  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { email: true, workspaceId: true } });
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { email: true, workspaceId: true, contacts: { where: { isPrimary: true }, select: { email: true } } } });
   const portal = client?.workspaceId
     ? await prisma.membership.findMany({ where: { workspaceId: client.workspaceId, role: { in: ["CLIENT_ADMIN", "CLIENT_VIEWER"] } }, select: { email: true, role: true } })
     : [];
-  // Visualizador do portal só lê a pasta; Aprovador e o e-mail do cadastro editam.
+  // "writer" = edita Materiais brutos; "reader" = só lê. Todos leem a pasta inteira.
   const roleOf = new Map<string, "writer" | "reader">();
   for (const m of portal) roleOf.set(m.email.trim().toLowerCase(), m.role === "CLIENT_VIEWER" ? "reader" : "writer");
-  const cadastro = client?.email?.trim().toLowerCase();
-  if (cadastro?.includes("@") && !roleOf.has(cadastro)) roleOf.set(cadastro, "writer");
+  for (const raw of [client?.contacts[0]?.email, client?.email]) {
+    const email = raw?.trim().toLowerCase();
+    if (email?.includes("@") && !roleOf.has(email)) roleOf.set(email, "writer");
+  }
   const pending = Array.from(roleOf.keys()).filter((e) => !folder.sharedEmails.includes(e));
   const shared: string[] = [];
   for (const email of pending) {
     try {
-      await setDrivePermission(folder.rootId, email, roleOf.get(email)!);
+      await setDrivePermission(folder.rootId, email, "reader");
+      if (roleOf.get(email) === "writer" && folder.rawId) await setDrivePermission(folder.rawId, email, "writer");
       shared.push(email);
     } catch (error) {
       console.error("client_drive_share_failed", email, error);
@@ -95,11 +99,12 @@ export async function moveClientDriveFiles(clientId: string, fileIds: string[], 
   }
 }
 
-/** Papel do portal mudou: ajusta o acesso à pasta (Visualizador = leitor, Aprovador = editor). */
+/** Papel do portal mudou: ajusta o acesso (todos leem; Aprovador também edita Materiais brutos). */
 export async function updateClientDriveRole(clientId: string, email: string, role: "CLIENT_ADMIN" | "CLIENT_VIEWER") {
   const folder = await prisma.clientDriveFolder.findUnique({ where: { clientId } });
   if (!folder) return;
-  await setDrivePermission(folder.rootId, email, role === "CLIENT_VIEWER" ? "reader" : "writer");
+  await setDrivePermission(folder.rootId, email, "reader");
+  if (folder.rawId) await setDrivePermission(folder.rawId, email, role === "CLIENT_VIEWER" ? "reader" : "writer");
   const normalized = email.trim().toLowerCase();
   if (!folder.sharedEmails.includes(normalized)) await prisma.clientDriveFolder.update({ where: { id: folder.id }, data: { sharedEmails: { push: normalized } } });
 }
