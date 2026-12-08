@@ -108,7 +108,7 @@ export function SignupForm({ token, status }: { token: string; status: string })
         <Field label="Qual é o melhor dia para pagamento para você?" hint="Usamos esse dia como vencimento das mensalidades.">
           <select className={INPUT} required value={f.paymentDay} onChange={set("paymentDay")}>
             <option value="">Escolha o dia...</option>
-            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+            {[5, 10, 15, 20, 25, 30].map((d) => (
               <option key={d} value={d}>Dia {d}</option>
             ))}
           </select>
