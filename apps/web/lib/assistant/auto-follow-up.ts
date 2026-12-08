@@ -23,17 +23,21 @@ interface FollowUpCandidate {
   lastInboundAt: Date | null;
   followUpStage: number;
   lastRealMessageAt: Date;
+  lastRealContent: string;
 }
+
+/** Última fala nossa foi despedida: a conversa acabou, não cabe retomada (rede de segurança além do end_conversation). */
+const FAREWELL = /(até a próxima|até mais|até breve|bom ano|boa sorte|sucesso pra voc|fico à disposição|fico a disposição|estamos à disposição|é só chamar|só chamar a zenite|qualquer coisa,? (é só )?(me )?chamar)/i;
 
 const WINDOW_MS = 24 * 3_600_000;
 
 async function findFollowUpCandidates(): Promise<FollowUpCandidate[]> {
   const rows = await prisma.$queryRaw<FollowUpCandidate[]>(
     Prisma.sql`
-      SELECT c."id" AS "conversationId", c."agencyId", c."phone", c."profileName", c."leadId", c."prospectId", c."lastInboundAt", c."followUpStage", m."createdAt" AS "lastRealMessageAt"
+      SELECT c."id" AS "conversationId", c."agencyId", c."phone", c."profileName", c."leadId", c."prospectId", c."lastInboundAt", c."followUpStage", m."createdAt" AS "lastRealMessageAt", m."content" AS "lastRealContent"
       FROM "assistant_conversation" c
       JOIN LATERAL (
-        SELECT "createdAt", "role" FROM "assistant_message"
+        SELECT "createdAt", "role", "content" FROM "assistant_message"
         WHERE "conversationId" = c."id" AND "content" NOT LIKE '[sistema]%' AND "content" NOT LIKE '[retomada]%'
         ORDER BY "createdAt" DESC LIMIT 1
       ) m ON true
@@ -71,6 +75,10 @@ export async function runAutoFollowUps(now = new Date()): Promise<{ sent: number
     const due = dueFollowUpStage(silentHours, candidate.followUpStage);
     if (!due) continue;
     const nextStage = due.stage;
+    if (FAREWELL.test(candidate.lastRealContent ?? "")) {
+      await prisma.assistantConversation.update({ where: { id: candidate.conversationId }, data: { followUpStage: 3 } });
+      continue;
+    }
 
     // Texto livre só vale com a janela de 24h aberta (a pessoa escreveu nas últimas 24h); fechada, pula o toque.
     const windowOpen = candidate.lastInboundAt !== null && now.getTime() - new Date(candidate.lastInboundAt).getTime() < WINDOW_MS;

@@ -282,6 +282,11 @@ export const TOOLS = [
     input_schema: { type: "object", properties: {}, required: [] },
   },
   {
+    name: "end_conversation",
+    description: "Chame sempre que a sua resposta encerra a conversa: a pessoa recusou ou já fechou com outra empresa, a conversa chegou a uma despedida, ou ela só agradeceu depois que vocês já se despediram. Desliga as retomadas automáticas (23h/3 dias/7 dias) desta conversa; se a pessoa voltar a escrever, tudo volta ao normal.",
+    input_schema: { type: "object", properties: { reason: { type: "string", description: "Motivo curto (ex.: já fechou com outra empresa)." } }, required: [] },
+  },
+  {
     name: "detected_bot",
     description:
       "Chame quando quem responde é claramente um robô de atendimento automático (menu de outra empresa), não uma pessoa: mensagem de boas-vindas genérica com lista de opções pra escolher, 'mensagem inválida, selecione uma das opções acima', ou qualquer resposta repetida de menu que não faz sentido como conversa humana. Desliga a Milena nessa conversa pra sempre, sem mandar mais nada.",
@@ -408,6 +413,10 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       await onProspectStop(conv.agencyId, conv).catch((e) => console.error("prospect_stop_failed", conv.id, e));
       await optOutFromConversation(conv.agencyId, conv.outreachProspectId).catch((e) => console.error("outreach_stop_failed", conv.id, e));
       return "Registrado. Não insista mais — responda com educação e encerre, sem pedir reunião nem reabrir o assunto.";
+    }
+    case "end_conversation": {
+      await prisma.assistantConversation.update({ where: { id: conv.id }, data: { followUpStage: 3 } });
+      return "Registrado: sem retomadas automáticas. Despeça-se com naturalidade, sem perguntar mais nada nem reabrir o assunto.";
     }
     case "detected_bot": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { counterpartBot: true, followUpOptOut: true, replyDueAt: null } });
