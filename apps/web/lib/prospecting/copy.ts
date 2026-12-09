@@ -123,6 +123,9 @@ export const DEFAULT_WHATSAPP_FOLLOW_UP = "Oi, {nome}! Tudo certo? Passando de n
 /** "Não" direto, sem motivo ("não tenho interesse", "não quero"): agradece e se despede, sem insistir. */
 export const PROSPECT_GOODBYE = "Tudo bem, {nome}, obrigada pelo retorno e pela atenção! Fico à disposição para uma próxima oportunidade 😊";
 
+/** Número errado: pede desculpas e sai, sem nenhum follow-up depois. */
+export const PROSPECT_WRONG_NUMBER = "Me desculpe pelo engano e pelo incômodo! Vou tirar seu número da nossa lista e não mando mais mensagem. Tenha um ótimo dia 😊";
+
 /** Depois do contorno, a pessoa manteve o "não": fecha em uma linha, sem nova tentativa. */
 export const PROSPECT_OBJECTION_CLOSE = "Combinado, {nome}! Obrigada pela atenção, fico à disposição 😊";
 

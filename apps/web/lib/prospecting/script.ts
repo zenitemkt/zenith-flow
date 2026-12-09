@@ -61,6 +61,12 @@ export function refusesContact(text: string): boolean {
   return /\b(nao|n)\s+(tenho|temos|tem)\s+interesse\b|\bsem interesse\b|\bnao (quero|queremos|preciso|precisamos)\b|\b(pare|para|parem) de (me )?(mandar|enviar|chamar)\b|\bnao (me )?(mande|mandem|chame|chamem|envie)\b|\b(me )?(tira|tire|remove|remova|exclui|exclua)\b.*\b(lista|contato|numero)\b|\bdescadastr/.test(t);
 }
 
+/** Número errado: a pessoa nem é da empresa ("engano", "não conheço essa empresa", "ninguém com esse nome"). */
+export function wrongNumber(text: string): boolean {
+  const t = normalize(text);
+  return /numero errado|numero (esta |ta )?trocado|\bengano\b|\bnao conhec(o|emos) (essa|esta|esse|este|nenhuma?|ninguem)\b|\bnao (e|eh|sou|somos|trabalho) (daqui|dai|nessa|nesta|dessa|desta|da|do|na|no) (empresa|escola|loja|clinica|estabelecimento|lugar)\b|\bninguem (com esse nome|chamad[ao])\b|\bnao tem (nenhuma?|ninguem) (\w+ ){0,3}(com esse nome|aqui)\b|\bnao tenho (nenhuma )?empresa\b|\bnumero (e|eh) (meu|pessoal|particular)\b/.test(t);
+}
+
 /** Pedido explícito pra parar de receber mensagem: sai sem mandar mais nada, nem despedida. */
 export function wantsNoContact(text: string): boolean {
   const t = normalize(text);

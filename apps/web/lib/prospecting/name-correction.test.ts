@@ -23,3 +23,9 @@ describe("swapName", () => {
   it("troca", () => expect(swapName("Monica, posso te explicar?", "Monica", "Laura")).toBe("Laura, posso te explicar?"));
   it("tira o nome", () => expect(swapName("Monica, posso te explicar?", "Monica", null)).toBe("Posso te explicar?"));
 });
+
+import { wrongNumber } from "./script";
+describe("wrongNumber", () => {
+  it.each(["Número errado", "acho que é engano", "não conheço essa escola", "não sou dessa empresa", "aqui não tem ninguém com esse nome", "esse número é pessoal"])("detecta: %s", (t) => expect(wrongNumber(t)).toBe(true));
+  it.each(["não é a Monica, é a Laura", "não tenho interesse", "sim, sou a dona", "quem fala?"])("não confunde: %s", (t) => expect(wrongNumber(t)).toBe(false));
+});

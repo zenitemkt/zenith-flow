@@ -10,8 +10,8 @@ import { raiseSystemAlert } from "@/lib/system-alerts";
 import { disqualifyProspectConversation, markProspectObjection, markProspectWarm, onProspectBotDetected, onProspectStop, reopenProspectLead } from "@/lib/prospecting/outreach";
 import { prospectBrief } from "@/lib/prospecting/brief";
 import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext } from "@/lib/prospecting-v2/conversation";
-import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, detectNameCorrection, firstName as copyFirstName, renderProspectReply, swapName } from "@/lib/prospecting/copy";
-import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
+import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, PROSPECT_WRONG_NUMBER, detectNameCorrection, firstName as copyFirstName, renderProspectReply, swapName } from "@/lib/prospecting/copy";
+import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact, wrongNumber } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
 import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
 import { createStartOrder } from "@/lib/start-checkout";
@@ -171,6 +171,15 @@ async function applyNameCorrection(conv: Conversation, text: string): Promise<Co
   return { ...conv, profileName, prospectScript };
 }
 
+/** Número errado: pede desculpas, tira da lista e nunca mais manda nada (nem follow-up). */
+async function closeWrongNumber(conv: Conversation, stage: string, text: string): Promise<void> {
+  const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
+  if (!claimed.count) return;
+  await sendProspectBubbles(conv, [PROSPECT_WRONG_NUMBER]);
+  await disqualifyProspectConversation(conv, `número errado: ${text}`);
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { followUpStage: 3 } });
+}
+
 async function runProspectScript(conv: Conversation, config: AssistantConfig): Promise<boolean> {
   const stage = conv.prospectStage;
   const startedAt = conv.prospectScriptDueAt;
@@ -194,6 +203,10 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
     const replies = startedAt ? await repliesSince(conv.id, startedAt) : await pendingReplies(conv.id);
     if (!replies.length) return true;
     conv = await applyNameCorrection(conv, replies.join(" / "));
+    if (wrongNumber(replies.join(" / "))) {
+      await closeWrongNumber(conv, stage, replies.join(" / "));
+      return true;
+    }
     const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
     if (claimed.count === 0) return true;
     await resolveProspectReply(conv, config, replies, stage === "objection");
@@ -205,6 +218,10 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
   if (!replies.length) return true;
   const text = replies.join(" / ");
   conv = await applyNameCorrection(conv, text);
+  if (wrongNumber(text)) {
+    await closeWrongNumber(conv, stage, text);
+    return true;
+  }
 
   if (refusesContact(text)) {
     const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
@@ -300,7 +317,7 @@ export const TOOLS = [
   },
   {
     name: "stop_follow_up",
-    description: "Chame quando a pessoa disser claramente que não quer mais receber mensagem, pedir pra parar de mandar, ou dispensar o contato de forma grosseira/debochada. Isso impede qualquer retomada automática futura (23h/3 dias/7 dias) com ela. Não chame por simples 'agora não' ou silêncio — só quando ela pedir pra parar ou for hostil.",
+    description: "Chame quando a pessoa disser que é número errado (não conhece a empresa, não é dali), disser claramente que não quer mais receber mensagem, pedir pra parar de mandar, ou dispensar o contato de forma grosseira/debochada. Isso impede qualquer retomada automática futura (23h/3 dias/7 dias) com ela. Não chame por simples 'agora não' ou silêncio — só quando ela pedir pra parar ou for hostil.",
     input_schema: { type: "object", properties: {}, required: [] },
   },
   {
