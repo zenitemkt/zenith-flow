@@ -10,7 +10,7 @@ import { raiseSystemAlert } from "@/lib/system-alerts";
 import { disqualifyProspectConversation, markProspectObjection, markProspectWarm, onProspectBotDetected, onProspectStop, reopenProspectLead } from "@/lib/prospecting/outreach";
 import { prospectBrief } from "@/lib/prospecting/brief";
 import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext } from "@/lib/prospecting-v2/conversation";
-import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, renderProspectReply } from "@/lib/prospecting/copy";
+import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, detectNameCorrection, firstName as copyFirstName, renderProspectReply, swapName } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
 import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
@@ -151,6 +151,26 @@ const STALE_SENDING_MS = 5 * 60_000;
  * Cada etapa é "travada" com updateMany na etapa esperada: duas rodadas cruzadas nunca mandam em dobro.
  * Em sending/awaiting, `prospectScriptDueAt` guarda quando o roteiro começou a sair.
  */
+/**
+ * A pessoa disse que não é quem a gente chamou ("não é a Monica, é a Laura"): troca o nome no cadastro,
+ * no card da conversa e nas mensagens do roteiro que ainda vão sair. Nunca mais usa o nome negado.
+ */
+async function applyNameCorrection(conv: Conversation, text: string): Promise<Conversation> {
+  if (!conv.prospectId) return conv;
+  const p = await prisma.prospect.findFirst({ where: { id: conv.prospectId, agencyId: conv.agencyId }, select: { id: true, name: true, ownerName: true } });
+  if (!p) return conv;
+  const known = p.ownerName?.trim() || conv.profileName?.replace(/\s*\(.*\)\s*$/, "").trim() || null;
+  const fix = detectNameCorrection(text, known);
+  if (!fix.denied && !fix.name) return conv;
+  const oldFirst = copyFirstName(known);
+  if (fix.name && fix.name === oldFirst) return conv;
+  const prospectScript = conv.prospectScript.map((m) => swapName(m, oldFirst, fix.name));
+  const profileName = fix.name ? `${fix.name} (${p.name})` : p.name;
+  await prisma.prospect.update({ where: { id: p.id }, data: { ownerName: fix.name } });
+  await prisma.assistantConversation.update({ where: { id: conv.id }, data: { profileName, prospectScript } });
+  return { ...conv, profileName, prospectScript };
+}
+
 async function runProspectScript(conv: Conversation, config: AssistantConfig): Promise<boolean> {
   const stage = conv.prospectStage;
   const startedAt = conv.prospectScriptDueAt;
@@ -173,6 +193,7 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
   if (stage === "awaiting" || stage === "objection") {
     const replies = startedAt ? await repliesSince(conv.id, startedAt) : await pendingReplies(conv.id);
     if (!replies.length) return true;
+    conv = await applyNameCorrection(conv, replies.join(" / "));
     const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
     if (claimed.count === 0) return true;
     await resolveProspectReply(conv, config, replies, stage === "objection");
@@ -183,6 +204,7 @@ async function runProspectScript(conv: Conversation, config: AssistantConfig): P
   const replies = await pendingReplies(conv.id);
   if (!replies.length) return true;
   const text = replies.join(" / ");
+  conv = await applyNameCorrection(conv, text);
 
   if (refusesContact(text)) {
     const claimed = await prisma.assistantConversation.updateMany({ where: { id: conv.id, prospectStage: stage }, data: { prospectStage: "closing", prospectScriptDueAt: new Date() } });
@@ -477,7 +499,12 @@ async function saveContact(conv: Conversation, rawName: string, rawCompany: stri
   const name = rawName.trim().replace(/\s+/g, " ").slice(0, 120);
   const company = rawCompany?.trim().slice(0, 120) || null;
   if (!name && !company) return;
-  if (name && !conv.profileName) await prisma.assistantConversation.update({ where: { id: conv.id }, data: { profileName: name } });
+  // O nome que a pessoa diz sempre vale mais que o do perfil/cadastro (ex.: "não é a Monica, é a Laura").
+  const company_suffix = conv.profileName?.match(/\s*\(.*\)\s*$/)?.[0] ?? "";
+  if (name && copyFirstName(name) !== copyFirstName(conv.profileName)) {
+    await prisma.assistantConversation.update({ where: { id: conv.id }, data: { profileName: `${name}${conv.prospectId ? company_suffix : ""}` } });
+    if (conv.prospectId) await prisma.prospect.updateMany({ where: { id: conv.prospectId, agencyId: conv.agencyId }, data: { ownerName: name } });
+  }
   const leadId = conv.leadId ?? (await ensureLead(conv));
   if (!leadId) return;
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { name: true, company: true } });

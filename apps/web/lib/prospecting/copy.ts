@@ -179,3 +179,39 @@ export const DEFAULT_EMAIL_STEPS: { subject: string; body: string }[] = [
     body: "Olá, passando pra saber se você viu meu e-mail.\n\nEm 15 minutos mostramos o que está tirando clientes da {empresa} no Google e no Instagram, e o que dá pra ajustar primeiro. Sem custo.\n\nSe fizer sentido, é só responder este e-mail com um horário bom pra você.\n\nAbraço,\nMilena | Zenite Marketing",
   },
 ];
+
+const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Palavras que aparecem depois de "é a/o" e não são nome de gente. */
+const NOT_NAMES = new Set(
+  "dona dono responsavel recepcao secretaria funcionaria funcionario atendente milena zenite ela ele eu quem mae pai filha filho esposa marido socia socio gerente proprietaria proprietario professora professor coordenadora coordenador diretora diretor engano numero outra outro pessoa escola empresa loja clinica mesma mesmo propria proprio".split(" "),
+);
+
+/**
+ * A pessoa corrigiu o nome? ("não é a Monica, é a Laura", "meu nome é Laura", "número errado").
+ * `denied`: negou ser quem a gente chamou. `name`: nome que ela disse (só confia em "é a X" solto se ela negou antes).
+ */
+export function detectNameCorrection(text: string, known: string | null | undefined): { denied: boolean; name: string | null } {
+  const knownFirst = strip(firstName(known));
+  const plain = strip(text);
+  const denied =
+    (Boolean(knownFirst) && new RegExp(`n[aã]o\\s+(?:e|eh|sou|se\\s+chama|tem)\\s+(?:a\\s+|o\\s+|nenhuma?\\s+)?${escapeRe(knownFirst)}(?![a-z])`).test(plain)) ||
+    /numero errado|\bengano\b/.test(plain);
+  const strong = /(?:meu nome (?:é|e|eh)|me chamo|aqui (?:é|e|eh)(?: a| o)?|quem fala (?:é|e|eh)(?: a| o)?|\bsou (?:a|o))\s+([A-Za-zÀ-ÿ]{2,})/gi;
+  const weak = /(?:^|[\s,.!?/])(?:é|e|eh)\s+(?:a|o)\s+([A-Za-zÀ-ÿ]{2,})/gi;
+  const pick = (re: RegExp) => {
+    for (const m of text.matchAll(re)) {
+      const word = strip(m[1] ?? "");
+      if (word && word !== knownFirst && !NOT_NAMES.has(word)) return firstName(m[1]);
+    }
+    return null;
+  };
+  return { denied, name: pick(strong) ?? (denied ? pick(weak) : null) };
+}
+
+/** Troca um primeiro nome já escrito na mensagem por outro; sem nome novo, tira o nome (e a vírgula). */
+export function swapName(message: string, oldFirst: string, newFirst: string | null): string {
+  if (!oldFirst) return message;
+  const re = new RegExp(`(?<![\\p{L}])${escapeRe(oldFirst)}(?![\\p{L}])`, "giu");
+  return newFirst ? message.replace(re, newFirst) : fillName(message.replace(re, "{nome}"), "");
+}
