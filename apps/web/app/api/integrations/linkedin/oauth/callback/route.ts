@@ -60,6 +60,10 @@ export async function GET(request: Request) {
 
   try {
     const token = await exchangeLinkedInCodeForToken(code);
+    // Quem conectou a página também vira opção de marcação nos posts (sem travar a conexão se falhar).
+    await fetchLinkedInMe(token.access_token)
+      .then((me) => prisma.linkedInMemberTag.upsert({ where: { agencyId_personUrn: { agencyId: verified.agencyId, personUrn: me.urn } }, create: { agencyId: verified.agencyId, personUrn: me.urn, name: me.name }, update: { name: me.name } }))
+      .catch(() => null);
     const response = back(clientId, { social: "choose-linkedin" });
     response.cookies.set(
       LINKEDIN_OAUTH_PENDING_COOKIE,

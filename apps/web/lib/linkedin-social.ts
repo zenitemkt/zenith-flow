@@ -10,7 +10,8 @@ import { getAppBaseUrl } from "@/lib/meta-ads";
 const LINKEDIN_VERSION = "202601"; // formato YYYYMM exigido no header LinkedIn-Version
 const API = "https://api.linkedin.com/rest";
 
-export const LINKEDIN_SOCIAL_SCOPES = ["w_organization_social", "r_organization_social", "rw_organization_admin"] as const;
+// r_basicprofile: quem conecta a página já fica salvo como opção de marcação (@) nos posts.
+export const LINKEDIN_SOCIAL_SCOPES = ["w_organization_social", "r_organization_social", "rw_organization_admin", "r_basicprofile"] as const;
 
 function requireEnv(name: "LINKEDIN_CLIENT_ID" | "LINKEDIN_CLIENT_SECRET"): string {
   const value = process.env[name];
@@ -217,7 +218,8 @@ export function buildLinkedInMemberAuthorizeUrl(state: string): string {
   url.searchParams.set("client_id", requireEnv("LINKEDIN_CLIENT_ID"));
   url.searchParams.set("redirect_uri", getLinkedInOAuthRedirectUri());
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", "r_basicprofile");
+  // Mesmos escopos da conexão da página: reautorizar com menos escopos não pode atrapalhar o token dela.
+  url.searchParams.set("scope", LINKEDIN_SOCIAL_SCOPES.join(" "));
   return url.toString();
 }
 
