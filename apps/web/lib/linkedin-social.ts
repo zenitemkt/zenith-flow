@@ -205,7 +205,8 @@ export function toLinkedInCommentary(caption: string): string {
     .split(MENTION_RE)
     .map((part, i) =>
       i % 2
-        ? part
+        ? // Na menção, nome e URN também escapam os reservados (URN com "_" quebra o post inteiro em texto cru).
+          part.replace(/^@\[([^\]]*)\]\(([^)]*)\)$/, (_m, name: string, urn: string) => `@[${name.replace(/[|{}@<>#\\*_~]/g, "\\$&")}](${urn.replace(/[|{}@<>#\\*_~]/g, "\\$&")})`)
         : part.replace(/#([\p{L}\p{N}_]+)|[|{}@[\]()<>#\\*_~]/gu, (m, tag?: string) => (tag ? `{hashtag|\\#|${tag.replace(/_/g, "\\_")}}` : `\\${m}`)),
     )
     .join("");
