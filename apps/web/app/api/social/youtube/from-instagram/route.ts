@@ -47,8 +47,18 @@ export async function GET(request: Request) {
   try {
     const videos = await listInstagramVideos(loaded.igUserId, loaded.token);
     const done = await prisma.auditLog.findMany({ where: { agencyId: loaded.agencyId, action: REPOST_AUDIT_ACTION, resourceType: "client", resourceId: loaded.clientId }, select: { metadata: true } });
+    // Agendamento apagado (todos os posts da peça cancelados) não conta como "já enviado".
+    const itemIds = done.map((d) => (d.metadata as { contentItemId?: string } | null)?.contentItemId).filter((id): id is string => Boolean(id));
+    const alive = new Set(
+      (await prisma.socialPost.findMany({ where: { contentItemId: { in: itemIds }, status: { not: "CANCELED" } }, select: { contentItemId: true } })).map((p) => p.contentItemId),
+    );
     const sent = (platform: Target) =>
-      new Set(done.map((d) => d.metadata as { mediaId?: string; platform?: string } | null).filter((m) => m?.mediaId && (m.platform ?? "YOUTUBE") === platform).map((m) => m!.mediaId));
+      new Set(
+        done
+          .map((d) => d.metadata as { mediaId?: string; platform?: string; contentItemId?: string } | null)
+          .filter((m) => m?.mediaId && (m.platform ?? "YOUTUBE") === platform && (!m.contentItemId || alive.has(m.contentItemId)))
+          .map((m) => m!.mediaId),
+      );
     const onYouTube = sent("YOUTUBE");
     const onLinkedIn = sent("LINKEDIN");
     // Também marca o que foi publicado no YouTube por fora do portal (mesmo texto, data próxima).

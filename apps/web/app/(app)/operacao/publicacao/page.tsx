@@ -7,6 +7,7 @@ import { isClientRole } from "@/lib/rbac";
 import { loadQuickPostClients } from "@/lib/quick-post-clients";
 import { RepostInstagramPanel } from "./RepostInstagramPanel";
 import { RescheduleSocialPostButton } from "@/components/RescheduleSocialPostButton";
+import { CancelSocialPostButton } from "@/components/CancelSocialPostButton";
 import { PublishNowPanel } from "./PublishNowPanel";
 import { getHiddenClientIds, visibleByClientWhere, visibleClientWhere } from "@/lib/client-access";
 
@@ -109,6 +110,9 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
               publishAtISO={post.publishAt.toISOString()}
               label={`${LABEL[post.platform]} · ${FORMAT_LABEL[post.format]} — ${title} (${post.client.name}) · estava para ${fmt(post.publishAt)}`}
             />
+          )}
+          {(post.status === "FAILED" || post.status === "SCHEDULED") && (
+            <CancelSocialPostButton postId={post.id} label={`${LABEL[post.platform]}: ${title} (${fmt(post.publishAt)})`} />
           )}
           {post.permalink && (
             <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#101828] hover:underline">
