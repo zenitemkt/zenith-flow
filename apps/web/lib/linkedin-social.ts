@@ -161,6 +161,74 @@ async function uploadLinkedInImage(organizationUrn: string, token: string, image
   return init.value.image;
 }
 
+/** Vídeo: initializeUpload → PUT de cada pedaço (guarda o ETag) → finalizeUpload → espera ficar AVAILABLE. */
+async function uploadLinkedInVideo(organizationUrn: string, token: string, videoUrl: string): Promise<string> {
+  const source = await fetch(videoUrl);
+  if (!source.ok) throw new Error("Não foi possível baixar o vídeo para enviar ao LinkedIn.");
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  const init = await restRequest<{ value: { video: string; uploadToken?: string; uploadInstructions: { uploadUrl: string; firstByte: number; lastByte: number }[] } }>("/videos?action=initializeUpload", token, {
+    method: "POST",
+    body: { initializeUploadRequest: { owner: organizationUrn, fileSizeBytes: bytes.byteLength, uploadCaptions: false, uploadThumbnail: false } },
+  });
+  const partIds: string[] = [];
+  for (const part of init.value.uploadInstructions) {
+    const put = await fetch(part.uploadUrl, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes.slice(part.firstByte, part.lastByte + 1) });
+    const etag = put.headers.get("etag");
+    if (!put.ok || !etag) throw new Error("O LinkedIn recusou o envio do vídeo.");
+    partIds.push(etag);
+  }
+  await restRequest("/videos?action=finalizeUpload", token, {
+    method: "POST",
+    body: { finalizeUploadRequest: { video: init.value.video, uploadToken: init.value.uploadToken ?? "", uploadedPartIds: partIds } },
+  });
+  // O post só pode sair com o vídeo processado.
+  for (let i = 0; i < 40; i++) {
+    const status = await restRequest<{ status?: string }>(`/videos/${encodeURIComponent(init.value.video)}`, token).catch(() => null);
+    if (status?.status === "AVAILABLE") return init.value.video;
+    if (status?.status === "PROCESSING_FAILED") throw new Error("O LinkedIn não conseguiu processar o vídeo.");
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+  return init.value.video;
+}
+
+/** Menção no texto do post: `@[Nome](urn:li:person:xxx)` (formato "little text" do LinkedIn). */
+export const linkedinMention = (name: string, urn: string) => `@[${name.replace(/[[\]()]/g, "")}](${urn})`;
+const MENTION_RE = /(@\[[^\]\n]{1,100}\]\(urn:li:(?:person|organization):[A-Za-z0-9_-]+\))/;
+
+/**
+ * Legenda → "little text" do LinkedIn: escapa os caracteres reservados (senão o texto some depois de um
+ * parêntese), vira #hashtag no formato próprio e mantém as menções intactas.
+ */
+export function toLinkedInCommentary(caption: string): string {
+  return caption
+    .split(MENTION_RE)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/#([\p{L}\p{N}_]+)|[|{}@[\]()<>#\\*_~]/gu, (m, tag?: string) => (tag ? `{hashtag|\\#|${tag.replace(/_/g, "\\_")}}` : `\\${m}`)),
+    )
+    .join("");
+}
+
+/** Escopo mínimo pra pessoa (sócio) autorizar o próprio perfil e virar opção de marcação. */
+export function buildLinkedInMemberAuthorizeUrl(state: string): string {
+  const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("client_id", requireEnv("LINKEDIN_CLIENT_ID"));
+  url.searchParams.set("redirect_uri", getLinkedInOAuthRedirectUri());
+  url.searchParams.set("state", state);
+  url.searchParams.set("scope", "r_basicprofile");
+  return url.toString();
+}
+
+/** Quem autorizou: id (vira urn:li:person) e nome como aparece no LinkedIn. */
+export async function fetchLinkedInMe(token: string): Promise<{ urn: string; name: string }> {
+  const response = await fetch("https://api.linkedin.com/v2/me", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  const body = (await response.json().catch(() => null)) as { id?: string; localizedFirstName?: string; localizedLastName?: string } | null;
+  if (!response.ok || !body?.id) throw new LinkedInApiError(linkedinErrorMessage(body), response.status, body);
+  return { urn: `urn:li:person:${body.id}`, name: [body.localizedFirstName, body.localizedLastName].filter(Boolean).join(" ").trim() || "Perfil do LinkedIn" };
+}
+
 /**
  * Publica no feed da Organization (Página de empresa). Suporta texto puro ou
  * texto + uma imagem. Vídeo e carrossel de várias imagens ainda não — o
@@ -174,10 +242,10 @@ export async function publishToLinkedInOrganization(input: {
   media: LinkedInPublishMedia[];
 }): Promise<LinkedInPublishResult> {
   const { organizationUrn, token, caption, media } = input;
-  if (media.length > 1) throw new Error("O LinkedIn ainda só publica texto ou uma imagem por post neste sistema, não várias.");
-  if (media.length === 1 && media[0]!.isVideo) throw new Error("Publicação de vídeo no LinkedIn ainda não está disponível neste sistema.");
+  if (media.length > 1) throw new Error("O LinkedIn ainda só publica texto, uma imagem ou um vídeo por post neste sistema, não vários.");
 
-  const content = media.length === 1 ? { media: { id: await uploadLinkedInImage(organizationUrn, token, media[0]!.url) } } : undefined;
+  const one = media[0];
+  const content = one ? { media: { id: one.isVideo ? await uploadLinkedInVideo(organizationUrn, token, one.url) : await uploadLinkedInImage(organizationUrn, token, one.url) } } : undefined;
 
   const response = await fetch(`${API}/posts`, {
     method: "POST",
@@ -189,7 +257,7 @@ export async function publishToLinkedInOrganization(input: {
     },
     body: JSON.stringify({
       author: organizationUrn,
-      commentary: caption,
+      commentary: toLinkedInCommentary(caption),
       visibility: "PUBLIC",
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
       lifecycleState: "PUBLISHED",

@@ -168,6 +168,7 @@ model Agency {
   instagramFlowSessions         InstagramFlowSession[]
   metaLeadEvents                MetaLeadEvent[]
   socialPosts                   SocialPost[]
+  linkedInMemberTags            LinkedInMemberTag[]
   onboardingTemplates           OnboardingTemplate[]
   projects                      Project[]
   recurringTaskTemplates        RecurringTaskTemplate[]
@@ -4463,4 +4464,18 @@ model ClientSignup {
 
   @@index([agencyId, status])
   @@map("client_signup")
+}
+
+/// Pessoa (ex.: sócio) que autorizou o próprio perfil do LinkedIn uma vez: fica salva pra ser marcada (@menção) nos posts da página.
+model LinkedInMemberTag {
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  personUrn String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([agencyId, personUrn])
+  @@map("linkedin_member_tag")
 }

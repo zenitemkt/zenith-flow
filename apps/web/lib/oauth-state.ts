@@ -63,3 +63,23 @@ export function verifyOAuthState(
     return null;
   }
 }
+
+/** Link assinado de vida longa (ex.: convite pro sócio autorizar o LinkedIn sem login no portal). */
+export function createSignedLink(agencyId: string, purpose: string, ttlMs: number): string {
+  const payloadB64 = Buffer.from(JSON.stringify({ agencyId, purpose, exp: Date.now() + ttlMs }), "utf8").toString("base64url");
+  return `${payloadB64}.${sign(payloadB64)}`;
+}
+
+export function verifySignedLink(token: string | null | undefined, purpose: string): string | null {
+  const [payloadB64, signature] = (token ?? "").split(".");
+  if (!payloadB64 || !signature) return null;
+  const a = Buffer.from(signature);
+  const b = Buffer.from(sign(payloadB64));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as { agencyId?: unknown; purpose?: unknown; exp?: unknown };
+    return typeof p.agencyId === "string" && p.purpose === purpose && typeof p.exp === "number" && p.exp > Date.now() ? p.agencyId : null;
+  } catch {
+    return null;
+  }
+}

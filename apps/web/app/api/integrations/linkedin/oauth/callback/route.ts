@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@zenite-mkt/db";
 import { verifyOAuthState } from "@/lib/oauth-state";
-import { exchangeLinkedInCodeForToken } from "@/lib/linkedin-social";
+import { exchangeLinkedInCodeForToken, fetchLinkedInMe } from "@/lib/linkedin-social";
 import { LINKEDIN_OAUTH_PENDING_COOKIE, LINKEDIN_OAUTH_PENDING_TTL_SECONDS, encodeLinkedInOAuthPending } from "@/lib/linkedin-oauth-pending";
 
 /**
@@ -22,6 +22,30 @@ export async function GET(request: Request) {
     for (const [k, v] of Object.entries(params)) target.searchParams.set(k, v);
     return NextResponse.redirect(target);
   };
+
+  if (verified?.extra.flow === "linkedin-member") {
+    // Sócio autorizou o próprio perfil: salva como opção de marcação nos posts da página.
+    const page = (title: string, text: string, status = 200) =>
+      new NextResponse(
+        `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#FFF7F3"><div style="max-width:420px;padding:32px;background:#fff;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0001"><h1 style="color:#F84C12;font-size:22px">${title}</h1><p style="color:#344054">${text}</p></div></body></html>`,
+        { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    if (linkedinError || !code) return page("Autorização cancelada", "Nada foi salvo. Se quiser, abra o link de novo e autorize.", 400);
+    try {
+      const token = await exchangeLinkedInCodeForToken(code);
+      const me = await fetchLinkedInMe(token.access_token);
+      await prisma.linkedInMemberTag.upsert({
+        where: { agencyId_personUrn: { agencyId: verified.agencyId, personUrn: me.urn } },
+        create: { agencyId: verified.agencyId, personUrn: me.urn, name: me.name },
+        update: { name: me.name },
+      });
+      const safe = me.name.replace(/[<>&"]/g, "");
+      return page("Perfil salvo!", `Pronto, ${safe}. Seu perfil do LinkedIn já pode ser marcado nas publicações da Zenite. Pode fechar esta página.`);
+    } catch (error) {
+      console.error("linkedin_member_auth_failed", error instanceof Error ? error.message : error);
+      return page("Não deu certo", "O LinkedIn não liberou os dados do perfil. Tente de novo em alguns minutos.", 502);
+    }
+  }
 
   if (!verified || verified.extra.flow !== "linkedin" || !verified.extra.clientId || !verified.extra.userId) {
     return NextResponse.redirect(new URL("/clientes?social=error&reason=invalid_state", request.url));

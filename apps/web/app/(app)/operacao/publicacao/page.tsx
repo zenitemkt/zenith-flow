@@ -69,7 +69,7 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
     }),
     prisma.client.findMany({
       where: {
-        AND: [visibleClientWhere(hidden), { socialConnections: { some: { platform: "INSTAGRAM", status: "ACTIVE" } } }, { socialConnections: { some: { platform: "YOUTUBE", status: "ACTIVE" } } }],
+        AND: [visibleClientWhere(hidden), { socialConnections: { some: { platform: "INSTAGRAM", status: "ACTIVE" } } }, { socialConnections: { some: { platform: { in: ["YOUTUBE", "LINKEDIN"] }, status: "ACTIVE" } } }],
         agencyId: membership.agencyId,
       },
       orderBy: { name: "asc" },

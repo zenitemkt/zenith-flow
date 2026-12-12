@@ -11,6 +11,9 @@ const PUBLIC_PATH_PREFIXES = [
   // Autocadastro de cliente (link com token, aprovado por admin depois).
   "/cadastro",
   "/api/cadastro",
+  // Sócio autoriza o próprio LinkedIn por link de convite (sem login no portal).
+  "/api/social/linkedin/member/start",
+  "/api/integrations/linkedin/oauth/callback",
   "/aprovar",
   "/pesquisa",
   "/pesquisa-interna",
