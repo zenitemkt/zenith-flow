@@ -124,3 +124,57 @@ export async function publishToYouTube(input: { token: string; title: string | n
   if (!video.id) throw new YouTubeApiError("O YouTube recebeu o vídeo, mas não devolveu o identificador.", 502);
   return { externalPostId: video.id, permalink: input.short ? `https://www.youtube.com/shorts/${video.id}` : `https://www.youtube.com/watch?v=${video.id}` };
 }
+
+export interface YouTubeUpload { title: string; description: string; publishedAt: string }
+
+/** Últimos envios do canal (playlist de uploads), pra reconhecer vídeo que já foi pro YouTube por fora do portal. */
+export async function listRecentYouTubeUploads(token: string, max = 100): Promise<YouTubeUpload[]> {
+  const headers = { Authorization: `Bearer ${token}` };
+  const ch = await fetch("https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true", { headers, cache: "no-store" });
+  if (!ch.ok) throw await errorFrom(ch);
+  const uploads = ((await ch.json()) as { items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }).items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) return [];
+  const out: YouTubeUpload[] = [];
+  let pageToken = "";
+  while (out.length < max) {
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+    url.search = new URLSearchParams({ part: "snippet", playlistId: uploads, maxResults: "50", ...(pageToken ? { pageToken } : {}) }).toString();
+    const r = await fetch(url, { headers, cache: "no-store" });
+    if (!r.ok) throw await errorFrom(r);
+    const body = (await r.json()) as { items?: { snippet?: { title?: string; description?: string; publishedAt?: string } }[]; nextPageToken?: string };
+    for (const it of body.items ?? []) out.push({ title: it.snippet?.title ?? "", description: it.snippet?.description ?? "", publishedAt: it.snippet?.publishedAt ?? "" });
+    if (!body.nextPageToken) break;
+    pageToken = body.nextPageToken;
+  }
+  return out;
+}
+
+const words = (text: string) =>
+  new Set(
+    text
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/#\w+/g, " ")
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4),
+  );
+
+/**
+ * O vídeo do Instagram já está no canal? Compara o texto (título/descrição do YouTube com a legenda) e a data
+ * (publicado no YouTube entre 2 dias antes e 60 dias depois do Instagram).
+ */
+export function matchesYouTubeUpload(ig: { caption: string; timestamp: string }, uploads: YouTubeUpload[]): boolean {
+  const caption = words(ig.caption);
+  if (caption.size < 2) return false;
+  const igAt = Date.parse(ig.timestamp);
+  return uploads.some((u) => {
+    const at = Date.parse(u.publishedAt);
+    if (Number.isFinite(igAt) && Number.isFinite(at) && (at < igAt - 2 * 86_400_000 || at > igAt + 60 * 86_400_000)) return false;
+    const title = [...words(u.title)];
+    if (title.length >= 2 && title.filter((w) => caption.has(w)).length / title.length >= 0.6) return true;
+    const desc = words(`${u.title} ${u.description}`);
+    const head = [...caption].slice(0, 25);
+    return head.length >= 4 && head.filter((w) => desc.has(w)).length / head.length >= 0.6;
+  });
+}

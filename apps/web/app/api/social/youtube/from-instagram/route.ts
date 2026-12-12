@@ -11,6 +11,7 @@ import { ensureSocialDriveFolders } from "@/lib/social-drive";
 import { REPOST_AUDIT_ACTION, getInstagramVideo, listInstagramVideos } from "@/lib/instagram-repost";
 import { CAPTION_MAX, ScheduleError, scheduleContentPosts } from "@/lib/social-scheduling";
 import { publishPostsNow } from "@/lib/social-publisher";
+import { listRecentYouTubeUploads, matchesYouTubeUpload, refreshYouTubeAccessToken } from "@/lib/youtube-social";
 
 export const maxDuration = 300;
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -28,7 +29,8 @@ async function load(clientId: string) {
   const instagram = connections.find((c) => c.platform === "INSTAGRAM");
   if (!instagram) return { error: NextResponse.json({ error: "Conecte o Instagram no perfil do cliente." }, { status: 400 }) } as const;
   if (!connections.some((c) => c.platform === "YOUTUBE")) return { error: NextResponse.json({ error: "Conecte o YouTube no perfil do cliente." }, { status: 400 }) } as const;
-  return { session, agencyId: membership.agencyId, clientId: client.id, igUserId: instagram.externalId, token: decryptSecret(instagram.accessTokenEnc) } as const;
+  const youtube = connections.find((c) => c.platform === "YOUTUBE")!;
+  return { session, agencyId: membership.agencyId, clientId: client.id, igUserId: instagram.externalId, token: decryptSecret(instagram.accessTokenEnc), youtubeRefreshEnc: youtube.accessTokenEnc } as const;
 }
 
 /** Lista os vídeos do Instagram e marca os que já foram para o YouTube. */
@@ -39,7 +41,14 @@ export async function GET(request: Request) {
     const videos = await listInstagramVideos(loaded.igUserId, loaded.token);
     const done = await prisma.auditLog.findMany({ where: { agencyId: loaded.agencyId, action: REPOST_AUDIT_ACTION, resourceType: "client", resourceId: loaded.clientId }, select: { metadata: true } });
     const reposted = new Set(done.map((d) => (d.metadata as { mediaId?: string } | null)?.mediaId).filter(Boolean));
-    return NextResponse.json({ videos: videos.map((v) => ({ ...v, reposted: reposted.has(v.id) })) });
+    // Também marca o que foi publicado no YouTube por fora do portal (mesmo texto, data próxima).
+    const uploads = await refreshYouTubeAccessToken(decryptSecret(loaded.youtubeRefreshEnc))
+      .then((t) => listRecentYouTubeUploads(t))
+      .catch((error) => {
+        console.error("youtube_uploads_list_failed", loaded.clientId, error instanceof Error ? error.message : error);
+        return [];
+      });
+    return NextResponse.json({ videos: videos.map((v) => ({ ...v, reposted: reposted.has(v.id) || matchesYouTubeUpload(v, uploads) })) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível ler o Instagram." }, { status: 502 });
   }
