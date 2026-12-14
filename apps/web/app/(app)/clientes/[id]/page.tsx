@@ -217,6 +217,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
+          {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#101828]">Health Score</h2>
@@ -277,6 +278,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               </div>
             )}
           </section>
+          )}
 
           {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
@@ -350,6 +352,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
           </section>
           )}
 
+          {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#101828]">Planos de retenção</h2>
@@ -394,7 +397,9 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               ))}
             </div>
           </section>
+          )}
 
+          {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <h2 className="mb-3 text-sm font-semibold text-[#101828]">Contatos</h2>
             <div className="flex flex-col gap-2">
@@ -407,8 +412,9 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               <AddContactForm clientId={client.id} />
             </div>
           </section>
+          )}
 
-          {latestRun && (
+          {!client.isAgencyOwn && latestRun && (
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
               <h2 className="mb-3 text-sm font-semibold text-[#101828]">Checklist de onboarding</h2>
               <OnboardingChecklist
@@ -422,11 +428,13 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
             </section>
           )}
 
+          {!client.isAgencyOwn && (
           <ClientPortalSection
             clientId={client.id}
             clientIsActive={Boolean(client.workspaceId)}
             members={portalMembers}
           />
+          )}
 
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <h2 className="mb-3 text-sm font-semibold text-[#101828]">Arquivos</h2>
@@ -446,6 +454,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
         </div>
 
         <div className="flex flex-col gap-6">
+          {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <div className="mb-3">
               <h2 className="text-sm font-semibold text-[#101828]">Histórico de negociações</h2>
@@ -507,6 +516,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               </div>
             )}
           </section>
+          )}
 
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <h2 className="mb-3 text-sm font-semibold text-[#101828]">Timeline</h2>
