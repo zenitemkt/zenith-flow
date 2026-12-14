@@ -18,7 +18,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "ZENITE MKT",
+  title: "ZENITE FLOW",
   description: "Agency Operating System",
 };
 

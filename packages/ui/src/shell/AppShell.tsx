@@ -113,7 +113,7 @@ export function AppShell({
         </button>
         <span className="flex items-center gap-2 text-sm font-semibold text-[#101828] dark:text-white">
           <img src="/logo-z.svg" alt="" aria-hidden className="h-6 w-6 rounded-md object-cover" />
-          ZENITE MKT
+          ZENITE FLOW
         </span>
       </header>
 

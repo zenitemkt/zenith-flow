@@ -30,7 +30,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         >
           Z
         </span>
-        <span className="text-sm font-semibold tracking-wide text-white">ZENITE MKT</span>
+        <span className="text-sm font-semibold tracking-wide text-white">ZENITE FLOW</span>
       </div>
 
       <div className="relative w-full max-w-sm">
