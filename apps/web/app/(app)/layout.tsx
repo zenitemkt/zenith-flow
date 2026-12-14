@@ -6,6 +6,8 @@ import { getCommercialPendencies } from "@/lib/commercial-pendencies";
 import { SocialPublishTicker } from "@/components/SocialPublishTicker";
 import { getDisabledAlertTypes, getSystemAlertSummary } from "@/lib/system-alerts";
 import { getHiddenClientIds } from "@/lib/client-access";
+import { imageUrl } from "@/lib/profile-images";
+import { prisma } from "@zenite-mkt/db";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { session, membership } = await requireSessionAndMembership();
@@ -22,10 +24,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect("/portal");
   }
 
+  const [me, agency] = await Promise.all([
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true, avatarKey: true } }),
+    prisma.agency.findUnique({ where: { id: membership.agencyId }, select: { logoKey: true } }),
+  ]);
   const currentUser = {
-    name: session.user.name,
+    name: me?.name ?? session.user.name,
     role: ROLE_LABELS[membership.role],
     workspace: membership.agency.name,
+    avatarUrl: imageUrl("/api/me/avatar", me?.avatarKey),
+    workspaceLogoUrl: imageUrl("/api/agency/logo", agency?.logoKey),
   };
 
   const [themePreference, memberships, commercialPendencies, systemAlerts] = await Promise.all([

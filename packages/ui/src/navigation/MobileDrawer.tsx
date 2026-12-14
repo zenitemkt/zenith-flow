@@ -18,6 +18,7 @@ export interface MobileDrawerProps {
   linkComponent?: ElementType;
   /** Nome da agência atual, exibido no seletor do cabeçalho. */
   workspace?: string;
+  workspaceLogoUrl?: string | null;
   /** Agências do usuário — 2+ habilita o seletor. */
   agencies?: { id: string; name: string }[];
   currentAgencyId?: string;
@@ -39,6 +40,7 @@ export function MobileDrawer({
   activePath,
   linkComponent,
   workspace,
+  workspaceLogoUrl,
   agencies,
   currentAgencyId,
   onSwitchAgency,
@@ -114,6 +116,7 @@ export function MobileDrawer({
           {workspace && (
             <AgencySwitcher
               workspace={workspace}
+              logoUrl={workspaceLogoUrl}
               agencies={agencies}
               currentAgencyId={currentAgencyId}
               onSwitchAgency={(agencies?.length ?? 0) > 1 ? onSwitchAgency : undefined}

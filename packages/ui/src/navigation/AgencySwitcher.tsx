@@ -5,6 +5,7 @@ import { Check, ChevronDown } from "lucide-react";
 
 export interface AgencySwitcherProps {
   workspace: string;
+  logoUrl?: string | null;
   textTransitionClass?: string;
   agencies?: { id: string; name: string }[];
   currentAgencyId?: string;
@@ -13,6 +14,7 @@ export interface AgencySwitcherProps {
 
 export function AgencySwitcher({
   workspace,
+  logoUrl,
   textTransitionClass = "",
   agencies,
   currentAgencyId,
@@ -47,9 +49,13 @@ export function AgencySwitcher({
         aria-label={`Agência atual: ${workspace}${onSwitchAgency ? " — trocar de agência" : ""}`}
         className={`flex w-full items-center gap-2 rounded-lg border border-[#343747] bg-[#232532] px-2 py-2 text-left hover:bg-[#2A2D3D] ${textTransitionClass}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-xs font-semibold text-[#FF2B00]">
-          {workspace.slice(0, 2).toUpperCase()}
-        </span>
+        {logoUrl ? (
+          <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+        ) : (
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-xs font-semibold text-[#FF2B00]">
+            {workspace.slice(0, 2).toUpperCase()}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#F9FAFB]">
           {workspace}
         </span>

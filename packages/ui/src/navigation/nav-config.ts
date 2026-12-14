@@ -210,6 +210,12 @@ export const navigationGroups: NavigationGroup[] = [
             comingSoon: false,
           },
           {
+            id: "settings-agency",
+            label: "Agência",
+            href: "/configuracoes/agencia",
+            comingSoon: false,
+          },
+          {
             id: "settings-account",
             label: "Minha conta",
             href: "/configuracoes/conta",

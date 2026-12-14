@@ -7,7 +7,7 @@ import { AppShell, navigationGroups, type AppNotifications, type ThemeMode } fro
 import { authClient } from "@/lib/auth-client";
 
 interface ShellProps {
-  currentUser: { name: string; role: string; workspace: string };
+  currentUser: { name: string; role: string; workspace: string; avatarUrl?: string | null; workspaceLogoUrl?: string | null };
   initialTheme?: ThemeMode;
   agencies: { id: string; name: string }[];
   currentAgencyId: string;

@@ -21,6 +21,8 @@ export interface SidebarProps {
     name: string;
     role: string;
     workspace: string;
+    avatarUrl?: string | null;
+    workspaceLogoUrl?: string | null;
   };
   onSignOut?: () => void;
   /** Agências do usuário — 2+ habilita o seletor no cabeçalho; 0/1 mantém o rótulo estático. */
@@ -142,7 +144,7 @@ function SidebarHeader({
   onTogglePin: () => void;
   Link: ElementType;
   textTransitionClass: string;
-  currentUser: { name: string; role: string; workspace: string };
+  currentUser: { name: string; role: string; workspace: string; avatarUrl?: string | null; workspaceLogoUrl?: string | null };
   agencies?: { id: string; name: string }[];
   currentAgencyId?: string;
   onSwitchAgency?: (agencyId: string) => void;
@@ -187,6 +189,7 @@ function SidebarHeader({
       {expanded && (
         <AgencySwitcher
           workspace={currentUser.workspace}
+          logoUrl={currentUser.workspaceLogoUrl}
           textTransitionClass={textTransitionClass}
           agencies={agencies}
           currentAgencyId={currentAgencyId}
@@ -315,7 +318,7 @@ function SidebarFooter({
   onSignOut,
 }: {
   expanded: boolean;
-  currentUser: { name: string; role: string; workspace: string };
+  currentUser: { name: string; role: string; workspace: string; avatarUrl?: string | null; workspaceLogoUrl?: string | null };
   textTransitionClass: string;
   onSignOut?: () => void;
 }) {
@@ -354,13 +357,17 @@ function SidebarFooter({
         className="mt-1 flex h-12 w-full min-w-[44px] items-center gap-2 rounded-lg px-2 hover:bg-[#232532]"
         aria-label={`Perfil de ${currentUser.name}`}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF1EC] text-xs font-semibold text-[#FF2B00]">
-          {currentUser.name
-            .split(" ")
-            .map((part) => part[0])
-            .slice(0, 2)
-            .join("")}
-        </span>
+        {currentUser.avatarUrl ? (
+          <img src={currentUser.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+        ) : (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF1EC] text-xs font-semibold text-[#FF2B00]">
+            {currentUser.name
+              .split(" ")
+              .map((part) => part[0])
+              .slice(0, 2)
+              .join("")}
+          </span>
+        )}
         {expanded && (
           <span className={`min-w-0 flex-1 text-left ${textTransitionClass}`}>
             <span className="block truncate text-sm font-semibold text-white">

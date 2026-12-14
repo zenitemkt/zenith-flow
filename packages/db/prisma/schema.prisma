@@ -38,6 +38,8 @@ model User {
   name            String
   email           String          @unique
   emailVerified   Boolean         @default(false)
+  /// Foto de perfil no R2 (menu lateral).
+  avatarKey       String?
   image           String?
   /// Tema da interface (pedido do usuário, 2026-09-11) — salvo na conta, não
   /// no navegador, pra valer em qualquer dispositivo em que a pessoa logar.
@@ -135,6 +137,8 @@ enum MembershipStatus {
 model Agency {
   id                          String    @id @default(cuid())
   name                        String
+  /// Logo da agência no R2 (aparece no seletor do menu lateral no lugar das iniciais).
+  logoKey                     String?
   slug                        String    @unique
   createdAt                   DateTime  @default(now())
   updatedAt                   DateTime  @updatedAt

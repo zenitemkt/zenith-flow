@@ -18,7 +18,7 @@ export interface AppShellProps {
   groups: NavigationGroup[];
   activePath: string;
   linkComponent?: ElementType;
-  currentUser?: { name: string; role: string; workspace: string };
+  currentUser?: { name: string; role: string; workspace: string; avatarUrl?: string | null; workspaceLogoUrl?: string | null };
   onSignOut?: () => void;
   /** Preferência de tema salva na conta — vinda do servidor, evita "flash" claro/escuro na primeira renderização. */
   initialTheme?: ThemeMode;
@@ -159,6 +159,7 @@ export function AppShell({
         activePath={activePath}
         linkComponent={linkComponent}
         workspace={currentUser?.workspace}
+        workspaceLogoUrl={currentUser?.workspaceLogoUrl}
         agencies={agencies}
         currentAgencyId={currentAgencyId}
         onSwitchAgency={onSwitchAgency}
