@@ -166,9 +166,14 @@ function ClientCard({ client, canDelete }: { client: ClientCardData; canDelete: 
 
         <div className="flex items-start justify-between gap-2">
           <Link href={`/clientes/${client.id}`} className="flex min-w-0 items-center gap-2 font-semibold text-[#101828] hover:underline">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${client.active ? "bg-[#16A36A]" : "bg-[#D94343]"}`} aria-hidden />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${client.isAgencyOwn ? "bg-[#FF2B00]" : client.active ? "bg-[#16A36A]" : "bg-[#D94343]"}`} aria-hidden />
             <span className="truncate">{client.name}</span>
           </Link>
+          {client.isAgencyOwn ? (
+            <span className="shrink-0 rounded-md bg-[#FFE8E0] px-2 py-0.5 text-[11px] font-semibold text-[#C2410C]" title="Cadastro da própria agência: fora dos números de clientes">
+              Agência
+            </span>
+          ) : (
           <span
             className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
               client.active ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#FEE4E2] text-[#B42318]"
@@ -176,6 +181,7 @@ function ClientCard({ client, canDelete }: { client: ClientCardData; canDelete: 
           >
             {client.active ? "Ativo" : "Inativo"}
           </span>
+          )}
         </div>
         <p className="mt-0.5 min-h-[18px] truncate text-xs text-[#667085]">{client.segment ?? "Ramo não informado"}</p>
 

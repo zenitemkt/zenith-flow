@@ -26,7 +26,7 @@ export default async function NpsPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.client.findMany({
-      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, status: { in: ["ATIVO", "REATIVADO"] } },
+      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false, status: { in: ["ATIVO", "REATIVADO"] } },
       include: { contacts: true },
       orderBy: { name: "asc" },
     }),

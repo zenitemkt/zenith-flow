@@ -38,6 +38,7 @@ export function ClientProfileHeader({
   contactLine,
   driveUrl,
   badges,
+  agencyProfile = false,
   actions,
   canEdit,
 }: {
@@ -54,6 +55,8 @@ export function ClientProfileHeader({
   contactLine: string;
   driveUrl: string | null;
   badges?: ReactNode;
+  /** Cadastro da própria agência (não é cliente): selo "Agência" no lugar do status. */
+  agencyProfile?: boolean;
   actions?: ReactNode;
   canEdit: boolean;
 }) {
@@ -152,8 +155,13 @@ export function ClientProfileHeader({
 
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${active ? "bg-[#16A36A]" : "bg-[#D94343]"}`} aria-hidden />
+            <span className={`h-2.5 w-2.5 rounded-full ${agencyProfile ? "bg-[#FF2B00]" : active ? "bg-[#16A36A]" : "bg-[#D94343]"}`} aria-hidden />
             <h1 className="text-xl font-bold tracking-[-0.01em] text-[#101828] sm:text-2xl">{name}</h1>
+            {agencyProfile ? (
+              <span className="rounded-md bg-[#FFE8E0] px-2 py-0.5 text-xs font-semibold text-[#C2410C]" title="Cadastro da própria agência: fica fora dos números de clientes (ativos, churn, NPS, cohort)">
+                Agência
+              </span>
+            ) : (
             <span
               className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                 active ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#FEE4E2] text-[#B42318]"
@@ -162,6 +170,7 @@ export function ClientProfileHeader({
             >
               {active ? "Ativo" : "Inativo"} · {statusLabel}
             </span>
+            )}
             {badges}
           </div>
           <p className="text-sm text-[#667085]">{segment ?? "Ramo de atuação não informado"}</p>

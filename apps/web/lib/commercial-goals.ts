@@ -59,7 +59,7 @@ async function computeActual(agencyId: string, metric: GoalMetric, start: Date, 
     case "NEW_CLIENTS": {
       // Primeira vez que o cliente entrou em ONBOARDING/ATIVO — reativação não conta como cliente novo.
       const clients = await prisma.client.findMany({
-        where: { AND: [visibleClientWhere(hidden)], agencyId },
+        where: { AND: [visibleClientWhere(hidden)], agencyId, isAgencyOwn: false },
         select: {
           statusHistory: {
             where: { toStatus: { in: ["ONBOARDING", "ATIVO"] } },
@@ -77,7 +77,7 @@ async function computeActual(agencyId: string, metric: GoalMetric, start: Date, 
     case "ACTIVE_CLIENTS": {
       // Status de cada cliente no instante `until`, reconstruído pelo histórico.
       const clients = await prisma.client.findMany({
-        where: { AND: [visibleClientWhere(hidden)], agencyId, createdAt: { lt: until } },
+        where: { AND: [visibleClientWhere(hidden)], agencyId, isAgencyOwn: false, createdAt: { lt: until } },
         select: {
           status: true,
           statusHistory: { where: { createdAt: { lt: until } }, orderBy: { createdAt: "desc" }, take: 1, select: { toStatus: true } },

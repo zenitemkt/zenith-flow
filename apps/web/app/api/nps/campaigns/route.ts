@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   }
 
   const clients = await prisma.client.findMany({
-    where: { id: { in: clientIds }, agencyId: membership.agencyId },
+    where: { id: { in: clientIds }, agencyId: membership.agencyId, isAgencyOwn: false },
     include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] } },
   });
 

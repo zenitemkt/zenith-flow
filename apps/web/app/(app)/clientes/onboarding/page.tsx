@@ -30,7 +30,7 @@ export default async function ClientsOnboardingPage() {
   const hidden = await getHiddenClientIds(membership.agencyId, session.user.id);
 
   const clients = await prisma.client.findMany({
-    where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId },
+    where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false },
     include: {
       onboardingRuns: {
         orderBy: { startedAt: "desc" },

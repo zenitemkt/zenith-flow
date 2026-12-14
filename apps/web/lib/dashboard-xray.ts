@@ -102,7 +102,7 @@ export async function getXrayDashboard(agencyId: string, hidden: string[] = []) 
     agencyMembers,
     contentByStatus,
   ] = await Promise.all([
-    prisma.client.groupBy({ by: ["status"], where: { AND: [visibleClientWhere(hidden)], agencyId }, _count: true }),
+    prisma.client.groupBy({ by: ["status"], where: { AND: [visibleClientWhere(hidden)], agencyId, isAgencyOwn: false }, _count: true }),
     prisma.healthScoreSnapshot.findMany({
       where: { AND: [visibleByClientWhere(hidden)], agencyId },
       orderBy: { createdAt: "desc" },
@@ -168,7 +168,7 @@ export async function getXrayDashboard(agencyId: string, hidden: string[] = []) 
       _sum: { amountCents: true },
     }),
     prisma.client.findMany({
-      where: { AND: [visibleClientWhere(hidden)], agencyId },
+      where: { AND: [visibleClientWhere(hidden)], agencyId, isAgencyOwn: false },
       select: { statusHistory: { select: { toStatus: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
     }),
     prisma.employee.groupBy({ by: ["status"], where: { agencyId }, _count: true }),

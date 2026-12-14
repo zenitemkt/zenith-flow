@@ -14,7 +14,7 @@ export default async function ChurnRiskPage() {
 
   const [clients, snapshots, activePlans] = await Promise.all([
     prisma.client.findMany({
-      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, status: { in: ["ATIVO", "REATIVADO"] } },
+      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false, status: { in: ["ATIVO", "REATIVADO"] } },
       orderBy: { name: "asc" },
     }),
     prisma.churnRiskSnapshot.findMany({

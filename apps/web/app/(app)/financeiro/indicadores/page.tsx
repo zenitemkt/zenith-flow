@@ -33,7 +33,7 @@ export default async function IndicadoresPage() {
       _sum: { amountCents: true },
     }),
     prisma.client.findMany({
-      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId },
+      where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false },
       select: { statusHistory: { select: { toStatus: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
     }),
   ]);

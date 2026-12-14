@@ -64,7 +64,7 @@ export async function fetchMarketingRows(agencyId: string, filters: MarketingFil
 
   if (filters.clientStatuses.length > 0) {
     const clients = await prisma.client.findMany({
-      where: { AND: [visibleClientWhere(hidden)],
+      where: { AND: [visibleClientWhere(hidden)], isAgencyOwn: false,
         agencyId,
         status: { in: filters.clientStatuses },
         ...(filters.stageIds.length > 0

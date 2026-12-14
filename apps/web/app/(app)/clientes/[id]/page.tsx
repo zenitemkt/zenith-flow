@@ -154,17 +154,18 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
             .join(" · ") || "CNPJ, e-mail, telefone e WhatsApp ainda não cadastrados"
         }
         driveUrl={client.driveUrl}
+        agencyProfile={client.isAgencyOwn}
         canEdit
         badges={
           <>
-            {latestHealthScore && (
+            {!client.isAgencyOwn && latestHealthScore && (
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${HEALTH_BAND_BADGE_CLASS[bandForScore(latestHealthScore.score)]}`}
               >
                 Health {latestHealthScore.score} · {HEALTH_BAND_LABELS[bandForScore(latestHealthScore.score)]}
               </span>
             )}
-            {latestChurnRisk && (
+            {!client.isAgencyOwn && latestChurnRisk && (
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CHURN_BAND_BADGE_CLASS[latestChurnRisk.band]}`}>
                 Risco de churn: {CHURN_BAND_LABELS[latestChurnRisk.band]}
               </span>
@@ -179,7 +180,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
             >
               {client._count.contentItems} peça{client._count.contentItems === 1 ? "" : "s"} em Operação
             </Link>
-            <StatusActions clientId={client.id} options={CLIENT_STATUS_TRANSITIONS[client.status]} />
+            {!client.isAgencyOwn && <StatusActions clientId={client.id} options={CLIENT_STATUS_TRANSITIONS[client.status]} />}
             <EditClientButton
               clientId={client.id}
               initialValues={{
@@ -196,7 +197,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               hasAvatar={Boolean(client.avatarKey)}
               hasBanner={Boolean(client.bannerKey)}
             />
-            {canManageTeam(membership.role) && <DeleteRecordButton endpoint={`/api/clients/${client.id}`} recordName={client.name} entityLabel="Cliente" warning="Contatos, portal e dados operacionais ou financeiros dependentes serão removidos; propostas e negociações comerciais serão preservadas sem o vínculo." redirectTo="/clientes/carteira" variant="button" />}
+            {canManageTeam(membership.role) && !client.isAgencyOwn && <DeleteRecordButton endpoint={`/api/clients/${client.id}`} recordName={client.name} entityLabel="Cliente" warning="Contatos, portal e dados operacionais ou financeiros dependentes serão removidos; propostas e negociações comerciais serão preservadas sem o vínculo." redirectTo="/clientes/carteira" variant="button" />}
           </>
         }
       />
@@ -277,6 +278,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
             )}
           </section>
 
+          {!client.isAgencyOwn && (
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#101828]">Risco de churn</h2>
@@ -346,6 +348,7 @@ export default async function ClientProfilePage({ params, searchParams }: PagePr
               </div>
             )}
           </section>
+          )}
 
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
             <div className="mb-3 flex items-center justify-between">

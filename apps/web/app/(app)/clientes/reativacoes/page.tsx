@@ -13,7 +13,7 @@ export default async function ReativacoesPage() {
   const hidden = await getHiddenClientIds(membership.agencyId, session.user.id);
 
   const clients = await prisma.client.findMany({
-    where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, status: "ENCERRADO" },
+    where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false, status: "ENCERRADO" },
     include: {
       statusHistory: { orderBy: { createdAt: "desc" } },
       notes: { orderBy: { createdAt: "desc" }, take: 1 },

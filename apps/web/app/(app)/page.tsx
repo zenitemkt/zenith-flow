@@ -131,7 +131,7 @@ export default async function HomePage() {
       },
       select: { completedAt: true },
     }),
-    prisma.client.count({ where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, status: "ATIVO" } }),
+    prisma.client.count({ where: { AND: [visibleClientWhere(hidden)], agencyId: membership.agencyId, isAgencyOwn: false, status: "ATIVO" } }),
     prisma.financeEntry.aggregate({
       where: { AND: [zeniteOnly], agencyId: membership.agencyId, type: "RECEITA", status: { in: ["PREVISTO", "PENDENTE", "VENCIDO"] } },
       _sum: { amountCents: true },
