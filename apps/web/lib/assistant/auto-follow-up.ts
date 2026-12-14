@@ -45,6 +45,8 @@ async function findFollowUpCandidates(): Promise<FollowUpCandidate[]> {
         AND m."createdAt" < NOW() - INTERVAL '22 hours'
         -- Prospecção que ainda não respondeu: o follow-up é manual, na rotina da manhã (tela de Prospecção).
         AND (c."prospectId" IS NULL OR c."leadId" IS NOT NULL)
+        -- Lead frio que a gente chamou (prospecção V1/V2) e nunca respondeu: sem retomada automática nenhuma.
+        AND (c."lastInboundAt" IS NOT NULL OR (c."prospectId" IS NULL AND c."outreachProspectId" IS NULL))
     `,
   );
   return rows;
