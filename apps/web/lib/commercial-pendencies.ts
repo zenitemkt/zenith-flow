@@ -74,6 +74,9 @@ function ageLabel(date: Date, now: Date) {
  * na página dedicada de Pendências, nunca em `getCommercialPendencies` puro
  * (chamado em TODA página pelo layout, pro sino de notificação).
  */
+/** Chave de "Limpar": id + data do item, pra voltar sozinho se o lead/proposta andar. */
+export const pendingItemKey = (item: { id: string; occurredAt: string }) => `${item.id}@${item.occurredAt}`;
+
 export async function refreshCommercialAlerts(agencyId: string): Promise<void> {
   await syncCommercialAlerts(agencyId);
 }
@@ -86,7 +89,7 @@ export async function refreshCommercialAlerts(agencyId: string): Promise<void> {
  */
 export async function computeCommercialPendencies(agencyId: string, hidden: string[] = []): Promise<CommercialPendencies> {
   const now = new Date();
-  const [opportunities, proposals, alerts] = await Promise.all([
+  const [opportunities, proposals, alerts, dismissals] = await Promise.all([
     prisma.opportunity.findMany({
       where: { AND: [visibleByOptionalClientWhere(hidden)], agencyId, status: "OPEN" },
       select: {
@@ -118,6 +121,7 @@ export async function computeCommercialPendencies(agencyId: string, hidden: stri
       where: { agencyId, status: "OPEN" },
       select: { id: true, leadId: true, type: true, title: true, detail: true, detectedAt: true },
     }),
+    prisma.commercialPendingDismissal.findMany({ where: { agencyId }, select: { itemKey: true } }),
   ]);
 
   const items: CommercialPendingItem[] = [];
@@ -176,6 +180,12 @@ export async function computeCommercialPendencies(agencyId: string, hidden: stri
       occurredAt: alert.detectedAt.toISOString(),
     });
   }
+
+  // Itens que alguém limpou da lista (voltam se a situação mudar, porque a chave leva a data do item).
+  const dismissed = new Set(dismissals.map((d) => d.itemKey));
+  const kept = items.filter((item) => !dismissed.has(pendingItemKey(item)));
+  items.length = 0;
+  items.push(...kept);
 
   items.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || b.occurredAt.localeCompare(a.occurredAt));
   const summary = {

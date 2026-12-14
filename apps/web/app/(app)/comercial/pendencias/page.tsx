@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertCircle, Clock3, Eye, Sparkles } from "lucide-react";
 import { requireSessionAndMembership } from "@/lib/session";
-import { computeCommercialPendencies, refreshCommercialAlerts, type CommercialPendingItem, type CommercialPendingPriority } from "@/lib/commercial-pendencies";
+import { computeCommercialPendencies, pendingItemKey, refreshCommercialAlerts, type CommercialPendingItem, type CommercialPendingPriority } from "@/lib/commercial-pendencies";
 import { AlertActions } from "./AlertActions";
+import { DismissButton } from "./DismissButton";
 import { getHiddenClientIds } from "@/lib/client-access";
 
 const SECTIONS: { priority: CommercialPendingPriority; title: string; subtitle: string }[] = [
@@ -26,7 +27,10 @@ function PendingCard({ item }: { item: CommercialPendingItem }) {
       {item.alertId ? (
         <AlertActions alertId={item.alertId} />
       ) : (
-        <Link href={item.href} className="shrink-0 text-xs font-semibold text-[#FF2B00]">Abrir →</Link>
+        <div className="flex shrink-0 items-center gap-3">
+          <DismissButton itemKey={pendingItemKey(item)} />
+          <Link href={item.href} className="text-xs font-semibold text-[#FF2B00]">Abrir →</Link>
+        </div>
       )}
     </div>
   );

@@ -174,6 +174,7 @@ model Agency {
   socialPosts                   SocialPost[]
   linkedInMemberTags            LinkedInMemberTag[]
   freelancers                   Freelancer[]
+  pendingDismissals             CommercialPendingDismissal[]
   freelancerJobs                FreelancerJob[]
   freelancerPayments            FreelancerPayment[]
   onboardingTemplates           OnboardingTemplate[]
@@ -4559,4 +4560,17 @@ model FreelancerPayment {
 
   @@index([freelancerId])
   @@map("freelancer_payment")
+}
+
+/// "Limpar" numa pendência comercial: some da lista até a situação mudar (a chave leva a data do item).
+model CommercialPendingDismissal {
+  id          String   @id @default(cuid())
+  agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  itemKey     String
+  userId      String?
+  dismissedAt DateTime @default(now())
+
+  @@unique([agencyId, itemKey])
+  @@map("commercial_pending_dismissal")
 }
