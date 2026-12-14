@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { brl } from "@/lib/freelancers";
-import { EMPTY_FREELANCER, FreelancerForm, Stars, type FreelancerFields } from "./FreelancerForm";
+import { EMPTY_FREELANCER, FreelancerForm, Stars, type FreelancerFields, type FreelancerOptions } from "./FreelancerForm";
 
 export interface FreelancerRow extends FreelancerFields {
   id: string;
@@ -25,7 +25,7 @@ export const waLink = (phone: string) => {
   return d ? `https://wa.me/${d.length <= 11 ? `55${d}` : d}` : null;
 };
 
-export function FreelancersBoard({ freelancers, canDelete }: { freelancers: FreelancerRow[]; canDelete: boolean }) {
+export function FreelancersBoard({ freelancers, canDelete, options }: { freelancers: FreelancerRow[]; canDelete: boolean; options: FreelancerOptions }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>("todos");
@@ -127,7 +127,7 @@ export function FreelancersBoard({ freelancers, canDelete }: { freelancers: Free
         </div>
       )}
 
-      {creating && <FreelancerForm initial={EMPTY_FREELANCER} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); router.refresh(); }} />}
+      {creating && <FreelancerForm initial={EMPTY_FREELANCER} options={options} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); router.refresh(); }} />}
     </div>
   );
 }

@@ -16,3 +16,20 @@ export function freelancerStats(jobs: { status: string; rating: number | null; a
     lastJobAt: jobs.length ? new Date(Math.max(...jobs.map((j) => j.date.getTime()))).toISOString() : null,
   };
 }
+
+/** Listas padrão do cadastro; o que for digitado em "Outro" e salvo passa a aparecer junto (vem do banco). */
+export const DEFAULT_CITIES = [
+  "Americana/SP", "Santa Bárbara d'Oeste/SP", "Nova Odessa/SP", "Sumaré/SP", "Hortolândia/SP", "Campinas/SP", "Limeira/SP", "Piracicaba/SP",
+  "Paulínia/SP", "Cosmópolis/SP", "Artur Nogueira/SP", "Monte Mor/SP", "Capivari/SP", "Valinhos/SP", "Vinhedo/SP", "Indaiatuba/SP", "Jaguariúna/SP", "Rio Claro/SP",
+];
+export const DEFAULT_SPECIALTIES = [
+  "Editor de vídeo", "Videomaker / captação", "Fotógrafo", "Designer gráfico", "Motion designer", "Social media", "Copywriter", "Roteirista",
+  "Gestor de tráfego", "Desenvolvedor web", "Web designer / UX", "Ilustrador", "Locutor / narração", "Produtor de áudio", "Piloto de drone",
+  "Criador UGC / influenciador", "Modelo / ator para vídeos", "Assessor de imprensa",
+];
+
+export function mergeOptions(defaults: string[], saved: (string | null)[]): string[] {
+  const seen = new Set(defaults.map((d) => d.toLowerCase()));
+  const extra = saved.filter((s): s is string => Boolean(s?.trim())).map((s) => s.trim()).filter((s) => !seen.has(s.toLowerCase()) && (seen.add(s.toLowerCase()), true));
+  return [...defaults, ...extra.sort((a, b) => a.localeCompare(b, "pt-BR"))];
+}

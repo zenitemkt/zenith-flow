@@ -8,10 +8,8 @@ export const EMPTY_FREELANCER: FreelancerFields = { name: "", specialty: "", pho
 
 const FIELDS: { key: keyof Omit<FreelancerFields, "active" | "favorite" | "notes">; label: string; placeholder: string }[] = [
   { key: "name", label: "Nome", placeholder: "Nome completo" },
-  { key: "specialty", label: "Especialidade", placeholder: "Ex.: editor de vídeo, designer, fotógrafo" },
   { key: "phone", label: "WhatsApp", placeholder: "(19) 99999-9999" },
   { key: "email", label: "E-mail", placeholder: "nome@email.com" },
-  { key: "city", label: "Cidade (obrigatória)", placeholder: "Ex.: Americana/SP" },
   { key: "rate", label: "Valor de referência", placeholder: "Ex.: R$ 80 por vídeo, R$ 50/hora" },
   { key: "pixKey", label: "Chave Pix", placeholder: "CPF, e-mail, telefone ou aleatória" },
   { key: "document", label: "CPF ou CNPJ", placeholder: "Para recibo ou nota" },
@@ -20,7 +18,32 @@ const FIELDS: { key: keyof Omit<FreelancerFields, "active" | "favorite" | "notes
 ];
 
 /** Modal de cadastro/edição do freelancer. */
-export function FreelancerForm({ initial, id, onClose, onSaved }: { initial: FreelancerFields; id?: string; onClose: () => void; onSaved: () => void }) {
+export interface FreelancerOptions { specialties: string[]; cities: string[] }
+
+const OTHER = "__outro__";
+
+/** Lista com "Outro": escolher "Outro" abre um campo; o que for salvo entra na lista nas próximas vezes. */
+function SelectWithOther({ label, value, options, placeholder, onChange }: { label: string; value: string; options: string[]; placeholder: string; onChange: (v: string) => void }) {
+  const [other, setOther] = useState(Boolean(value) && !options.includes(value));
+  return (
+    <label className="text-xs font-semibold text-[#344054]">{label}
+      <select
+        value={other ? OTHER : value}
+        onChange={(e) => {
+          if (e.target.value === OTHER) { setOther(true); onChange(""); } else { setOther(false); onChange(e.target.value); }
+        }}
+        className="mt-1 h-9 w-full rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm font-normal"
+      >
+        <option value="">Selecione</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value={OTHER}>Outro...</option>
+      </select>
+      {other && <input autoFocus value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-1.5 h-9 w-full rounded-lg border border-[#D0D5DD] px-3 text-sm font-normal" />}
+    </label>
+  );
+}
+
+export function FreelancerForm({ initial, id, options, onClose, onSaved }: { initial: FreelancerFields; id?: string; options: FreelancerOptions; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +62,8 @@ export function FreelancerForm({ initial, id, onClose, onSaved }: { initial: Fre
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-semibold text-[#101828]">{id ? "Editar freelancer" : "Novo freelancer"}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
+          <SelectWithOther label="Especialidade" value={v.specialty} options={options.specialties} placeholder="Digite a especialidade" onChange={(specialty) => setV({ ...v, specialty })} />
+          <SelectWithOther label="Cidade (obrigatória)" value={v.city} options={options.cities} placeholder="Ex.: Mogi Mirim/SP" onChange={(city) => setV({ ...v, city })} />
           {FIELDS.map((field) => (
             <label key={field.key} className="text-xs font-semibold text-[#344054]">{field.label}
               <input value={v[field.key]} onChange={(e) => setV({ ...v, [field.key]: e.target.value })} placeholder={field.placeholder} className="mt-1 h-9 w-full rounded-lg border border-[#D0D5DD] px-3 text-sm font-normal" />

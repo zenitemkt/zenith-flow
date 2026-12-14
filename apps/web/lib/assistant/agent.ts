@@ -13,6 +13,7 @@ import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, PROSPECT_WRONG_NUMBER, detectNameCorrection, firstName as copyFirstName, renderProspectReply, swapName } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact, wrongNumber } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
+import { DEFAULT_CITIES, DEFAULT_SPECIALTIES } from "@/lib/freelancers";
 import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
 import { createStartOrder } from "@/lib/start-checkout";
 import { cardTotalWithFees, createPayment, deletePayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
@@ -338,9 +339,9 @@ export const TOOLS = [
       type: "object",
       properties: {
         name: { type: "string", description: "Nome da pessoa." },
-        specialty: { type: "string", description: "O que ela faz, em poucas palavras (ex.: editor de vídeo para Reels e YouTube)." },
+        specialty: { type: "string", description: `Especialidade principal. Use um destes nomes quando servir: ${DEFAULT_SPECIALTIES.join(", ")}. Detalhes vão em notes.` },
         portfolio_url: { type: "string", description: "Link do portfólio, se ela mandou." },
-        city: { type: "string", description: "Cidade onde a pessoa mora/trabalha (obrigatória: pergunte antes de cadastrar)." },
+        city: { type: "string", description: `Cidade onde a pessoa mora/trabalha, no formato "Cidade/UF" (obrigatória: pergunte antes de cadastrar). Ex.: ${DEFAULT_CITIES.slice(0, 4).join(", ")}.` },
         notes: { type: "string", description: "Observações úteis: experiência, ferramentas, valores que citou, disponibilidade." },
       },
       required: ["name", "specialty", "city"],

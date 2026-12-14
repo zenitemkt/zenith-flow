@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { JOB_STATUS_LABEL, brl } from "@/lib/freelancers";
-import { FreelancerForm, Stars, type FreelancerFields } from "../FreelancerForm";
+import { FreelancerForm, Stars, type FreelancerFields, type FreelancerOptions } from "../FreelancerForm";
 import { waLink } from "../FreelancersBoard";
 
 interface Job { id: string; title: string; clientName: string; date: string; dueDate: string; amountCents: number | null; status: string; rating: number | null; review: string }
@@ -17,7 +17,7 @@ const fmtDay = (d: string) => (d ? d.split("-").reverse().join("/") : "");
 const STATUS_CLS: Record<string, string> = { contratado: "bg-[#EFF8FF] text-[#175CD3]", entregue: "bg-[#ECFDF3] text-[#067647]", cancelado: "bg-[#F2F4F7] text-[#475467]" };
 const input = "mt-1 h-9 w-full rounded-lg border border-[#D0D5DD] px-3 text-sm font-normal";
 
-export function FreelancerDetail({ id, fields, createdAt, stats, jobs, payments }: { id: string; fields: FreelancerFields; createdAt: string; stats: Stats; jobs: Job[]; payments: Payment[] }) {
+export function FreelancerDetail({ id, fields, createdAt, options, stats, jobs, payments }: { id: string; fields: FreelancerFields; createdAt: string; options: FreelancerOptions; stats: Stats; jobs: Job[]; payments: Payment[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [job, setJob] = useState<(Omit<Job, "amountCents" | "id"> & { id?: string; amount: string }) | null>(null);
@@ -192,7 +192,7 @@ export function FreelancerDetail({ id, fields, createdAt, stats, jobs, payments 
         </div>
       )}
 
-      {editing && <FreelancerForm id={id} initial={fields} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); router.refresh(); }} />}
+      {editing && <FreelancerForm id={id} initial={fields} options={options} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); router.refresh(); }} />}
     </div>
   );
 }

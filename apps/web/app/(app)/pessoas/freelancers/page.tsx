@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { canManageTeam, isClientRole } from "@/lib/rbac";
-import { freelancerStats } from "@/lib/freelancers";
+import { DEFAULT_CITIES, DEFAULT_SPECIALTIES, freelancerStats, mergeOptions } from "@/lib/freelancers";
 import { FreelancersBoard } from "./FreelancersBoard";
 
 export default async function FreelancersPage() {
@@ -17,6 +17,7 @@ export default async function FreelancersPage() {
   return (
     <FreelancersBoard
       canDelete={canManageTeam(membership.role)}
+      options={{ specialties: mergeOptions(DEFAULT_SPECIALTIES, freelancers.map((f) => f.specialty)), cities: mergeOptions(DEFAULT_CITIES, freelancers.map((f) => f.city)) }}
       freelancers={freelancers.map((f) => ({
         id: f.id, name: f.name, specialty: f.specialty ?? "", phone: f.phone ?? "", email: f.email ?? "", pixKey: f.pixKey ?? "", rate: f.rate ?? "",
         portfolioUrl: f.portfolioUrl ?? "", notes: f.notes ?? "", city: f.city ?? "", document: f.document ?? "", source: f.source ?? "", active: f.active, favorite: f.favorite,
