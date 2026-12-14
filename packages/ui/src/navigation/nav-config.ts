@@ -17,9 +17,9 @@ import {
   Binoculars,
   Crosshair,
   Rocket,
-  UserCog,
 } from "lucide-react";
 import type { NavigationGroup } from "./types";
+import { TeamIcon } from "./TeamIcon";
 
 /**
  * Estrutura de navegação da Fase 1 do ZENITE MKT (Manual Mestre v2.0, seção 4.4 e
@@ -183,7 +183,7 @@ export const navigationGroups: NavigationGroup[] = [
       {
         id: "people",
         label: "Equipe",
-        icon: UserCog,
+        icon: TeamIcon,
         href: "/pessoas/equipe",
         comingSoon: false,
         children: [
