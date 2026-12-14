@@ -332,6 +332,21 @@ export const TOOLS = [
     input_schema: { type: "object", properties: {}, required: [] },
   },
   {
+    name: "register_freelancer",
+    description: "Quando alguém oferece trabalho como freelancer (edição de vídeo, design, fotografia, social media...). Cadastra a pessoa no banco de freelancers da Zenite como inativa. Chame depois de pedir o portfólio (com o link, se ela mandou; sem, se ela não tiver). Pode chamar de novo pra completar dados.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nome da pessoa." },
+        specialty: { type: "string", description: "O que ela faz, em poucas palavras (ex.: editor de vídeo para Reels e YouTube)." },
+        portfolio_url: { type: "string", description: "Link do portfólio, se ela mandou." },
+        city: { type: "string", description: "Cidade onde a pessoa mora/trabalha (obrigatória: pergunte antes de cadastrar)." },
+        notes: { type: "string", description: "Observações úteis: experiência, ferramentas, valores que citou, disponibilidade." },
+      },
+      required: ["name", "specialty", "city"],
+    },
+  },
+  {
     name: "lead_interested",
     description: "Só em conversa de prospecção. Chame quando a pessoa demonstrar interesse claro em avançar (quer conversar com a equipe, reunião, proposta, orçamento, pede pra ligar). Avisa a equipe e pausa você nesta conversa. Na mesma resposta, diga que alguém da equipe vai falar com ela em seguida.",
     input_schema: { type: "object", properties: { summary: { type: "string", description: "Resumo curto do que a pessoa precisa e do que disse." } }, required: ["summary"] },
@@ -436,6 +451,23 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       if (!ok) return "Falha ao avisar os sócios. Diga que teve um problema e peça para a pessoa tentar de novo em instantes.";
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { mode: "human" } });
       return "Sócios avisados. A assistente fica pausada nesta conversa.";
+    }
+    case "register_freelancer": {
+      const s = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+      const name = s(input.name, 120) ?? conv.profileName ?? "Freelancer";
+      if (!s(input.city, 80)) return "Falta a cidade: pergunte de qual cidade a pessoa é e só depois cadastre.";
+      const data = { name, specialty: s(input.specialty, 160), portfolioUrl: s(input.portfolio_url, 300), city: s(input.city, 80), notes: s(input.notes, 2000) };
+      const existing = await prisma.freelancer.findFirst({ where: { agencyId: conv.agencyId, phone: { in: phoneVariants(conv.phone) } } });
+      if (existing) {
+        await prisma.freelancer.update({
+          where: { id: existing.id },
+          data: { specialty: data.specialty ?? existing.specialty, portfolioUrl: data.portfolioUrl ?? existing.portfolioUrl, city: data.city ?? existing.city, notes: data.notes ? [existing.notes, data.notes].filter(Boolean).join("\n") : existing.notes },
+        });
+        return "Cadastro do freelancer atualizado.";
+      }
+      await prisma.freelancer.create({ data: { ...data, agencyId: conv.agencyId, phone: conv.phone, source: "WhatsApp (Milena)", active: false } });
+      if (conv.classification !== "vendedor") await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "vendedor" } });
+      return "Freelancer cadastrado no banco de talentos (inativo). Agradeça e encerre com educação.";
     }
     case "lead_interested": {
       if (!conv.prospectId) return "Isto só vale em conversa de prospecção. Use request_human.";

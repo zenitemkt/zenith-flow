@@ -170,6 +170,8 @@ model Agency {
   socialPosts                   SocialPost[]
   linkedInMemberTags            LinkedInMemberTag[]
   freelancers                   Freelancer[]
+  freelancerJobs                FreelancerJob[]
+  freelancerPayments            FreelancerPayment[]
   onboardingTemplates           OnboardingTemplate[]
   projects                      Project[]
   recurringTaskTemplates        RecurringTaskTemplate[]
@@ -4497,9 +4499,60 @@ model Freelancer {
   portfolioUrl String?
   notes        String?
   active       Boolean  @default(true)
+  /// Destaque ("dos melhores"): aparece primeiro e com estrela.
+  favorite     Boolean  @default(false)
+  /// De onde veio: "WhatsApp (Milena)", indicação, Instagram...
+  source       String?
+  city         String?
+  /// CPF ou CNPJ, pra nota/recibo.
+  document     String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  jobs         FreelancerJob[]
+  payments     FreelancerPayment[]
 
   @@index([agencyId])
   @@map("freelancer")
+}
+
+/// Serviço contratado de um freelancer, com nota (1 a 5) e avaliação depois da entrega.
+model FreelancerJob {
+  id           String              @id @default(cuid())
+  agencyId     String
+  agency       Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  freelancerId String
+  freelancer   Freelancer          @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  title        String
+  clientName   String?
+  date         DateTime
+  dueDate      DateTime?
+  amountCents  Int?
+  /// contratado | entregue | cancelado
+  status       String              @default("contratado")
+  rating       Int?
+  review       String?
+  createdAt    DateTime            @default(now())
+  payments     FreelancerPayment[]
+
+  @@index([freelancerId])
+  @@map("freelancer_job")
+}
+
+/// Pagamento feito a um freelancer (pode estar ligado a um serviço).
+model FreelancerPayment {
+  id           String         @id @default(cuid())
+  agencyId     String
+  agency       Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  freelancerId String
+  freelancer   Freelancer     @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  jobId        String?
+  job          FreelancerJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  amountCents  Int
+  paidAt       DateTime
+  method       String?
+  notes        String?
+  createdAt    DateTime       @default(now())
+
+  @@index([freelancerId])
+  @@map("freelancer_payment")
 }

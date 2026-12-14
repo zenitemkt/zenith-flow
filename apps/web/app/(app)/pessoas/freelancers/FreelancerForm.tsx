@@ -1,0 +1,75 @@
+"use client";
+
+import { useState } from "react";
+
+export interface FreelancerFields { name: string; specialty: string; phone: string; email: string; pixKey: string; rate: string; portfolioUrl: string; notes: string; city: string; document: string; source: string; active: boolean; favorite: boolean }
+
+export const EMPTY_FREELANCER: FreelancerFields = { name: "", specialty: "", phone: "", email: "", pixKey: "", rate: "", portfolioUrl: "", notes: "", city: "", document: "", source: "", active: true, favorite: false };
+
+const FIELDS: { key: keyof Omit<FreelancerFields, "active" | "favorite" | "notes">; label: string; placeholder: string }[] = [
+  { key: "name", label: "Nome", placeholder: "Nome completo" },
+  { key: "specialty", label: "Especialidade", placeholder: "Ex.: editor de vídeo, designer, fotógrafo" },
+  { key: "phone", label: "WhatsApp", placeholder: "(19) 99999-9999" },
+  { key: "email", label: "E-mail", placeholder: "nome@email.com" },
+  { key: "city", label: "Cidade (obrigatória)", placeholder: "Ex.: Americana/SP" },
+  { key: "rate", label: "Valor de referência", placeholder: "Ex.: R$ 80 por vídeo, R$ 50/hora" },
+  { key: "pixKey", label: "Chave Pix", placeholder: "CPF, e-mail, telefone ou aleatória" },
+  { key: "document", label: "CPF ou CNPJ", placeholder: "Para recibo ou nota" },
+  { key: "portfolioUrl", label: "Portfólio", placeholder: "Link do portfólio ou Instagram" },
+  { key: "source", label: "Origem", placeholder: "Ex.: indicação, Instagram, WhatsApp (Milena)" },
+];
+
+/** Modal de cadastro/edição do freelancer. */
+export function FreelancerForm({ initial, id, onClose, onSaved }: { initial: FreelancerFields; id?: string; onClose: () => void; onSaved: () => void }) {
+  const [v, setV] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true); setError(null);
+    const res = await fetch(id ? `/api/freelancers/${id}` : "/api/freelancers", { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setError(body.error ?? "Não foi possível salvar.");
+    onSaved();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-base font-semibold text-[#101828]">{id ? "Editar freelancer" : "Novo freelancer"}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {FIELDS.map((field) => (
+            <label key={field.key} className="text-xs font-semibold text-[#344054]">{field.label}
+              <input value={v[field.key]} onChange={(e) => setV({ ...v, [field.key]: e.target.value })} placeholder={field.placeholder} className="mt-1 h-9 w-full rounded-lg border border-[#D0D5DD] px-3 text-sm font-normal" />
+            </label>
+          ))}
+        </div>
+        <label className="text-xs font-semibold text-[#344054]">Observações
+          <textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-[#D0D5DD] p-3 text-sm font-normal" />
+        </label>
+        <div className="flex flex-wrap gap-4">
+          <label className="flex items-center gap-2 text-sm text-[#344054]"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} className="accent-[#FF2B00]" /> Ativo (trabalhando com a gente)</label>
+          <label className="flex items-center gap-2 text-sm text-[#344054]"><input type="checkbox" checked={v.favorite} onChange={(e) => setV({ ...v, favorite: e.target.checked })} className="accent-[#FF2B00]" /> Destaque (dos melhores)</label>
+        </div>
+        {error && <p className="rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="h-9 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#344054]">Cancelar</button>
+          <button type="button" disabled={busy} onClick={() => void save()} className="h-9 rounded-lg bg-[#FF2B00] px-3 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Salvando..." : "Salvar"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Stars({ value, size = 14, onChange }: { value: number | null; size?: number; onChange?: (n: number) => void }) {
+  return (
+    <span className="inline-flex items-center">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" disabled={!onChange} onClick={() => onChange?.(n)} aria-label={`${n} estrela${n > 1 ? "s" : ""}`} className={`${onChange ? "cursor-pointer" : "cursor-default"} leading-none`} style={{ fontSize: size, color: value !== null && n <= Math.round(value) ? "#F79009" : "#D0D5DD" }}>
+          ★
+        </button>
+      ))}
+    </span>
+  );
+}
