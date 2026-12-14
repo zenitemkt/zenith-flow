@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useRef, type ElementType, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, type ElementType, type KeyboardEvent } from "react";
 import {
   HelpCircle,
   Pin,
@@ -55,6 +55,10 @@ export function Sidebar({
   const Link = linkComponent ?? "a";
   const { expanded, pinned, togglePinned, handlers } = useSidebarState();
   const reducedMotion = useReducedMotion();
+  // Publica a largura ocupada pelo menu para o cabeçalho e o conteúdo se ajustarem (sem ficar por baixo dele).
+  useEffect(() => {
+    document.documentElement.style.setProperty("--zf-sidebar-offset", expanded ? "304px" : "92px");
+  }, [expanded]);
   const navRef = useRef<HTMLElement | null>(null);
 
   const transitionClass = reducedMotion
