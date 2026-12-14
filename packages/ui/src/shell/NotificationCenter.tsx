@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ElementType } from "react";
+import { useEffect, useRef, useState, type ElementType } from "react";
 import { Bell, Bot, Globe, Plug, Share2, Briefcase, X } from "lucide-react";
 
 export type CommercialPriority = "URGENT" | "TODAY" | "FOLLOW_UP" | "NEW";
@@ -83,6 +83,24 @@ export function NotificationCenter({
   const systemItems = (system?.items ?? []).filter((i) => tab === "all" || (current.categories ?? []).includes(i.category));
   const commercialItems = tab === "all" || tab === "commercial" ? notifications?.items ?? [] : [];
   const close = () => setOpen(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Fecha ao clicar fora da central ou apertar Esc.
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   async function dismiss(id: string) {
     if (!onClearSystem) return;
@@ -100,7 +118,7 @@ export function NotificationCenter({
   }
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
