@@ -169,6 +169,7 @@ model Agency {
   metaLeadEvents                MetaLeadEvent[]
   socialPosts                   SocialPost[]
   linkedInMemberTags            LinkedInMemberTag[]
+  freelancers                   Freelancer[]
   onboardingTemplates           OnboardingTemplate[]
   projects                      Project[]
   recurringTaskTemplates        RecurringTaskTemplate[]
@@ -4480,4 +4481,25 @@ model LinkedInMemberTag {
 
   @@unique([agencyId, personUrn])
   @@map("linkedin_member_tag")
+}
+
+/// Freelancer (editor, designer, fotógrafo...) que presta serviço avulso pra agência. Cadastro simples, sem login.
+model Freelancer {
+  id           String   @id @default(cuid())
+  agencyId     String
+  agency       Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name         String
+  specialty    String?
+  phone        String?
+  email        String?
+  pixKey       String?
+  rate         String?
+  portfolioUrl String?
+  notes        String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([agencyId])
+  @@map("freelancer")
 }

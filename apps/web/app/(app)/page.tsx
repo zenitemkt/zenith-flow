@@ -185,7 +185,7 @@ export default async function HomePage() {
       label: "férias/ausência(s) aguardando decisão",
       count: pendingLeavesCount,
       href: "/pessoas/ferias",
-      badge: "Pessoas",
+      badge: "Equipe",
       tone: "default",
     },
     {
@@ -564,7 +564,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- */}
       {/* Tema: Pessoas                                                     */}
       {/* ---------------------------------------------------------------- */}
-      <ThemeHeader title="Pessoas" subtitle="Time, carga de horas e clima interno." />
+      <ThemeHeader title="Equipe" subtitle="Time, carga de horas e clima interno." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <ChartCard title="Colaboradores por status">
           <DonutChart data={xray.pessoas.employeeStatusData} centerLabel="Pessoas" />

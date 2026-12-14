@@ -17,6 +17,7 @@ import {
   Binoculars,
   Crosshair,
   Rocket,
+  UserCog,
 } from "lucide-react";
 import type { NavigationGroup } from "./types";
 
@@ -179,6 +180,22 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { id: "alerts", label: "Central de alertas", icon: BellRing, href: "/alertas", comingSoon: false },
       { id: "integrations", label: "Integrações", icon: Plug, href: "/integracoes", comingSoon: false },
+      {
+        id: "people",
+        label: "Equipe",
+        icon: UserCog,
+        href: "/pessoas/equipe",
+        comingSoon: false,
+        children: [
+          { id: "people-team", label: "Equipe", href: "/pessoas/equipe", comingSoon: false },
+          { id: "people-capacity", label: "Capacidade", href: "/pessoas/capacidade", comingSoon: false },
+          { id: "people-hours", label: "Horas", href: "/pessoas/horas", comingSoon: false },
+          { id: "people-vacations", label: "Férias", href: "/pessoas/ferias", comingSoon: false },
+          { id: "people-jobs", label: "Vagas", href: "/pessoas/vagas", comingSoon: false },
+          { id: "people-enps", label: "eNPS", href: "/pessoas/enps", comingSoon: false },
+          { id: "people-freelancers", label: "Freelancers", href: "/pessoas/freelancers", comingSoon: false },
+        ],
+      },
       {
         id: "settings",
         label: "Configurações",
