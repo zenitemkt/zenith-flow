@@ -110,7 +110,7 @@ function FollowUpBar({ followUp, busy, onSend, onOpen }: { followUp: InboxFollow
   );
 }
 
-export function InboxView({ items, selected, messages, followUp = null, channel }: { items: InboxItem[]; selected: string | null; messages: InboxMessage[]; followUp?: InboxFollowUp | null; channel: string }) {
+export function InboxView({ items, selected, messages, followUp = null, autoFollowUp = null, channel }: { items: InboxItem[]; selected: string | null; messages: InboxMessage[]; followUp?: InboxFollowUp | null; autoFollowUp?: { on: boolean; reason: string } | null; channel: string }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
@@ -256,6 +256,12 @@ export function InboxView({ items, selected, messages, followUp = null, channel 
               <button type="button" disabled={busy} onClick={() => void deleteConversation()} title="Apagar conversa" aria-label="Apagar conversa" className="rounded-lg border border-[#D0D5DD] p-1.5 text-[#667085] hover:text-[#B42318] disabled:opacity-60">
                 <Trash2 size={15} aria-hidden />
               </button>
+              {autoFollowUp && current.channel === "WHATSAPP" && (
+                <label title={`Retomada automática da Milena quando a pessoa para de responder. ${autoFollowUp.reason}.`} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-2.5 py-1.5 text-xs font-semibold text-[#344054]">
+                  <input type="checkbox" checked={autoFollowUp.on} disabled={busy} onChange={(e) => void post({ action: "auto-follow-up", on: e.target.checked })} className="accent-[#FF2B00]" />
+                  Follow-up automático
+                </label>
+              )}
               {current.mode && !current.counterpartBot && (
                 <button
                   type="button"

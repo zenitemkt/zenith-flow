@@ -45,8 +45,19 @@ async function findFollowUpCandidates(): Promise<FollowUpCandidate[]> {
         AND m."createdAt" < NOW() - INTERVAL '22 hours'
         -- Prospecção que ainda não respondeu: o follow-up é manual, na rotina da manhã (tela de Prospecção).
         AND (c."prospectId" IS NULL OR c."leadId" IS NOT NULL)
-        -- Lead frio que a gente chamou (prospecção V1/V2) e nunca respondeu: sem retomada automática nenhuma.
-        AND (c."lastInboundAt" IS NOT NULL OR (c."prospectId" IS NULL AND c."outreachProspectId" IS NULL))
+        -- Mesma regra de followUpEligibility (follow-up-policy.ts): caixa da equipe, senão quem chamou a gente
+        -- e é potencial; conversa que a gente começou só depois de resposta com interesse.
+        AND (
+          c."followUpManual" = true
+          OR (
+            c."followUpManual" IS NULL
+            AND COALESCE(c."classification", '') NOT IN ('desqualificado', 'fora_icp', 'vendedor', 'objecao')
+            AND (
+              (SELECT f."role" FROM "assistant_message" f WHERE f."conversationId" = c."id" AND f."content" NOT LIKE '[sistema]%' ORDER BY f."createdAt" ASC LIMIT 1) = 'user'
+              OR (c."lastInboundAt" IS NOT NULL AND c."classification" IN ('icp', 'conversando', 'aquecido'))
+            )
+          )
+        )
     `,
   );
   return rows;

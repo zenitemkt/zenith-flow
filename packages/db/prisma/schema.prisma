@@ -3533,6 +3533,8 @@ model AssistantConversation {
   followUpStage       Int                @default(0)
   /// A pessoa pediu pra não receber mais mensagem (ou foi grosseira dispensando o contato) — nunca mais entra na retomada automática.
   followUpOptOut      Boolean            @default(false)
+  /// Caixa "Follow-up automático" na conversa: null = regra automática (followUpEligibility), true/false = escolhido pela equipe.
+  followUpManual      Boolean?
   /// A Milena identificou que quem responde é um robô de atendimento (menu automático de outra empresa), não uma pessoa — nunca mais manda mensagem aqui.
   counterpartBot      Boolean            @default(false)
   /// Conversa aberta pela prospecção automática (primeiro contato manual): ao responder, o prospect vira Lead.

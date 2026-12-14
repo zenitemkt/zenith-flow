@@ -38,6 +38,12 @@ export async function POST(request: Request) {
       });
       return NextResponse.json({ ok: true });
     }
+    // Caixa "Follow-up automático": liga/desliga a retomada desta conversa (ligar limpa o "dispensou o contato").
+    if (body?.action === "auto-follow-up") {
+      const on = body?.on === true;
+      await prisma.assistantConversation.update({ where: { id: conv.id }, data: on ? { followUpManual: true, followUpOptOut: false } : { followUpManual: false } });
+      return NextResponse.json({ ok: true });
+    }
     if (body?.action === "mode") {
       const mode = body.mode === "bot" ? "bot" : "human";
       // Devolvida para a Milena com mensagem do contato sem resposta: ela responde em seguida.

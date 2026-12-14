@@ -4,6 +4,7 @@ import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { InboxView, type InboxFollowUp, type InboxItem, type InboxMessage } from "./InboxView";
 import { followUpState, suggestFollowUp, timeAgo } from "@/lib/assistant/follow-up";
+import { followUpEligibility } from "@/lib/assistant/follow-up-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -81,14 +82,19 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
   const selected = searchParams.c ?? null;
   let messages: InboxMessage[] = [];
   let followUp: InboxFollowUp | null = null;
+  let autoFollowUp: { on: boolean; reason: string } | null = null;
   const [kind, id] = (selected ?? "").split(":");
   if (kind === "wa" && id) {
     const rows = await prisma.assistantMessage.findMany({ where: { conversationId: id, conversation: { agencyId } }, orderBy: { createdAt: "desc" }, take: 300 });
     const conv = waConvs.find((c) => c.id === id);
     const lastReal = rows.find((m) => !m.content.startsWith("[sistema]"));
     const state = conv ? waState(conv, lastReal) : null;
+    if (conv) {
+      const first = await prisma.assistantMessage.findFirst({ where: { conversationId: conv.id, NOT: { content: { startsWith: "[sistema]" } } }, orderBy: { createdAt: "asc" }, select: { role: true } });
+      autoFollowUp = followUpEligibility({ ...conv, startedByContact: first?.role === "user", hasInbound: Boolean(conv.lastInboundAt) });
+    }
     // Retomada: mostra a partir de 12 h sem resposta; fica vermelha ao atingir 2 dias.
-    if (conv && lastReal && state?.awaitingReply && state.silentHours >= 12) {
+    if (conv && lastReal && autoFollowUp?.on && state?.awaitingReply && state.silentHours >= 12) {
       const lastReply = rows.find((m) => m.role === "user" && !m.content.startsWith("[sistema]"));
       const previousFollowUps = await prisma.auditLog.count({
         where: { agencyId, action: "assistant.follow_up", metadata: { path: ["conversationId"], equals: conv.id }, ...(lastReply ? { createdAt: { gt: lastReply.createdAt } } : {}) },
@@ -110,5 +116,5 @@ export default async function ConversasPage({ searchParams }: { searchParams: { 
     messages = rows.reverse().map((m) => ({ id: m.id, author: m.author as InboxMessage["author"], text: m.text, at: m.createdAt.toISOString() }));
   }
 
-  return <InboxView items={items} selected={selected} messages={messages} followUp={followUp} channel={searchParams.canal ?? "todos"} />;
+  return <InboxView items={items} selected={selected} messages={messages} followUp={followUp} autoFollowUp={autoFollowUp} channel={searchParams.canal ?? "todos"} />;
 }
