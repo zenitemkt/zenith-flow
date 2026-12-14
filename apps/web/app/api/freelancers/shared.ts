@@ -1,5 +1,6 @@
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
+import { parsePortfolioLinks } from "@/lib/freelancers";
 
 export async function teamMembership() {
   const session = await getServerSession();
@@ -35,7 +36,7 @@ export function parseFreelancer(body: Record<string, unknown> | null) {
     email: text(body?.email, 160),
     pixKey: text(body?.pixKey, 160),
     rate: text(body?.rate, 120),
-    portfolioUrl: text(body?.portfolioUrl, 300),
+    portfolioLinks: parsePortfolioLinks(body?.portfolioLinks) as unknown as object[],
     notes: text(body?.notes, 4000),
     city: text(body?.city, 80),
     document: text(body?.document, 40),

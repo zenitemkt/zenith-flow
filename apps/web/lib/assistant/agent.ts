@@ -13,7 +13,7 @@ import { ensureOutreachLead, markNotNow, optOutFromConversation, outreachContext
 import { PROSPECT_GOODBYE, PROSPECT_OBJECTION_CLOSE, PROSPECT_OBJECTION_REPLIES, PROSPECT_WRONG_NUMBER, detectNameCorrection, firstName as copyFirstName, renderProspectReply, swapName } from "@/lib/prospecting/copy";
 import { SCRIPT_GAP_MS, classifyReply, refusesContact, scriptSendAt, wantsNoContact, wrongNumber } from "@/lib/prospecting/script";
 import { phoneVariants } from "./form-outreach";
-import { DEFAULT_CITIES, DEFAULT_SPECIALTIES } from "@/lib/freelancers";
+import { DEFAULT_CITIES, DEFAULT_SPECIALTIES, parsePortfolioLinks } from "@/lib/freelancers";
 import { createChargeEntry, setChargeEntryStatus } from "./charge-finance";
 import { createStartOrder } from "@/lib/start-checkout";
 import { cardTotalWithFees, createPayment, deletePayment, findOrCreateCustomer, isAsaasConfigured, NO_INTEREST_MIN_VALUE, onlyDigits, pixCopyPaste } from "@/lib/asaas";
@@ -340,7 +340,11 @@ export const TOOLS = [
       properties: {
         name: { type: "string", description: "Nome da pessoa." },
         specialty: { type: "string", description: `Especialidade principal. Use um destes nomes quando servir: ${DEFAULT_SPECIALTIES.join(", ")}. Detalhes vão em notes.` },
-        portfolio_url: { type: "string", description: "Link do portfólio, se ela mandou." },
+        portfolio_links: {
+          type: "array",
+          description: "Todos os links de portfólio que a pessoa mandou (pode ser mais de um). Use o nome que ela deu a cada link, se deu.",
+          items: { type: "object", properties: { label: { type: "string", description: "Ex.: Design gráfico, Vlogs, Videoclipes." }, url: { type: "string" } }, required: ["url"] },
+        },
         city: { type: "string", description: `Cidade onde a pessoa mora/trabalha, no formato "Cidade/UF" (obrigatória: pergunte antes de cadastrar). Ex.: ${DEFAULT_CITIES.slice(0, 4).join(", ")}.` },
         notes: { type: "string", description: "Observações úteis: experiência, ferramentas, valores que citou, disponibilidade." },
       },
@@ -457,16 +461,16 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       const s = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
       const name = s(input.name, 120) ?? conv.profileName ?? "Freelancer";
       if (!s(input.city, 80)) return "Falta a cidade: pergunte de qual cidade a pessoa é e só depois cadastre.";
-      const data = { name, specialty: s(input.specialty, 160), portfolioUrl: s(input.portfolio_url, 300), city: s(input.city, 80), notes: s(input.notes, 2000) };
+      const data = { name, specialty: s(input.specialty, 160), portfolioLinks: parsePortfolioLinks(input.portfolio_links), city: s(input.city, 80), notes: s(input.notes, 2000) };
       const existing = await prisma.freelancer.findFirst({ where: { agencyId: conv.agencyId, phone: { in: phoneVariants(conv.phone) } } });
       if (existing) {
         await prisma.freelancer.update({
           where: { id: existing.id },
-          data: { specialty: data.specialty ?? existing.specialty, portfolioUrl: data.portfolioUrl ?? existing.portfolioUrl, city: data.city ?? existing.city, notes: data.notes ? [existing.notes, data.notes].filter(Boolean).join("\n") : existing.notes },
+          data: { specialty: data.specialty ?? existing.specialty, portfolioLinks: parsePortfolioLinks([...parsePortfolioLinks(existing.portfolioLinks), ...data.portfolioLinks]) as unknown as object[], city: data.city ?? existing.city, notes: data.notes ? [existing.notes, data.notes].filter(Boolean).join("\n") : existing.notes },
         });
         return "Cadastro do freelancer atualizado.";
       }
-      await prisma.freelancer.create({ data: { ...data, agencyId: conv.agencyId, phone: conv.phone, source: "WhatsApp (Milena)", active: false } });
+      await prisma.freelancer.create({ data: { ...data, portfolioLinks: data.portfolioLinks as unknown as object[], agencyId: conv.agencyId, phone: conv.phone, source: "WhatsApp (Milena)", active: false } });
       if (conv.classification !== "vendedor") await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "vendedor" } });
       return "Freelancer cadastrado no banco de talentos (inativo). Agradeça e encerre com educação.";
     }

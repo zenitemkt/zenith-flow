@@ -4501,7 +4501,8 @@ model Freelancer {
   email        String?
   pixKey       String?
   rate         String?
-  portfolioUrl String?
+  /// Links de portfólio: [{ label, url }]. Pode ter vários (design, vídeo, etc.).
+  portfolioLinks Json @default("[]")
   notes        String?
   active       Boolean  @default(true)
   /// Destaque ("dos melhores"): aparece primeiro e com estrela.

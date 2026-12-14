@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
-import { JOB_STATUS_LABEL, brl } from "@/lib/freelancers";
+import { JOB_STATUS_LABEL, brl, portfolioHref, portfolioLabel } from "@/lib/freelancers";
 import { FreelancerForm, Stars, type FreelancerFields, type FreelancerOptions } from "../FreelancerForm";
 import { waLink } from "../FreelancersBoard";
 
@@ -75,7 +75,7 @@ export function FreelancerDetail({ id, fields, createdAt, options, stats, jobs, 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {waLink(fields.phone) && <a href={waLink(fields.phone)!} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ABEFC6] px-3 text-sm font-semibold text-[#067647]"><MessageCircle size={14} /> WhatsApp</a>}
-          {fields.portfolioUrl && <a href={/^https?:\/\//.test(fields.portfolioUrl) ? fields.portfolioUrl : `https://${fields.portfolioUrl}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828]"><ExternalLink size={14} /> Portfólio</a>}
+          {fields.portfolioLinks.map((link) => <a key={link.url} href={portfolioHref(link.url)} target="_blank" rel="noopener noreferrer" title={link.url} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828]"><ExternalLink size={14} /> {fields.portfolioLinks.length === 1 && !link.label ? "Portfólio" : portfolioLabel(link)}</a>)}
           <button type="button" onClick={() => setEditing(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#344054]"><Pencil size={14} /> Editar</button>
         </div>
       </div>

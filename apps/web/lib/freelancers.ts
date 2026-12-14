@@ -33,3 +33,29 @@ export function mergeOptions(defaults: string[], saved: (string | null)[]): stri
   const extra = saved.filter((s): s is string => Boolean(s?.trim())).map((s) => s.trim()).filter((s) => !seen.has(s.toLowerCase()) && (seen.add(s.toLowerCase()), true));
   return [...defaults, ...extra.sort((a, b) => a.localeCompare(b, "pt-BR"))];
 }
+
+export interface PortfolioLink { label: string; url: string }
+
+/** Normaliza a lista de links de portfólio (JSON do banco ou do formulário). Descarta vazios e repetidos. */
+export function parsePortfolioLinks(value: unknown): PortfolioLink[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: PortfolioLink[] = [];
+  for (const item of value) {
+    const url = typeof item?.url === "string" ? item.url.trim().slice(0, 300) : "";
+    if (!url || seen.has(url.toLowerCase())) continue;
+    seen.add(url.toLowerCase());
+    const label = typeof item?.label === "string" ? item.label.trim().slice(0, 80) : "";
+    out.push({ label, url });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+export const portfolioHref = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
+
+/** Nome mostrado no botão: o rótulo, ou o domínio do link. */
+export function portfolioLabel(link: PortfolioLink): string {
+  if (link.label) return link.label;
+  try { return new URL(portfolioHref(link.url)).hostname.replace(/^www\./, ""); } catch { return "Portfólio"; }
+}

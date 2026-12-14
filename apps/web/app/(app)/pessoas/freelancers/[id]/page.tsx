@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
-import { DEFAULT_CITIES, DEFAULT_SPECIALTIES, freelancerStats, mergeOptions } from "@/lib/freelancers";
+import { DEFAULT_CITIES, DEFAULT_SPECIALTIES, freelancerStats, mergeOptions, parsePortfolioLinks } from "@/lib/freelancers";
 import { FreelancerDetail } from "./FreelancerDetail";
 
 const day = (d: Date | null) => (d ? d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "");
@@ -20,7 +20,7 @@ export default async function FreelancerPage({ params }: { params: { id: string 
   return (
     <FreelancerDetail
       id={f.id}
-      fields={{ name: f.name, specialty: f.specialty ?? "", phone: f.phone ?? "", email: f.email ?? "", pixKey: f.pixKey ?? "", rate: f.rate ?? "", portfolioUrl: f.portfolioUrl ?? "", notes: f.notes ?? "", city: f.city ?? "", document: f.document ?? "", source: f.source ?? "", active: f.active, favorite: f.favorite }}
+      fields={{ name: f.name, specialty: f.specialty ?? "", phone: f.phone ?? "", email: f.email ?? "", pixKey: f.pixKey ?? "", rate: f.rate ?? "", portfolioLinks: parsePortfolioLinks(f.portfolioLinks), notes: f.notes ?? "", city: f.city ?? "", document: f.document ?? "", source: f.source ?? "", active: f.active, favorite: f.favorite }}
       createdAt={day(f.createdAt)}
       options={{ specialties: mergeOptions(DEFAULT_SPECIALTIES, saved.map((s) => s.specialty)), cities: mergeOptions(DEFAULT_CITIES, saved.map((s) => s.city)) }}
       stats={freelancerStats(f.jobs, f.payments)}

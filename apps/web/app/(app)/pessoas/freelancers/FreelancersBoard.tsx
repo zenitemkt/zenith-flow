@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageCircle, Plus, Trash2 } from "lucide-react";
-import { brl } from "@/lib/freelancers";
+import { brl, portfolioHref, portfolioLabel } from "@/lib/freelancers";
 import { EMPTY_FREELANCER, FreelancerForm, Stars, type FreelancerFields, type FreelancerOptions } from "./FreelancerForm";
 
 export interface FreelancerRow extends FreelancerFields {
@@ -119,7 +119,7 @@ export function FreelancersBoard({ freelancers, canDelete, options }: { freelanc
                   <option value="inativo">Banco de talentos</option>
                 </select>
                 {waLink(f.phone) && <a href={waLink(f.phone)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#067647] hover:underline"><MessageCircle size={12} /> WhatsApp</a>}
-                {f.portfolioUrl && <a href={/^https?:\/\//.test(f.portfolioUrl) ? f.portfolioUrl : `https://${f.portfolioUrl}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#101828] hover:underline"><ExternalLink size={12} /> Portfólio</a>}
+                {f.portfolioLinks.map((link) => <a key={link.url} href={portfolioHref(link.url)} target="_blank" rel="noopener noreferrer" title={link.url} className="inline-flex items-center gap-1 text-xs font-semibold text-[#101828] hover:underline"><ExternalLink size={12} /> {f.portfolioLinks.length === 1 && !link.label ? "Portfólio" : portfolioLabel(link)}</a>)}
                 <Link href={`/pessoas/freelancers/${f.id}`} className="ml-auto text-xs font-semibold text-[#FF2B00] hover:underline">Ver histórico</Link>
               </div>
             </div>
