@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const PIN_STORAGE_KEY = "zenite:sidebar:pinned";
 const COLLAPSE_DELAY_MS = 200;
+/** Cursor precisa parar sobre a barra esse tempo para expandir (passagem acidental não abre). */
+const EXPAND_DELAY_MS = 450;
 
 function readStoredPin(): boolean {
   if (typeof window === "undefined") return false;
@@ -46,6 +48,7 @@ export function useSidebarState(): SidebarState {
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
   const collapseTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expandTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setPinned(readStoredPin());
@@ -70,17 +73,29 @@ export function useSidebarState(): SidebarState {
     }
   }, []);
 
+  const clearExpandTimeout = useCallback(() => {
+    if (expandTimeout.current) {
+      clearTimeout(expandTimeout.current);
+      expandTimeout.current = null;
+    }
+  }, []);
+
   const onMouseEnter = useCallback(() => {
     clearCollapseTimeout();
-    setHovering(true);
-  }, [clearCollapseTimeout]);
+    clearExpandTimeout();
+    expandTimeout.current = setTimeout(() => {
+      expandTimeout.current = null;
+      setHovering(true);
+    }, EXPAND_DELAY_MS);
+  }, [clearCollapseTimeout, clearExpandTimeout]);
 
   const onMouseLeave = useCallback(() => {
+    clearExpandTimeout();
     clearCollapseTimeout();
     collapseTimeout.current = setTimeout(() => {
       setHovering(false);
     }, COLLAPSE_DELAY_MS);
-  }, [clearCollapseTimeout]);
+  }, [clearCollapseTimeout, clearExpandTimeout]);
 
   const onFocus = useCallback(() => {
     clearCollapseTimeout();
@@ -91,7 +106,10 @@ export function useSidebarState(): SidebarState {
     setFocused(false);
   }, []);
 
-  useEffect(() => clearCollapseTimeout, [clearCollapseTimeout]);
+  useEffect(() => () => {
+    clearCollapseTimeout();
+    clearExpandTimeout();
+  }, [clearCollapseTimeout, clearExpandTimeout]);
 
   const expanded = pinned || hovering || focused;
 

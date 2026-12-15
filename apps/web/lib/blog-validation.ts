@@ -11,7 +11,7 @@
  */
 
 /** Autores que podem assinar artigo no site (artigos extraordinários pedidos pela tela). */
-export const BLOG_AUTHORS = ["Gabriel Sarmento", "Kevin Beluco"] as const;
+export const BLOG_AUTHORS = ["Gabriel Sarmento", "Kevin Belluco"] as const;
 
 /** Mesma lista de CATEGORIES em tools/generate-blog.mjs do zenitehub (o gerador recusa qualquer outra). */
 export const VALID_BLOG_CATEGORIES = [

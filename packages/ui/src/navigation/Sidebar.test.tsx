@@ -31,7 +31,16 @@ function renderSidebar(activePath = "/") {
 
 beforeEach(() => {
   window.localStorage.clear();
+  vi.useFakeTimers();
 });
+
+/** Cursor parado sobre a barra pelo tempo de abertura (450 ms). */
+function hoverNav(nav: HTMLElement) {
+  fireEvent.mouseEnter(nav);
+  act(() => {
+    vi.advanceTimersByTime(450);
+  });
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -45,19 +54,33 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Home")).not.toBeInTheDocument();
   });
 
-  it("expands on mouse enter and shows labels", () => {
+  it("expands after the cursor rests on it and shows labels", () => {
+    renderSidebar();
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    hoverNav(nav);
+    expect(nav.getAttribute("data-expanded")).toBe("true");
+    expect(screen.getByText("Home")).toBeInTheDocument();
+  });
+
+  it("does not expand when the cursor just passes over", () => {
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     fireEvent.mouseEnter(nav);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    expect(screen.getByText("Home")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.mouseLeave(nav);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(nav.getAttribute("data-expanded")).toBe("false");
   });
 
   it("collapses ~200ms after mouse leave", () => {
     vi.useFakeTimers();
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     expect(nav.getAttribute("data-expanded")).toBe("true");
 
     fireEvent.mouseLeave(nav);
@@ -84,7 +107,7 @@ describe("Sidebar", () => {
   it("marks the active item with aria-current=page", () => {
     renderSidebar("/");
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     const homeLink = screen.getByRole("link", { name: /Home/ });
     expect(homeLink).toHaveAttribute("aria-current", "page");
   });
@@ -92,7 +115,7 @@ describe("Sidebar", () => {
   it("renders an item with children as a single link, never as an expand button", () => {
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     const clientsLink = screen.getByRole("link", { name: /Clientes/ });
     expect(clientsLink).toHaveAttribute("href", "/clientes");
     expect(screen.queryByRole("button", { name: /Clientes/ })).not.toBeInTheDocument();
@@ -102,7 +125,7 @@ describe("Sidebar", () => {
   it("marks the parent link as active when the current route matches a child href", () => {
     renderSidebar("/clientes/carteira");
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     const clientsLink = screen.getByRole("link", { name: /Clientes/ });
     expect(clientsLink).toHaveAttribute("aria-current", "page");
   });
@@ -110,7 +133,7 @@ describe("Sidebar", () => {
   it("blurs the focused item on Escape when the sidebar is not pinned", () => {
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     const homeLink = screen.getByRole("link", { name: /Home/ });
     homeLink.focus();
     expect(document.activeElement).toBe(homeLink);
@@ -123,7 +146,7 @@ describe("Sidebar", () => {
     vi.useFakeTimers();
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
 
     const pinButton = screen.getByRole("button", { name: "Fixar menu expandido" });
     fireEvent.click(pinButton);
@@ -139,7 +162,7 @@ describe("Sidebar", () => {
   it("renders a coming-soon badge for unimplemented items", () => {
     renderSidebar();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
-    fireEvent.mouseEnter(nav);
+    hoverNav(nav);
     const homeItem = screen.getByRole("link", { name: /Home/ });
     expect(within(homeItem).getByText("em desenvolvimento")).toBeInTheDocument();
   });
