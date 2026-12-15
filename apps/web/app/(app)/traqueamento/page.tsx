@@ -8,6 +8,7 @@ import { resolveTouchpoint } from "@/lib/attribution";
 import { TrackingPeriodFilter } from "./TrackingPeriodFilter";
 import { BotTrafficToggle } from "./BotTrafficToggle";
 import { TrackingSegmentFilter } from "./TrackingSegmentFilter";
+import { ExpandableCountList } from "./ExpandableCountList";
 import { applySegmentFilters, readSegmentFilters } from "@/lib/tracking-segments";
 import { getHiddenClientIds, visibleByOptionalClientWhere } from "@/lib/client-access";
 
@@ -134,9 +135,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
     channelCounts.set(touchpoint.channel, (channelCounts.get(touchpoint.channel) ?? 0) + 1);
   }
   const topChannels = Array.from(channelCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8);
-  const maxChannelCount = topChannels.length > 0 ? Math.max(...topChannels.map(([, count]) => count)) : 0;
+    .sort((a, b) => b[1] - a[1]);
 
   // page_view só é gravado com consentimento de analytics; quem recusou ou ignorou o banner (a maioria) entra pela
   // página de entrada da sessão, que é registrada sempre — senão a lista mostra só uma fração das visitas.
@@ -162,8 +161,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
     pageCounts.set(path, (pageCounts.get(path) ?? 0) + 1);
   }
   const topPages = Array.from(pageCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
+    .sort((a, b) => b[1] - a[1]);
 
   const sessionsByVisitor = new Map<string, number>();
   for (const trackingSession of effectiveSessions) {
@@ -188,8 +186,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
     browserCounts.set(browserLabel, (browserCounts.get(browserLabel) ?? 0) + 1);
   }
   const topCities = Array.from(cityCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6);
+    .sort((a, b) => b[1] - a[1]);
   const deviceTotal = effectiveSessions.length;
   const deviceBreakdown = Array.from(deviceCounts.entries()).sort((a, b) => b[1] - a[1]);
   const osBreakdown = Array.from(osCounts.entries()).sort((a, b) => b[1] - a[1]);
@@ -334,14 +331,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
           {topPages.length === 0 ? (
             <p className="py-6 text-center text-sm text-[#667085]">Nenhuma página vista neste período.</p>
           ) : (
-            <div className="flex flex-col gap-1.5">
-              {topPages.map(([path, count]) => (
-                <div key={path} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="truncate text-[#344054]" title={path}>{path}</span>
-                  <span className="shrink-0 font-semibold text-[#101828]">{count}</span>
-                </div>
-              ))}
-            </div>
+            <ExpandableCountList items={topPages.map(([label, count]) => ({ label, count }))} limit={10} />
           )}
         </div>
 
@@ -350,14 +340,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
           {topCities.length === 0 ? (
             <p className="py-6 text-center text-sm text-[#667085]">Nenhuma cidade identificada neste período.</p>
           ) : (
-            <div className="flex flex-col gap-1.5">
-              {topCities.map(([city, count]) => (
-                <div key={city} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="truncate text-[#344054]">{city}</span>
-                  <span className="shrink-0 font-semibold text-[#101828]">{count}</span>
-                </div>
-              ))}
-            </div>
+            <ExpandableCountList items={topCities.map(([label, count]) => ({ label, count }))} limit={10} />
           )}
         </div>
 
@@ -375,27 +358,13 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
           {browserBreakdown.length > 0 && (
             <div className="mb-4">
               <p className="mb-1.5 text-xs font-medium text-[#98A2B3]">Navegador</p>
-              <div className="flex flex-col gap-1.5">
-                {browserBreakdown.map(([browser, count]) => (
-                  <div key={browser} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate text-[#344054]">{browser === "desconhecido" ? "Desconhecido" : browser}</span>
-                    <span className="shrink-0 font-semibold text-[#101828]">{count}</span>
-                  </div>
-                ))}
-              </div>
+              <ExpandableCountList items={browserBreakdown.map(([browser, count]) => ({ label: browser === "desconhecido" ? "Desconhecido" : browser, count }))} limit={5} />
             </div>
           )}
           {osBreakdown.length > 0 && (
             <div>
               <p className="mb-1.5 text-xs font-medium text-[#98A2B3]">Sistema operacional</p>
-              <div className="flex flex-col gap-1.5">
-                {osBreakdown.map(([os, count]) => (
-                  <div key={os} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate text-[#344054]">{os === "desconhecido" ? "Desconhecido" : os}</span>
-                    <span className="shrink-0 font-semibold text-[#101828]">{count}</span>
-                  </div>
-                ))}
-              </div>
+              <ExpandableCountList items={osBreakdown.map(([os, count]) => ({ label: os === "desconhecido" ? "Desconhecido" : os, count }))} limit={5} />
             </div>
           )}
         </div>
@@ -412,20 +381,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
         {topChannels.length === 0 ? (
           <p className="py-6 text-center text-sm text-[#667085]">Nenhuma sessão registrada neste período.</p>
         ) : (
-          <div className="flex flex-col gap-2">
-            {topChannels.map(([channel, count]) => (
-              <div key={channel} className="flex items-center gap-3">
-                <span className="w-40 shrink-0 truncate text-sm text-[#344054]" title={channel}>{channel}</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#F2F4F7]">
-                  <div
-                    className="h-full rounded-full bg-[#FF2B00]"
-                    style={{ width: `${maxChannelCount > 0 ? (count / maxChannelCount) * 100 : 0}%` }}
-                  />
-                </div>
-                <span className="w-12 shrink-0 text-right text-sm font-semibold text-[#101828]">{count}</span>
-              </div>
-            ))}
-          </div>
+          <ExpandableCountList items={topChannels.map(([label, count]) => ({ label, count }))} limit={8} bars />
         )}
       </section>
 
