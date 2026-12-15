@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma, type BlogDraftStatus } from "@zenite-mkt/db";
 import { resolveContentAutomationActor } from "@/lib/content-automation-auth";
 import { loadGithubRef, listExistingBlogSlugs, loadExistingBlogTopics } from "@/lib/content-automation-connection";
-import { validateBlogDraft } from "@/lib/blog-validation";
+import { BLOG_AUTHORS, validateBlogDraft } from "@/lib/blog-validation";
 
 function text(value: unknown, maxLength = 20_000): string | null {
   if (typeof value !== "string") return null;
@@ -59,6 +59,16 @@ export async function POST(request: Request) {
         .slice(0, 8)
     : undefined;
 
+  // Artigo extraordinário: vem ligado a um pedido da tela (autor escolhido lá, publicação feita pelo portal).
+  const requestId = text(body?.requestId, 60);
+  const articleRequest = requestId
+    ? await prisma.blogArticleRequest.findFirst({ where: { id: requestId, agencyId: actor.agencyId, status: { in: ["queued", "writing"] } } })
+    : null;
+  if (requestId && !articleRequest) return NextResponse.json({ error: "Pedido de artigo extraordinário não encontrado ou já encerrado." }, { status: 404 });
+  const bodyAuthor = text(body?.author, 80);
+  const author = articleRequest?.author ?? (bodyAuthor && (BLOG_AUTHORS as readonly string[]).includes(bodyAuthor) ? bodyAuthor : null);
+  const complements = Array.isArray(body?.complements) ? body.complements.filter((item: unknown): item is string => typeof item === "string").slice(0, 5) : [];
+
   let ref;
   try {
     ref = await loadGithubRef(actor.agencyId);
@@ -68,7 +78,7 @@ export async function POST(request: Request) {
   const [existingSlugs, existingTopics] = await Promise.all([listExistingBlogSlugs(ref), loadExistingBlogTopics(actor.agencyId, ref)]);
 
   const isRefresh = origin === "refresh";
-  const issues = validateBlogDraft({ slug, title, excerpt, content, seoTitle, focusKeyword, category, cover, existingSlugs, existingTopics, isRefresh });
+  const issues = validateBlogDraft({ slug, title, excerpt, content, seoTitle, focusKeyword, category, cover, existingSlugs, existingTopics, complements, isRefresh });
   if (issues.length > 0) return NextResponse.json({ error: "Rascunho não passou na validação mecânica.", issues }, { status: 422 });
 
   const data = {
@@ -79,7 +89,9 @@ export async function POST(request: Request) {
     focusKeyword,
     category,
     cover,
-    origin,
+    origin: articleRequest ? "extraordinario" : origin,
+    author,
+    complements: complements.filter((slug: string) => existingSlugs.includes(slug)),
     status: "PENDING" as const,
     reviewedAt: null,
     suggestedCoverSearchTerm,
@@ -96,5 +108,8 @@ export async function POST(request: Request) {
         update: data,
       })
     : await prisma.blogDraft.create({ data: { agencyId: actor.agencyId, slug, ...data } });
+  if (articleRequest) {
+    await prisma.blogArticleRequest.update({ where: { id: articleRequest.id }, data: { draftId: draft.id, status: "drafted", error: null } });
+  }
   return NextResponse.json({ id: draft.id, status: draft.status }, { status: 201 });
 }

@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     cover: text(body?.cover),
     existingSlugs,
     existingTopics,
+    complements: Array.isArray(body?.complements) ? body.complements.filter((item: unknown): item is string => typeof item === "string") : [],
     isRefresh: text(body?.origin) === "refresh",
   });
 

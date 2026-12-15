@@ -24,9 +24,9 @@ function statusLabel(item: ArticleRequestSummary): { text: string; tone: string 
   const scheduled = item.publishAt && new Date(item.publishAt).getTime() > Date.now();
   switch (item.status) {
     case "queued":
-      return { text: "Pesquisando fontes", tone: "bg-[#FFF4ED] text-[#C4320A]" };
-    case "researched":
-      return { text: "Escrevendo o artigo", tone: "bg-[#FFF4ED] text-[#C4320A]" };
+      return { text: "Na fila da rotina", tone: "bg-[#FFF4ED] text-[#C4320A]" };
+    case "writing":
+      return { text: "Pesquisando e escrevendo", tone: "bg-[#FFF4ED] text-[#C4320A]" };
     case "drafted":
       return scheduled ? { text: `Agendado para ${fmt(item.publishAt!)}`, tone: "bg-[#EFF8FF] text-[#175CD3]" } : { text: "Publicando", tone: "bg-[#FFF4ED] text-[#C4320A]" };
     case "published":
@@ -50,7 +50,7 @@ export function ExtraordinaryArticles({ canManage, requests }: { canManage: bool
   const [publishAt, setPublishAt] = useState("");
 
   // Enquanto algum pedido anda (pesquisa/escrita/publicação), atualiza a tela sozinha.
-  const working = requests.some((r) => r.status === "queued" || r.status === "researched" || (r.status === "drafted" && !(r.publishAt && new Date(r.publishAt).getTime() > Date.now())));
+  const working = requests.some((r) => r.status === "queued" || r.status === "writing" || (r.status === "drafted" && !(r.publishAt && new Date(r.publishAt).getTime() > Date.now())));
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(() => router.refresh(), 15_000);
@@ -76,7 +76,8 @@ export function ExtraordinaryArticles({ canManage, requests }: { canManage: bool
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) return toast.error(data?.error ?? "Não foi possível criar o pedido.");
-      toast.success(mode === "now" ? "Pedido criado. A pesquisa já começou." : "Pedido criado. O artigo sai no horário agendado.");
+      if (data?.warning) toast.error(data.warning);
+      else toast.success(mode === "now" ? "Pedido enviado para a rotina de escrita." : "Pedido enviado. O artigo sai no horário agendado.");
       setOpen(false);
       setBrief("");
       setLinks([""]);
@@ -103,7 +104,7 @@ export function ExtraordinaryArticles({ canManage, requests }: { canManage: bool
         <div>
           <h2 className="text-sm font-semibold text-[#101828]">Artigos extraordinários</h2>
           <p className="text-xs text-[#667085]">
-            Para novidades e temas fora da fila diária. O sistema pesquisa fontes na web, escreve no padrão do blog, valida e publica na hora ou no horário escolhido.
+            Para novidades e temas fora da fila diária. A rotina de escrita (na assinatura do Claude) pesquisa fontes, escreve no padrão do blog e valida. O portal publica na hora ou no horário escolhido, e dá para revisar o texto em Pendentes antes.
           </p>
         </div>
         <button type="button" onClick={() => setOpen((v) => !v)} className="h-9 rounded-lg bg-[#FF2B00] px-4 text-sm font-semibold text-white">

@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
-import { waitUntil } from "@vercel/functions";
 import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { canManageIntegrations } from "@/lib/rbac";
-import { processBlogArticleRequests } from "@/lib/blog-extraordinary";
-
-export const maxDuration = 300;
+import { notifyRoutine } from "@/lib/blog-extraordinary";
 
 /** Ações num pedido de artigo extraordinário: "retry" (falhou) ou "cancel" (ainda não publicado). */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
@@ -19,10 +16,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
   if (body?.action === "retry") {
     if (item.status !== "failed") return NextResponse.json({ error: "Só pedidos com falha podem ser tentados de novo." }, { status: 400 });
-    // Volta pro passo em que parou: com rascunho pronto, só publica; com pesquisa pronta, só escreve.
-    const status = item.draftId ? "drafted" : item.research ? "researched" : "queued";
+    // Com rascunho pronto, só tenta publicar de novo; sem rascunho, volta pra fila da rotina.
+    const status = item.draftId ? "drafted" : "queued";
     await prisma.blogArticleRequest.update({ where: { id: item.id }, data: { status, attempts: 0, error: null, lockedUntil: null } });
-    waitUntil(processBlogArticleRequests(285_000, item.id).catch((error) => console.error("blog_request_retry", error)));
+    if (status === "queued") await notifyRoutine(item).catch((error) => console.error("blog_request_notify", error));
     return NextResponse.json({ ok: true });
   }
 

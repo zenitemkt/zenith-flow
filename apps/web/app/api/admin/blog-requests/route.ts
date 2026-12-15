@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
-import { waitUntil } from "@vercel/functions";
 import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
 import { canManageIntegrations } from "@/lib/rbac";
 import { BLOG_AUTHORS } from "@/lib/blog-validation";
-import { processBlogArticleRequests } from "@/lib/blog-extraordinary";
+import { notifyRoutine } from "@/lib/blog-extraordinary";
 
-export const maxDuration = 300;
-
-/** Pede um artigo extraordinário: o portal pesquisa, escreve e publica (na hora ou no horário agendado). */
+/** Pede um artigo extraordinário: a rotina do Claude escreve e o portal publica (na hora ou no horário agendado). */
 export async function POST(request: Request) {
   const { session, membership } = await requireSessionAndMembership();
   if (!session || !membership) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
@@ -41,7 +38,12 @@ export async function POST(request: Request) {
   const created = await prisma.blogArticleRequest.create({
     data: { agencyId: membership.agencyId, author, brief, referenceLinks: referenceLinks.slice(0, 10), publishAt, createdById: session.user?.id ?? null },
   });
-  // Começa a pesquisa já, sem esperar o cron (a resposta volta na hora; o trabalho segue em segundo plano).
-  waitUntil(processBlogArticleRequests(285_000, created.id).catch((error) => console.error("blog_request_kickoff", error)));
+  // Avisa a rotina na hora. Se o aviso falhar, o pedido fica na fila e a passada diária da rotina pega.
+  try {
+    await notifyRoutine(created);
+  } catch (error) {
+    console.error("blog_request_notify", error);
+    return NextResponse.json({ id: created.id, warning: "O pedido foi salvo, mas o aviso imediato à rotina falhou. Ele será escrito na próxima passada diária." });
+  }
   return NextResponse.json({ id: created.id });
 }
