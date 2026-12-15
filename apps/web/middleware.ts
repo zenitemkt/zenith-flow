@@ -66,6 +66,8 @@ const PUBLIC_PATH_PREFIXES = [
   // dupla da própria rota. Ver lib/content-automation-auth.ts.
   "/api/admin/agent-rules",
   "/api/admin/blog-drafts",
+  // Pedidos de artigo extraordinário: a rotina usa next e fail com a chave do agente; as demais exigem sessão na própria rota.
+  "/api/admin/blog-requests",
   "/api/admin/search-console/queries",
 ];
 
