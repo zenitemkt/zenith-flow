@@ -239,7 +239,10 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
   const allAcceptedConsents = segmentConsents.filter((decision) => decision.categories.length > 0);
   const acceptedConsents = allAcceptedConsents.slice(0, 50);
   const rejectedConsentsCount = segmentConsents.length - allAcceptedConsents.length;
-  const acceptedConsentsRatePct = segmentConsents.length > 0 ? Math.round((allAcceptedConsents.length / segmentConsents.length) * 100) : 0;
+  // Base = visitantes únicos do período (não só quem respondeu o banner): quem ignorou o banner também entra na conta.
+  const consentBase = Math.max(segmentVisitorsCount, segmentConsents.length);
+  const acceptedConsentsRatePct = consentBase > 0 ? Math.round((allAcceptedConsents.length / consentBase) * 100) : 0;
+  const noConsentAnswerCount = Math.max(0, consentBase - segmentConsents.length);
 
   return (
     <div className="flex flex-col gap-6">
@@ -452,7 +455,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
       <section className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-4">
           <p className="text-xl font-semibold text-[#101828]">{acceptedConsentsRatePct}%</p>
-          <p className="mb-2 text-xs text-[#667085]">aceitaram cookies ({allAcceptedConsents.length} de {segmentConsents.length})</p>
+          <p className="mb-2 text-xs text-[#667085]">aceitaram cookies ({allAcceptedConsents.length} de {consentBase} visitantes)</p>
           <div className="h-1.5 overflow-hidden rounded-full bg-[#F2F4F7]">
             <div className="h-full rounded-full bg-[#17B26A]" style={{ width: `${acceptedConsentsRatePct}%` }} />
           </div>
@@ -460,6 +463,7 @@ export default async function TrackingOverviewPage({ searchParams }: PageProps) 
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-4">
           <p className="text-xl font-semibold text-[#101828]">{rejectedConsentsCount}</p>
           <p className="text-xs text-[#667085]">rejeitaram cookies no período</p>
+          <p className="mt-1 text-xs text-[#98A2B3]">{noConsentAnswerCount} não responderam ao banner (sem cookies)</p>
         </div>
       </section>
 
