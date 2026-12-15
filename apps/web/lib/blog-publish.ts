@@ -32,7 +32,7 @@ function buildMjsSource(input: PublishBlogDraftInput, preservedDate?: string): s
     slug: draft.slug,
     title: draft.title,
     description: draft.excerpt,
-    category: draft.category ?? "Marketing Digital",
+    category: draft.category ?? "Estratégia e Gestão",
     date: isRefresh ? preservedDate : writingDate(draft.createdAt),
     ...(isRefresh ? { modifiedDate: writingDate(draft.createdAt) } : {}),
     cover: draft.cover ?? "seo",
@@ -120,6 +120,7 @@ async function publishBlogDraftInner(ref: GithubRepoRef, input: PublishBlogDraft
     mkdirSync(contentBlogDir, { recursive: true });
     mkdirSync(toolsDir, { recursive: true });
     mkdirSync(path.join(distDir, "assets", "blog", "photos"), { recursive: true });
+    mkdirSync(path.join(distDir, "blog"), { recursive: true });
 
     // 1. Busca o gerador real e todos os posts existentes.
     const generatorSource = await githubGetFile(ref, "tools/generate-blog.mjs");
@@ -170,6 +171,13 @@ async function publishBlogDraftInner(ref: GithubRepoRef, input: PublishBlogDraft
     beforeFiles.set("dist/index.html", distIndex.content);
     writeFileSync(path.join(distDir, "sitemap.xml"), sitemap.content, "utf8");
     beforeFiles.set("dist/sitemap.xml", sitemap.content);
+    // O gerador reescreve a lista de artigos do llms.txt e o catálogo (usado na trava de tema duplicado).
+    for (const extra of ["llms.txt", "blog/catalog.json"]) {
+      const file = await githubGetFile(ref, `dist/${extra}`);
+      if (!file) continue;
+      writeFileSync(path.join(distDir, ...extra.split("/")), file.content, "utf8");
+      beforeFiles.set(`dist/${extra}`, file.content);
+    }
 
     // 2. Foto real do Wikimedia Commons (mesma fonte do site, busca
     // automática) — pulado numa republicação por edição de texto
@@ -221,6 +229,8 @@ async function publishBlogDraftInner(ref: GithubRepoRef, input: PublishBlogDraft
     addIfChanged("dist/index.html", path.join(distDir, "index.html"));
     addIfChanged("dist/sitemap.xml", path.join(distDir, "sitemap.xml"));
     addIfChanged("dist/blog/index.html", path.join(distDir, "blog", "index.html"));
+    addIfChanged("dist/blog/catalog.json", path.join(distDir, "blog", "catalog.json"));
+    addIfChanged("dist/llms.txt", path.join(distDir, "llms.txt"));
 
     const slugDirs = readdirSync(path.join(distDir, "blog"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveContentAutomationActor } from "@/lib/content-automation-auth";
-import { loadGithubRef, listExistingBlogSlugs } from "@/lib/content-automation-connection";
+import { loadGithubRef, listExistingBlogSlugs, loadExistingBlogTopics } from "@/lib/content-automation-connection";
 import { validateBlogDraft } from "@/lib/blog-validation";
 
 function text(value: unknown): string | null {
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Conexão não configurada." }, { status: 400 });
   }
-  const existingSlugs = await listExistingBlogSlugs(ref);
+  const [existingSlugs, existingTopics] = await Promise.all([listExistingBlogSlugs(ref), loadExistingBlogTopics(actor.agencyId, ref)]);
 
   const issues = validateBlogDraft({
     slug,
@@ -36,6 +36,7 @@ export async function POST(request: Request) {
     category: text(body?.category),
     cover: text(body?.cover),
     existingSlugs,
+    existingTopics,
     isRefresh: text(body?.origin) === "refresh",
   });
 

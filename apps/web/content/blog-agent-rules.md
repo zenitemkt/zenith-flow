@@ -19,10 +19,13 @@ Ordem de prioridade pra escolher o tema do dia:
 2. **Lista de 50 temas prioritários** (seção 1.1, abaixo) — percorra em ordem de prioridade editorial
    ("Muito alta" antes de "Alta"), pulando qualquer tema que já tenha artigo (ver passo 3).
 3. **Antes de escrever sobre qualquer tema** (vindo do Search Console ou da lista), confirme em
-   `/llms.txt` e `/llms-full.txt` que não existe já um artigo publicado que responda à mesma intenção de
+   `https://hubzenite.com.br/blog/catalog.json` (lista completa: slug, título, palavra-chave e categoria
+   de cada artigo) e em `/llms-full.txt` que não existe já um artigo publicado que responda à mesma intenção de
    busca — mesmo que com título ou palavra-chave um pouco diferente. **Nunca publique dois artigos sobre
    o mesmo tema.** Se todos os 50 temas da lista já tiverem artigo, escolha um assunto correlato dentro
-   das 4 categorias que ainda não tenha sido coberto.
+   das 8 categorias que ainda não tenha sido coberto. A validação recusa tema repetido (palavra-chave
+   igual ou quase igual, ou título muito parecido com artigo publicado ou rascunho pendente). Se cair
+   nessa trava, troque de tema, não maquie o título.
 
 ### 1.1 Lista de 50 temas prioritários (fallback, sem Search Console)
 
@@ -206,7 +209,13 @@ num texto de venda.
 
 ## 10. Estrutura obrigatória dos campos
 
-- `category`: uma de `Marketing Digital`, `SEO`, `Tráfego Pago`, `Vendas`.
+- `category`: uma de `Tráfego Pago` (Google/Meta/LinkedIn Ads, remarketing, verba de mídia),
+  `SEO e Google` (Google orgânico, Google Meu Negócio, avaliações, aparecer em IA), `Sites e Conversão`
+  (site, landing page, taxa de conversão), `Vendas e WhatsApp` (CRM, funil, atendimento e vendas no
+  WhatsApp), `Métricas e Resultados` (CPL, ROI, rastreamento, painéis), `Estratégia e Gestão`
+  (planejamento, investimento, posicionamento, contratar agência), `IA e Automação` (IA e automações no
+  marketing e atendimento), `Marketing Local` (artigo focado numa cidade, como Americana ou Piracicaba).
+  Escolha pela intenção principal do leitor.
 - `cover`: uma de `seo`, `indexacao`, `inbound`, `assessoria`, `cpl`, `whatsapp`, `ads`, `local`,
   `landing`, `rapido`, `remarketing`, `alternativas` — a mais próxima do tema.
 - `title`/`seoTitle`: 30-60 caracteres, contém a `focusKeyword`, sem travessão.
@@ -242,7 +251,7 @@ num texto de venda.
 ## Antes de escrever
 
 1. Busque `GET /api/admin/agent-rules` (este arquivo) pra confirmar que não mudou.
-2. Leia `/llms.txt` e `/llms-full.txt` pra não repetir tema nem slug.
+2. Leia `https://hubzenite.com.br/blog/catalog.json` e `/llms-full.txt` pra não repetir tema nem slug.
 3. Pesquise de verdade (seções 2-4) antes de escrever uma linha — a pesquisa vem antes da redação, não
    depois.
 
@@ -253,7 +262,7 @@ num texto de venda.
 2. Chame `POST /api/admin/blog-drafts` com o conteúdo final **e também** os três campos de sugestão
    abaixo — isso grava como rascunho pendente, já com a tela de aprovação pré-preenchida, sem exigir
    digitação manual do humano:
-   - `related`: 1 a 3 slugs já existentes (confira em `/llms.txt`) de artigos genuinamente conectados ao
+   - `related`: 1 a 3 slugs já existentes (confira em `/blog/catalog.json`) de artigos genuinamente conectados ao
      tema (mesmos critérios da seção 7.1), que vão aparecer em "Continue lendo".
    - `faq`: mínimo 3 pares `{q, a}`, mesmo padrão de tom e proibições do corpo do artigo (sem travessão,
      sem muleta, sem adjetivo vazio).
@@ -274,7 +283,7 @@ num texto de venda.
 
 Pra reescrever de verdade um artigo já publicado (não um ajuste pontual — ver item 4 acima pra isso),
 use `origin: "refresh"` no `POST /api/admin/blog-drafts`, com o **mesmo `slug`** do artigo existente
-(confira em `/llms.txt`). Validação e publicação tratam isso como o mesmo registro: a data de publicação
+(confira em `/blog/catalog.json`). Validação e publicação tratam isso como o mesmo registro: a data de publicação
 original é preservada, e a data da reescrita entra como `modifiedDate` (mostrada como "Atualizado em" no
 site). Usar `origin: "refresh"` com um slug que não existe ainda é rejeitado — e criar um slug novo com
 `origin: "refresh"` também. Essa trava existe por causa de um incidente real (artigo duplicado foi ao ar).

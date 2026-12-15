@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma, type BlogDraftStatus } from "@zenite-mkt/db";
 import { resolveContentAutomationActor } from "@/lib/content-automation-auth";
-import { loadGithubRef, listExistingBlogSlugs } from "@/lib/content-automation-connection";
+import { loadGithubRef, listExistingBlogSlugs, loadExistingBlogTopics } from "@/lib/content-automation-connection";
 import { validateBlogDraft } from "@/lib/blog-validation";
 
 function text(value: unknown, maxLength = 20_000): string | null {
@@ -65,10 +65,10 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Conexão não configurada." }, { status: 400 });
   }
-  const existingSlugs = await listExistingBlogSlugs(ref);
+  const [existingSlugs, existingTopics] = await Promise.all([listExistingBlogSlugs(ref), loadExistingBlogTopics(actor.agencyId, ref)]);
 
   const isRefresh = origin === "refresh";
-  const issues = validateBlogDraft({ slug, title, excerpt, content, seoTitle, focusKeyword, category, cover, existingSlugs, isRefresh });
+  const issues = validateBlogDraft({ slug, title, excerpt, content, seoTitle, focusKeyword, category, cover, existingSlugs, existingTopics, isRefresh });
   if (issues.length > 0) return NextResponse.json({ error: "Rascunho não passou na validação mecânica.", issues }, { status: 422 });
 
   const data = {

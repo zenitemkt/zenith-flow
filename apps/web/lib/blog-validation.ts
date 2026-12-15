@@ -10,7 +10,58 @@
  * interno no formato real do site, `[texto](@slug)`).
  */
 
-export const VALID_BLOG_CATEGORIES = ["Marketing Digital", "SEO", "Tráfego Pago", "Vendas"] as const;
+/** Mesma lista de CATEGORIES em tools/generate-blog.mjs do zenitehub (o gerador recusa qualquer outra). */
+export const VALID_BLOG_CATEGORIES = [
+  "Tráfego Pago",
+  "SEO e Google",
+  "Sites e Conversão",
+  "Vendas e WhatsApp",
+  "Métricas e Resultados",
+  "Estratégia e Gestão",
+  "IA e Automação",
+  "Marketing Local",
+] as const;
+
+/** Artigo já publicado (dist/blog/catalog.json) ou rascunho pendente — base da trava de tema duplicado. */
+export interface ExistingBlogTopic {
+  slug: string;
+  title: string;
+  keyword?: string | null;
+  complements?: string[];
+  pending?: boolean;
+}
+
+const TOPIC_STOPWORDS = new Set(
+  "a o as os um uma de da do das dos e em no na nos nas para pra por com sem como que qual quando onde seu sua seus suas sobre mais ao à é ou se".split(" "),
+);
+function topicTokens(text = ""): Set<string> {
+  return new Set(
+    text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .split(" ")
+      .filter((word) => word && !TOPIC_STOPWORDS.has(word))
+      .map((word) => word.replace(/(oes|aes|ais|eis|ois|is|es|s)$/, "")),
+  );
+}
+function jaccard(a: Set<string>, b: Set<string>): number {
+  const inter = [...a].filter((x) => b.has(x)).length;
+  return inter / (a.size + b.size - inter || 1);
+}
+
+/** Mesma regra do gerador do site: palavra-chave igual, palavra-chave ≥75% parecida ou título ≥60% parecido = tema repetido. */
+export function findDuplicateTopics(draft: { slug: string; title: string; keyword?: string | null }, existing: ExistingBlogTopic[]): ExistingBlogTopic[] {
+  const keyword = topicTokens(draft.keyword ?? "");
+  const title = topicTokens(draft.title);
+  return existing.filter((post) => {
+    if (post.slug === draft.slug || (post.complements ?? []).includes(draft.slug)) return false;
+    const otherKeyword = topicTokens(post.keyword ?? "");
+    const sameKeyword = keyword.size > 0 && [...keyword].sort().join(" ") === [...otherKeyword].sort().join(" ");
+    return sameKeyword || (keyword.size > 0 && jaccard(keyword, otherKeyword) >= 0.75) || jaccard(title, topicTokens(post.title)) >= 0.6;
+  });
+}
 
 /** As 12 chaves de arte SVG já existentes em `tools/generate-blog.mjs` (zenitehub) — nenhuma imagem nova é gerada, só reaproveitada. */
 export const VALID_COVER_KEYS = [
@@ -39,6 +90,8 @@ export interface BlogDraftValidationInput {
   cover?: string | null;
   /** Slugs de artigos já publicados — pra checar link interno e evitar repetir slug. */
   existingSlugs: string[];
+  /** Artigos publicados + rascunhos pendentes. Quando vier, bloqueia tema repetido (só em artigo novo). */
+  existingTopics?: ExistingBlogTopic[];
   /** true quando `origin === "refresh"` — inverte a regra de slug: exige que já exista, em vez de proibir. */
   isRefresh?: boolean;
 }
@@ -155,6 +208,15 @@ export function validateBlogDraft(input: BlogDraftValidationInput): ValidationIs
   for (const linkedSlug of internalLinks) {
     if (linkedSlug === slug) push("content", `link interno aponta pro próprio artigo (@${linkedSlug})`);
     else if (!input.existingSlugs.includes(linkedSlug)) push("content", `link interno pra slug inexistente: @${linkedSlug}`);
+  }
+
+  if (!input.isRefresh && input.existingTopics?.length) {
+    for (const post of findDuplicateTopics({ slug, title: input.title, keyword: input.focusKeyword }, input.existingTopics)) {
+      push(
+        "focusKeyword",
+        `tema repetido: "${post.title}" (${post.slug}${post.pending ? ", rascunho pendente" : ""}) já cobre essa busca. Escolha outro tema, ou atualize esse artigo com origin "refresh"`,
+      );
+    }
   }
 
   if (slug) {
