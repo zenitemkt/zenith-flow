@@ -51,6 +51,15 @@ const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK
 const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels / Shorts", STORY: "Story" };
 const CAPTION_MAX = 2200;
 
+/** Grupos de legenda no modo "legendas individuais": Instagram e Facebook dividem a mesma. */
+type CaptionGroup = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS";
+const CAPTION_GROUP_ORDER: CaptionGroup[] = ["META", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
+const captionGroupOf = (p: SocialPlatform): CaptionGroup => (p === "INSTAGRAM" || p === "FACEBOOK" ? "META" : p);
+function captionGroupLabel(group: CaptionGroup, platforms: SocialPlatform[]): string {
+  if (group === "META") return platforms.includes("INSTAGRAM") && platforms.includes("FACEBOOK") ? "Instagram e Facebook" : platforms.includes("INSTAGRAM") ? "Instagram" : "Facebook";
+  return group === "YOUTUBE" ? "YouTube (descrição)" : group === "LINKEDIN" ? "LinkedIn" : "Google Meu Negócio";
+}
+
 const INPUT = "h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]";
 const FIELD_LABEL = "text-sm font-medium text-[#344054]";
 
@@ -128,6 +137,12 @@ export function QuickPostForm({
   const coverPreview = useCoverPreview({ mode: coverMode, seconds: Number(coverSeconds) || 0, file: coverFile });
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
+  const [captionMode, setCaptionMode] = useState<"shared" | "individual">("shared");
+  const [groupCaptions, setGroupCaptions] = useState<Partial<Record<CaptionGroup, string>>>({});
+  const captionGroups = CAPTION_GROUP_ORDER.filter((g) => platforms.some((p) => captionGroupOf(p) === g));
+  const individualCaptions = captionMode === "individual" && captionGroups.length > 1 && format !== "STORY";
+  // A primeira rede usa o campo principal; as outras começam com o mesmo texto até serem editadas.
+  const captionOfGroup = (g: CaptionGroup) => (g === captionGroups[0] ? caption : groupCaptions[g] ?? caption);
   const [youtubeTitle, setYoutubeTitle] = useState("");
   const [googleCallToAction, setGoogleCallToAction] = useState("");
   const [googleCallToActionUrl, setGoogleCallToActionUrl] = useState("");
@@ -261,6 +276,10 @@ export function QuickPostForm({
     if (mediaError) return setError(mediaError);
     if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
     if (format !== "STORY" && caption.length > CAPTION_MAX) return setError(`A legenda passa de ${CAPTION_MAX} caracteres.`);
+    if (individualCaptions) {
+      const tooLong = captionGroups.find((g) => captionOfGroup(g).length > CAPTION_MAX);
+      if (tooLong) return setError(`A legenda de ${captionGroupLabel(tooLong, platforms)} passa de ${CAPTION_MAX} caracteres.`);
+    }
     if (platforms.includes("GOOGLE_BUSINESS") && format === "STORY") return setError("O Google não aceita publicação em Stories.");
     if (platforms.includes("GOOGLE_BUSINESS") && googleCallToAction && googleCallToAction !== "CALL" && !/^https:\/\//i.test(googleCallToActionUrl)) return setError("Informe um link https:// para o botão do Google.");
     if (miniChatAvailable && miniChat.enabled) {
@@ -286,6 +305,7 @@ export function QuickPostForm({
       platforms,
       format,
       caption: format === "STORY" ? "" : caption,
+      captionByPlatform: individualCaptions ? Object.fromEntries(platforms.map((p) => [p, captionOfGroup(captionGroupOf(p))])) : undefined,
       publishAt: publishAt.toISOString(),
       publishAtByPlatform: now ? undefined : Object.fromEntries(platforms.map((p) => [p, byPlatform[p]!.toISOString()])),
       googleCallToAction: platforms.includes("GOOGLE_BUSINESS") ? googleCallToAction || null : null,
@@ -621,9 +641,22 @@ export function QuickPostForm({
           </label>
         )}
 
+        {captionGroups.length > 1 && format !== "STORY" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={FIELD_LABEL}>Legendas</span>
+            <div className="inline-flex rounded-lg border border-[#D0D5DD] p-0.5">
+              {([["shared", "Mesma em todas as redes"], ["individual", "Uma por rede"]] as const).map(([mode, label]) => (
+                <button key={mode} type="button" onClick={() => setCaptionMode(mode)} aria-pressed={captionMode === mode} className={`h-8 rounded-md px-3 text-xs font-semibold ${captionMode === mode ? "bg-[#FF2B00] text-white" : "text-[#344054] hover:bg-[#F2F4F7]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-1.5">
           <label htmlFor="quick-caption" className={`flex justify-between ${FIELD_LABEL}`}>
-            Legenda
+            {individualCaptions ? `Legenda: ${captionGroupLabel(captionGroups[0]!, platforms)}` : "Legenda"}
             <span className={`text-xs font-normal ${caption.length > CAPTION_MAX ? "text-[#B42318]" : "text-[#98A2B3]"}`}>
               {caption.length}/{CAPTION_MAX}
             </span>
@@ -638,6 +671,26 @@ export function QuickPostForm({
             className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00] disabled:bg-[#F9FAFB]"
           />
         </div>
+
+        {individualCaptions && captionGroups.slice(1).map((group) => {
+          const text = captionOfGroup(group);
+          return (
+            <div key={group} className="flex flex-col gap-1.5">
+              <label htmlFor={`quick-caption-${group}`} className={`flex justify-between ${FIELD_LABEL}`}>
+                Legenda: {captionGroupLabel(group, platforms)}
+                <span className={`text-xs font-normal ${text.length > CAPTION_MAX ? "text-[#B42318]" : "text-[#98A2B3]"}`}>{text.length}/{CAPTION_MAX}</span>
+              </label>
+              <textarea
+                id={`quick-caption-${group}`}
+                value={text}
+                onChange={(e) => setGroupCaptions((prev) => ({ ...prev, [group]: e.target.value }))}
+                rows={4}
+                placeholder="Legenda desta rede..."
+                className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00]"
+              />
+            </div>
+          );
+        })}
 
         {collabAvailable && (
           <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">

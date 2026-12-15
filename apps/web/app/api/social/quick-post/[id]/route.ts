@@ -93,6 +93,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       platforms,
       format,
       caption,
+      captionByPlatform: parseCaptionByPlatform(body?.captionByPlatform, platforms),
       publishAt,
       publishAtByPlatform: now ? undefined : parsePublishAtByPlatform(body?.publishAtByPlatform),
       userId: session.user.id,
@@ -122,8 +123,8 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
 
   if (miniChat) {
-    const igPost = await prisma.socialPost.findFirst({ where: { id: { in: ids }, platform: "INSTAGRAM" }, select: { id: true, clientId: true } });
-    if (igPost) await createPendingPostRule({ agencyId: item.agencyId, clientId: igPost.clientId, socialPostId: igPost.id, caption, miniChat });
+    const igPost = await prisma.socialPost.findFirst({ where: { id: { in: ids }, platform: "INSTAGRAM" }, select: { id: true, clientId: true, caption: true } });
+    if (igPost) await createPendingPostRule({ agencyId: item.agencyId, clientId: igPost.clientId, socialPostId: igPost.id, caption: igPost.caption ?? caption, miniChat });
   }
 
   if (!now) return NextResponse.json({ ok: true, scheduled: ids.length }, { status: 201 });
@@ -144,4 +145,15 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
   }
   await prisma.contentItem.delete({ where: { id: item.id } });
   return NextResponse.json({ ok: true });
+}
+
+/** { INSTAGRAM: "...", YOUTUBE: "..." } vindo do formulário → só redes escolhidas, texto limpo. */
+function parseCaptionByPlatform(value: unknown, platforms: SocialPlatform[]): Partial<Record<SocialPlatform, string>> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const out: Partial<Record<SocialPlatform, string>> = {};
+  for (const platform of platforms) {
+    const text = (value as Record<string, unknown>)[platform];
+    if (typeof text === "string") out[platform] = text.trim();
+  }
+  return Object.keys(out).length ? out : undefined;
 }

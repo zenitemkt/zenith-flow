@@ -70,6 +70,8 @@ export async function scheduleContentPosts(input: {
   platforms: SocialPlatform[];
   format: SocialPostFormat;
   caption: string;
+  /** Legenda própria por rede (opção "legendas individuais"). Rede sem entrada usa `caption`. */
+  captionByPlatform?: Partial<Record<SocialPlatform, string>>;
   publishAt: Date;
   /** Horário próprio de cada rede (mesma data); a rede que não aparece usa `publishAt`. */
   publishAtByPlatform?: PublishAtByPlatform;
@@ -93,7 +95,11 @@ export async function scheduleContentPosts(input: {
   if (!item) throw new ScheduleError("Conteúdo não encontrado.");
   const platforms = [...new Set(input.platforms)].filter((p) => SCHEDULABLE_PLATFORMS.includes(p));
   if (platforms.length === 0) throw new ScheduleError("Escolha pelo menos uma rede.");
+  const captionOf = (platform: SocialPlatform) => (input.captionByPlatform?.[platform] ?? input.caption).trim();
   if (input.caption.length > CAPTION_MAX) throw new ScheduleError(`A legenda passa de ${CAPTION_MAX} caracteres.`);
+  for (const platform of platforms) {
+    if (captionOf(platform).length > CAPTION_MAX) throw new ScheduleError(`A legenda do ${PLATFORM_LABELS[platform]} passa de ${CAPTION_MAX} caracteres.`);
+  }
   const publishAtOf = (platform: SocialPlatform) => input.publishAtByPlatform?.[platform] ?? input.publishAt;
   for (const platform of platforms) {
     if (publishAtOf(platform).getTime() < Date.now() - 60_000) {
@@ -146,7 +152,7 @@ export async function scheduleContentPosts(input: {
         versionId: version?.id ?? null,
         connectionId: connection.id,
         format: input.format,
-        caption: input.caption || null,
+        caption: captionOf(connection.platform) || null,
         publishAt: publishAtOf(connection.platform),
         status: "SCHEDULED" as const,
         attempts: 0,
@@ -176,7 +182,7 @@ export async function scheduleContentPosts(input: {
       ids.push(post.id);
     }
     if (googleLocation) {
-      const data = { versionId: version?.id ?? null, connectionId: null, googleBusinessLocationId: googleLocation.id, format: "FEED" as const, caption: input.caption || null, googleCallToAction, googleCallToActionUrl, publishAt: publishAtOf("GOOGLE_BUSINESS"), status: "SCHEDULED" as const, attempts: 0, nextAttemptAt: null, lastError: null, externalContainerId: null, autoScheduled: input.autoScheduled ?? false };
+      const data = { versionId: version?.id ?? null, connectionId: null, googleBusinessLocationId: googleLocation.id, format: "FEED" as const, caption: captionOf("GOOGLE_BUSINESS") || null, googleCallToAction, googleCallToActionUrl, publishAt: publishAtOf("GOOGLE_BUSINESS"), status: "SCHEDULED" as const, attempts: 0, nextAttemptAt: null, lastError: null, externalContainerId: null, autoScheduled: input.autoScheduled ?? false };
       const existing = await tx.socialPost.findFirst({ where: { contentItemId: item.id, platform: "GOOGLE_BUSINESS", status: { in: ["SCHEDULED", "FAILED"] } }, select: { id: true } });
       const post = existing ? await tx.socialPost.update({ where: { id: existing.id }, data }) : await tx.socialPost.create({ data: { ...data, agencyId: item.agencyId, clientId: item.clientId, contentItemId: item.id, platform: "GOOGLE_BUSINESS", createdByUserId: input.userId } });
       ids.push(post.id);
