@@ -3,9 +3,12 @@ import { decryptSecret } from "@/lib/crypto-secrets";
 import { googleBusinessLocationParent, refreshGoogleBusinessAccessToken } from "@/lib/google-business";
 import { ingestGoogleBusinessReview } from "@/lib/google-business-review-ingestion";
 import { raiseSystemAlert, resolveSystemAlert } from "@/lib/system-alerts";
+import { alignToWakeBoundary } from "@/lib/cron-wake";
 
 /** Cada localização é relida do Google no máximo uma vez por hora. */
-export const REVIEW_SYNC_INTERVAL_MS = 60 * 60_000;
+// Leitura a cada ~3h, alinhada às acordadas fixas do cron (lib/cron-wake.ts). A folga de
+// 10 min faz a sincronização feita num bloco vencer no bloco seguinte, não dois depois.
+export const REVIEW_SYNC_INTERVAL_MS = 3 * 60 * 60_000 - 10 * 60_000;
 /** Resposta automática só sai 1h depois da avaliação (resposta instantânea parece robô). Aprovadas pela equipe saem na hora. */
 export const AUTO_REPLY_DELAY_MS = 60 * 60_000;
 
@@ -148,6 +151,6 @@ export async function nextGoogleReviewWorkAt(): Promise<Date[]> {
   const out: Date[] = [];
   if (approved) out.push(new Date());
   if (firstAuto._min.reviewedAt) out.push(new Date(firstAuto._min.reviewedAt.getTime() + AUTO_REPLY_DELAY_MS));
-  if (oldest) out.push(oldest.lastSyncAt ? new Date(oldest.lastSyncAt.getTime() + REVIEW_SYNC_INTERVAL_MS) : new Date());
+  if (oldest) out.push(oldest.lastSyncAt ? new Date(alignToWakeBoundary(oldest.lastSyncAt.getTime() + REVIEW_SYNC_INTERVAL_MS)) : new Date());
   return out;
 }

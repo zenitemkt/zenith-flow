@@ -11,8 +11,10 @@ import { getCache } from "@vercel/functions";
  *  - não há plano no cache (primeira vez, expirou, foi despejado ou o cache falhou);
  *  - alguma tabela da fila foi escrita depois do último cálculo ("touched");
  *  - chegou a hora do próximo trabalho;
- *  - virou a hora cheia (rede de segurança para limpezas — os dois crons
- *    acordam juntos, no mesmo minuto, e dividem a mesma "acordada" do banco).
+ *  - virou o bloco de 3 horas (00h, 03h, 06h… UTC — rede de segurança para
+ *    limpezas; os dois crons acordam juntos, no mesmo minuto, e dividem a mesma
+ *    "acordada" do banco). Era de hora em hora até 2026-12-15; 3h reduz as
+ *    acordadas sem trabalho de 24 para 8 por dia (Neon Free, 100 CU-h/mês).
  *
  * O cache é só atalho: na dúvida (erro, ausência), roda como antes.
  */
@@ -25,7 +27,7 @@ export const CRON_JOB_MODELS: Record<CronJob, readonly string[]> = {
 };
 
 export interface CronPlan {
-  /** Epoch ms do próximo trabalho conhecido (já limitado à próxima hora cheia). */
+  /** Epoch ms do próximo trabalho conhecido (já limitado ao próximo bloco de 3h). */
   nextDueAt: number;
   /** Epoch ms de quando o banco foi consultado para calcular o plano. */
   computedAt: number;
@@ -36,8 +38,9 @@ export interface CronPlan {
  * COMMIT, e relógios de instâncias diferentes podem divergir um pouco.
  */
 export const TOUCH_SKEW_MS = 15_000;
-const HOUR_MS = 60 * 60_000;
-const ENTRY_TTL_SECONDS = 2 * 60 * 60;
+/** Intervalo da rede de segurança (blocos alinhados em UTC). */
+export const WAKE_INTERVAL_MS = 3 * 60 * 60_000;
+const ENTRY_TTL_SECONDS = 4 * 60 * 60;
 
 export type WakeDecision = { run: true; reason: "no-plan" | "touched" | "due" } | { run: false; nextDueAt: number };
 
@@ -49,14 +52,19 @@ export function decideCronRun(now: number, plan: CronPlan | null, touchedAt: num
   return { run: false, nextDueAt: plan.nextDueAt };
 }
 
-/** Próxima hora cheia estritamente depois de `now` (UTC — igual para os dois crons). */
-export function nextHourBoundary(now: number): number {
-  return Math.floor(now / HOUR_MS) * HOUR_MS + HOUR_MS;
+/** Próximo bloco de 3h estritamente depois de `now` (UTC — igual para os dois crons). */
+export function nextWakeBoundary(now: number): number {
+  return Math.floor(now / WAKE_INTERVAL_MS) * WAKE_INTERVAL_MS + WAKE_INTERVAL_MS;
 }
 
-/** Junta os candidatos (null = nenhum) e limita à próxima hora cheia. */
+/** Arredonda pra cima até o bloco de 3h, para trabalho periódico cair junto da acordada fixa. */
+export function alignToWakeBoundary(at: number): number {
+  return Math.ceil(at / WAKE_INTERVAL_MS) * WAKE_INTERVAL_MS;
+}
+
+/** Junta os candidatos (null = nenhum) e limita ao próximo bloco de 3h. */
 export function planNextDueAt(now: number, candidates: Array<Date | number | null | undefined>): number {
-  let next = nextHourBoundary(now);
+  let next = nextWakeBoundary(now);
   for (const candidate of candidates) {
     if (candidate === null || candidate === undefined) continue;
     const at = typeof candidate === "number" ? candidate : candidate.getTime();

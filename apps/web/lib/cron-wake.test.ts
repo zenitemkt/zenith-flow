@@ -8,7 +8,7 @@ const cache = {
 };
 vi.mock("@vercel/functions", () => ({ getCache: () => cache }));
 
-const { TOUCH_SKEW_MS, checkCronWake, decideCronRun, nextHourBoundary, onModelWrite, planNextDueAt, refreshCronPlan } = await import("./cron-wake");
+const { TOUCH_SKEW_MS, checkCronWake, decideCronRun, nextWakeBoundary, onModelWrite, planNextDueAt, refreshCronPlan } = await import("./cron-wake");
 
 const NOW = Date.parse("2026-11-18T14:20:30.000Z");
 const NEXT_HOUR = Date.parse("2026-11-18T15:00:00.000Z");
@@ -50,7 +50,7 @@ describe("decideCronRun", () => {
 
 describe("planNextDueAt", () => {
   it("nada agendado → dorme só até a próxima hora cheia (rede de segurança)", () => {
-    expect(nextHourBoundary(NOW)).toBe(NEXT_HOUR);
+    expect(nextWakeBoundary(NOW)).toBe(NEXT_HOUR);
     expect(planNextDueAt(NOW, [])).toBe(NEXT_HOUR);
     expect(planNextDueAt(NOW, [null, undefined, new Date(NEXT_HOUR + 3_600_000)])).toBe(NEXT_HOUR);
   });
@@ -62,8 +62,8 @@ describe("planNextDueAt", () => {
     expect(planNextDueAt(NOW, [soon, past])).toBe(past.getTime());
   });
 
-  it("na hora cheia exata, a rede de segurança é a hora seguinte", () => {
-    expect(nextHourBoundary(NEXT_HOUR)).toBe(NEXT_HOUR + 3_600_000);
+  it("no bloco exato, a rede de segurança é o bloco seguinte (3h)", () => {
+    expect(nextWakeBoundary(NEXT_HOUR)).toBe(NEXT_HOUR + 3 * 3_600_000);
   });
 });
 
