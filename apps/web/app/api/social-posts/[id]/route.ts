@@ -5,7 +5,7 @@ import { canManageIntegrations, isClientRole } from "@/lib/rbac";
 import { confirmSocialPostPublishedManually, publishSocialPostNow } from "@/lib/social-publisher";
 import { canSeeClient } from "@/lib/client-access";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 interface RouteParams {
   params: { id: string };
@@ -151,7 +151,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     });
     if (result.count === 0) return NextResponse.json({ error: "Só dá para reenviar publicações que falharam." }, { status: 409 });
     await audit("retried");
-    const outcome = await publishSocialPostNow(post.id, 50_000);
+    const outcome = await publishSocialPostNow(post.id, 240_000);
     return NextResponse.json({ ok: true, outcome });
   }
 

@@ -6,7 +6,7 @@ import { checkCronWake, refreshCronPlan } from "@/lib/cron-wake";
 import { nextGoogleReviewWorkAt, syncGoogleBusinessReviews } from "@/lib/google-business-review-sync";
 import { fixAllAgencyOwnClientFolders } from "@/lib/client-drive";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**

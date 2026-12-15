@@ -4,7 +4,7 @@ import { isClientRole } from "@/lib/rbac";
 import { publishDueSocialPosts } from "@/lib/social-publisher";
 import { checkCronWake } from "@/lib/cron-wake";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
