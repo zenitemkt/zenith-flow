@@ -172,7 +172,8 @@ async function publishBlogDraftInner(ref: GithubRepoRef, input: PublishBlogDraft
     writeFileSync(path.join(distDir, "sitemap.xml"), sitemap.content, "utf8");
     beforeFiles.set("dist/sitemap.xml", sitemap.content);
     // O gerador reescreve a lista de artigos do llms.txt e o catálogo (usado na trava de tema duplicado).
-    for (const extra of ["llms.txt", "blog/catalog.json"]) {
+    // styles.min.css só é lido (o gerador usa o hash dele na versão do link do CSS), nunca commitado.
+    for (const extra of ["llms.txt", "blog/catalog.json", "styles.min.css"]) {
       const file = await githubGetFile(ref, `dist/${extra}`);
       if (!file) continue;
       writeFileSync(path.join(distDir, ...extra.split("/")), file.content, "utf8");
