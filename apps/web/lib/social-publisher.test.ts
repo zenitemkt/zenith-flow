@@ -29,12 +29,13 @@ describe("agendador — ciclo de publicação", () => {
     const publishAt = new Date(NOW.getTime() - MAX_LATE_MS - 60_000);
     socialPost.findMany
       .mockResolvedValueOnce([]) // PUBLISHING parado
+      .mockResolvedValueOnce([]) // Facebook interrompido
       .mockResolvedValueOnce([{ id: "p1", agencyId: "a1", platform: "INSTAGRAM", publishAt }]) // perdidos
       .mockResolvedValueOnce([]); // vencidos
 
     const summary = await publishDueSocialPosts(40_000, NOW);
 
-    expect(socialPost.findMany.mock.calls[1]![0].where).toMatchObject({
+    expect(socialPost.findMany.mock.calls[2]![0].where).toMatchObject({
       status: "SCHEDULED",
       attempts: 0,
       nextAttemptAt: null,
@@ -52,6 +53,7 @@ describe("agendador — ciclo de publicação", () => {
   it("PUBLISHING parado sem container do Instagram vira falha direto (sem tentar de novo)", async () => {
     socialPost.findMany
       .mockResolvedValueOnce([{ id: "p1", platform: "INSTAGRAM", externalContainerId: null, updatedAt: NOW }]) // PUBLISHING parado
+      .mockResolvedValueOnce([]) // Facebook interrompido
       .mockResolvedValueOnce([]) // perdidos
       .mockResolvedValueOnce([]); // vencidos
 
@@ -69,6 +71,7 @@ describe("agendador — ciclo de publicação", () => {
     const staleUpdatedAt = NOW;
     socialPost.findMany
       .mockResolvedValueOnce([{ id: "p1", platform: "INSTAGRAM", externalContainerId: "c1", updatedAt: staleUpdatedAt }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     // Perdeu a corrida pela trava otimista (outro processo já pegou este post): não chama runPublish, cai pro fail comum.

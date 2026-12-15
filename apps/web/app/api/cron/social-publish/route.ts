@@ -5,6 +5,7 @@ import { nextFlowSessionWorkAt, processDueFlowSessions } from "@/lib/instagram-f
 import { checkCronWake, refreshCronPlan } from "@/lib/cron-wake";
 import { nextGoogleReviewWorkAt, syncGoogleBusinessReviews } from "@/lib/google-business-review-sync";
 import { fixAllAgencyOwnClientFolders } from "@/lib/client-drive";
+import { nextBlogRequestWorkAt, processBlogArticleRequests } from "@/lib/blog-extraordinary";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -43,10 +44,12 @@ async function handle(request: Request) {
   const googleReviews = await syncGoogleBusinessReviews(Math.max(5_000, 52_000 - (Date.now() - started))).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
   // Pasta da própria agência criada por engano em Clientes: move os arquivos pra Publicações (uma vez).
   const ownFolderFix = await fixAllAgencyOwnClientFolders().catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
+  // Artigos extraordinários do blog: pesquisa, escrita e publicação (agendada ou na hora), um passo por vez.
+  const blogRequests = await processBlogArticleRequests(285_000 - (Date.now() - started)).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
   // Se as sequências falharam, não grava plano: o próximo minuto tenta de novo.
   const nextDueAt =
-    "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt()), ...(await nextGoogleReviewWorkAt())]);
-  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, googleReviews, ownFolderFix, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
+    "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt()), ...(await nextGoogleReviewWorkAt()), ...(await nextBlogRequestWorkAt())]);
+  return NextResponse.json({ ok: true, ...summary, instagramFlows: flows, googleReviews, ownFolderFix, blogRequests, wake: wake.reason, nextDueAt: nextDueAt ? new Date(nextDueAt).toISOString() : null });
 }
 
 export const GET = handle;

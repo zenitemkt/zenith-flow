@@ -10,6 +10,9 @@
  * interno no formato real do site, `[texto](@slug)`).
  */
 
+/** Autores que podem assinar artigo no site (artigos extraordinários pedidos pela tela). */
+export const BLOG_AUTHORS = ["Gabriel Sarmento", "Kevin Beluco"] as const;
+
 /** Mesma lista de CATEGORIES em tools/generate-blog.mjs do zenitehub (o gerador recusa qualquer outra). */
 export const VALID_BLOG_CATEGORIES = [
   "Tráfego Pago",
@@ -52,11 +55,11 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 /** Mesma regra do gerador do site: palavra-chave igual, palavra-chave ≥75% parecida ou título ≥60% parecido = tema repetido. */
-export function findDuplicateTopics(draft: { slug: string; title: string; keyword?: string | null }, existing: ExistingBlogTopic[]): ExistingBlogTopic[] {
+export function findDuplicateTopics(draft: { slug: string; title: string; keyword?: string | null; complements?: string[] }, existing: ExistingBlogTopic[]): ExistingBlogTopic[] {
   const keyword = topicTokens(draft.keyword ?? "");
   const title = topicTokens(draft.title);
   return existing.filter((post) => {
-    if (post.slug === draft.slug || (post.complements ?? []).includes(draft.slug)) return false;
+    if (post.slug === draft.slug || (post.complements ?? []).includes(draft.slug) || (draft.complements ?? []).includes(post.slug)) return false;
     const otherKeyword = topicTokens(post.keyword ?? "");
     const sameKeyword = keyword.size > 0 && [...keyword].sort().join(" ") === [...otherKeyword].sort().join(" ");
     return sameKeyword || (keyword.size > 0 && jaccard(keyword, otherKeyword) >= 0.75) || jaccard(title, topicTokens(post.title)) >= 0.6;
@@ -92,6 +95,8 @@ export interface BlogDraftValidationInput {
   existingSlugs: string[];
   /** Artigos publicados + rascunhos pendentes. Quando vier, bloqueia tema repetido (só em artigo novo). */
   existingTopics?: ExistingBlogTopic[];
+  /** Slugs que este artigo complementa de propósito (atualização/continuação) — não contam como tema repetido. */
+  complements?: string[];
   /** true quando `origin === "refresh"` — inverte a regra de slug: exige que já exista, em vez de proibir. */
   isRefresh?: boolean;
 }
@@ -211,7 +216,7 @@ export function validateBlogDraft(input: BlogDraftValidationInput): ValidationIs
   }
 
   if (!input.isRefresh && input.existingTopics?.length) {
-    for (const post of findDuplicateTopics({ slug, title: input.title, keyword: input.focusKeyword }, input.existingTopics)) {
+    for (const post of findDuplicateTopics({ slug, title: input.title, keyword: input.focusKeyword, complements: input.complements }, input.existingTopics)) {
       push(
         "focusKeyword",
         `tema repetido: "${post.title}" (${post.slug}${post.pending ? ", rascunho pendente" : ""}) já cobre essa busca. Escolha outro tema, ou atualize esse artigo com origin "refresh"`,

@@ -248,6 +248,7 @@ model Agency {
   workflows                     Workflow[]
   operationStages               OperationStage[]
   blogDrafts                    BlogDraft[]
+  blogArticleRequests           BlogArticleRequest[]
   contentAutomationConnections  ContentAutomationConnection[]
   blogPageViewCounts            BlogPageViewCount[]
   searchConsoleConnection       SearchConsoleConnection?
@@ -2964,6 +2965,10 @@ model BlogDraft {
   /// Formato: {q: string, a: string}[].
   suggestedFaq             Json?
   suggestedCoverSearchTerm String?
+  /// Autor exibido no site (null = autor padrão do gerador).
+  author                   String?
+  /// Slugs de artigos que este complementa de propósito (libera a trava de tema duplicado entre eles).
+  complements              Json?
   createdAt                DateTime        @default(now())
   reviewedAt               DateTime?
 
@@ -2972,6 +2977,33 @@ model BlogDraft {
   @@unique([agencyId, slug])
   @@index([agencyId, status])
   @@map("blog_draft")
+}
+
+/// Artigo extraordinário pedido pela tela do Blog automático (2026-12-15): o próprio
+/// portal pesquisa (web), escreve, valida e publica na hora ou no horário agendado.
+/// Estados: queued -> researched -> drafted -> published | failed | canceled.
+model BlogArticleRequest {
+  id             String    @id @default(cuid())
+  agencyId       String
+  agency         Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  author         String
+  brief          String
+  referenceLinks Json      @default("[]")
+  /// null = publicar assim que ficar pronto.
+  publishAt      DateTime?
+  status         String    @default("queued")
+  research       String?
+  draftId        String?   @unique
+  error          String?
+  attempts       Int       @default(0)
+  lockedUntil    DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([agencyId, status])
+  @@index([status, lockedUntil])
+  @@map("blog_article_request")
 }
 
 /// Pedido de ajuste num rascunho (antes ou depois de aprovado) — o agente lê

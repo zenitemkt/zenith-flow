@@ -40,6 +40,8 @@ function buildMjsSource(input: PublishBlogDraftInput, preservedDate?: string): s
     answer: draft.excerpt,
     related: input.related,
     faq: input.faq,
+    ...(draft.author ? { author: draft.author } : {}),
+    ...(Array.isArray(draft.complements) && draft.complements.length ? { complements: draft.complements } : {}),
   };
   const fieldLines = Object.entries(fields)
     .map(([key, value]) => `  ${key}: ${JSON.stringify(value, null, 2).replace(/\n/g, "\n  ")},`)

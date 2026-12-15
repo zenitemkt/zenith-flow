@@ -6,12 +6,13 @@ import { canManageIntegrations } from "@/lib/rbac";
 import { BlogSettingsForm } from "./BlogSettingsForm";
 import { BlogDraftCard, type BlogDraftSummary } from "./BlogDraftCard";
 import { ManualBlogRecordForm } from "./ManualBlogRecordForm";
+import { ExtraordinaryArticles, type ArticleRequestSummary } from "./ExtraordinaryArticles";
 
 export default async function BlogAutomationPage() {
   const { session, membership } = await requireSessionAndMembership();
   if (!session || !membership) redirect("/login");
 
-  const [agency, drafts] = await Promise.all([
+  const [agency, drafts, articleRequests] = await Promise.all([
     prisma.agency.findUnique({ where: { id: membership.agencyId }, select: { blogAutoPublish: true, blogVoiceNotes: true } }),
     prisma.blogDraft.findMany({
       where: { agencyId: membership.agencyId },
@@ -19,7 +20,24 @@ export default async function BlogAutomationPage() {
       include: { comments: { orderBy: { createdAt: "desc" } } },
       take: 50,
     }),
+    prisma.blogArticleRequest.findMany({ where: { agencyId: membership.agencyId }, orderBy: { createdAt: "desc" }, take: 15 }),
   ]);
+  const requestDrafts = new Map(drafts.map((d) => [d.id, d]));
+  const requestSummaries: ArticleRequestSummary[] = articleRequests.map((r) => {
+    const draft = r.draftId ? requestDrafts.get(r.draftId) : undefined;
+    return {
+      id: r.id,
+      author: r.author,
+      brief: r.brief,
+      referenceLinks: Array.isArray(r.referenceLinks) ? (r.referenceLinks as string[]) : [],
+      publishAt: r.publishAt ? r.publishAt.toISOString() : null,
+      status: r.status,
+      error: r.error,
+      draftTitle: draft?.title ?? null,
+      draftSlug: draft?.slug ?? null,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
 
   const pending = drafts.filter((d) => d.status === "PENDING");
   const reviewed = drafts.filter((d) => d.status !== "PENDING");
@@ -55,6 +73,8 @@ export default async function BlogAutomationPage() {
       </div>
 
       <BlogSettingsForm initialAutoPublish={agency?.blogAutoPublish ?? true} initialVoiceNotes={agency?.blogVoiceNotes ?? ""} />
+
+      <ExtraordinaryArticles canManage={canManageIntegrations(membership.role)} requests={requestSummaries} />
 
       <p className="rounded-xl border border-dashed border-[#E4E7EC] bg-white p-4 text-sm text-[#667085]">
         A conexão com o repositório do GitHub e com o Google Search Console agora fica em{" "}
