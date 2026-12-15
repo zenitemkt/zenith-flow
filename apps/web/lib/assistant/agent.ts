@@ -1,5 +1,6 @@
 import { prisma } from "@zenite-mkt/db";
 import { upsertLeadSubmission } from "@/lib/lead-contact";
+import { closeDeclinedLead } from "@/lib/lead-close";
 import { mergeAssistantConfig, type AssistantConfig } from "./config";
 import { buildSystemPrompt } from "./prompt";
 import { splitBubbles } from "./style";
@@ -358,7 +359,7 @@ export const TOOLS = [
   },
   {
     name: "lead_declined",
-    description: "Só em conversa de prospecção. Chame quando a pessoa der uma negativa final (recusou de novo depois de você tentar contornar a objeção uma vez, ou recusou sem abertura nenhuma). Encerra a prospecção. Na mesma resposta, despeça-se com educação, agradeça e coloque-se à disposição pra oportunidades futuras.",
+    description: "Chame quando a pessoa dispensar o atendimento ou o serviço: não tem interesse, já tem alguém/agência que cuida, não precisa, recusou de novo depois de você contornar a objeção uma vez. Vale em qualquer conversa (prospecção ou não). Encerra o lead e tira a oportunidade do painel. Na mesma resposta, despeça-se com educação, agradeça e coloque-se à disposição pra oportunidades futuras. Não use para \"agora não\" com prazo (isso é not_now na Prospecção V2) nem para quem só fez uma objeção que você ainda vai contornar.",
     input_schema: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
   },
   {
@@ -480,9 +481,15 @@ async function runTool(name: string, input: Record<string, unknown>, conv: Conve
       return "Equipe avisada e você fica pausada. Diga que alguém da equipe vai falar com a pessoa em seguida.";
     }
     case "lead_declined": {
-      if (!conv.prospectId) return "Isto só vale em conversa de prospecção.";
-      await disqualifyProspectConversation(conv, String(input.reason ?? ""));
-      return "Prospecção encerrada. Despeça-se com educação e coloque-se à disposição, sem insistir.";
+      const reason = String(input.reason ?? "").trim() || "dispensou o atendimento";
+      if (conv.prospectId) await disqualifyProspectConversation(conv, reason);
+      else {
+        await prisma.assistantConversation.update({ where: { id: conv.id }, data: { classification: "desqualificado", followUpOptOut: true, followUpManual: false, replyDueAt: null } });
+        await optOutFromConversation(conv.agencyId, conv.outreachProspectId).catch((e) => console.error("outreach_stop_failed", conv.id, e));
+      }
+      const leadId = (await prisma.assistantConversation.findUnique({ where: { id: conv.id }, select: { leadId: true } }))?.leadId ?? conv.leadId;
+      await closeDeclinedLead(conv.agencyId, leadId, `Dispensou o atendimento pelo WhatsApp (Milena): ${reason}`);
+      return "Lead encerrado e fora do painel. Despeça-se com educação e coloque-se à disposição, sem insistir nem oferecer reunião.";
     }
     case "stop_follow_up": {
       await prisma.assistantConversation.update({ where: { id: conv.id }, data: { followUpOptOut: true } });
