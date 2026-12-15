@@ -171,7 +171,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       throw new Error("A conta foi desconectada. Conecte de novo no perfil do cliente.");
     }
     // Arquivo no Drive: cópia temporária no R2 só para a Meta baixar (apagada depois de publicar ou falhar).
-    const finishingContainer = full.platform === "INSTAGRAM" && Boolean(full.externalContainerId);
+    const finishingContainer = (full.platform === "INSTAGRAM" || full.platform === "LINKEDIN") && Boolean(full.externalContainerId);
     const media = finishingContainer
       ? []
       : await Promise.all(
@@ -223,7 +223,17 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
     } else if (full.platform === "LINKEDIN") {
       const connection = full.connection!;
       const token = decryptSecret(connection.accessTokenEnc!);
-      result = await publishToLinkedInOrganization({ organizationUrn: connection.externalId, token, caption, media });
+      result = await publishToLinkedInOrganization({
+        organizationUrn: connection.externalId,
+        token,
+        caption,
+        media,
+        videoUrn: full.externalContainerId,
+        budgetMs,
+        onVideoUploaded: async (videoUrn) => {
+          await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: videoUrn } });
+        },
+      });
     } else if (full.platform === "YOUTUBE") {
       const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
       if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
@@ -407,7 +417,7 @@ export async function publishDueSocialPosts(
   }
   for (const stale of stalePosts) {
     const remaining = budgetMs - (Date.now() - started);
-    if (stale.platform === "INSTAGRAM" && stale.externalContainerId && remaining > 15_000) {
+    if ((stale.platform === "INSTAGRAM" || stale.platform === "LINKEDIN") && stale.externalContainerId && remaining > 15_000) {
       // Trava otimista (mesmo espírito de `claim()`): só quem conseguir tocar o updatedAt tenta.
       const claimed = await prisma.socialPost.updateMany({ where: { id: stale.id, status: "PUBLISHING", updatedAt: stale.updatedAt }, data: { updatedAt: new Date() } });
       if (claimed.count === 1) {

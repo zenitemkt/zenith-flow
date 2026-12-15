@@ -1,4 +1,5 @@
 import { getAppBaseUrl } from "@/lib/meta-ads";
+import { RetryableSocialError } from "@/lib/meta-social";
 
 /**
  * Agendador de redes — LinkedIn (Páginas de empresa), mesmo espírito de
@@ -162,7 +163,7 @@ async function uploadLinkedInImage(organizationUrn: string, token: string, image
   return init.value.image;
 }
 
-/** Vídeo: initializeUpload → PUT de cada pedaço (guarda o ETag) → finalizeUpload → espera ficar AVAILABLE. */
+/** Vídeo: initializeUpload → PUT de cada pedaço (guarda o ETag) → finalizeUpload. O processamento é conferido depois. */
 async function uploadLinkedInVideo(organizationUrn: string, token: string, videoUrl: string): Promise<string> {
   const source = await fetch(videoUrl);
   if (!source.ok) throw new Error("Não foi possível baixar o vídeo para enviar ao LinkedIn.");
@@ -182,14 +183,22 @@ async function uploadLinkedInVideo(organizationUrn: string, token: string, video
     method: "POST",
     body: { finalizeUploadRequest: { video: init.value.video, uploadToken: init.value.uploadToken ?? "", uploadedPartIds: partIds } },
   });
-  // O post só pode sair com o vídeo processado.
-  for (let i = 0; i < 40; i++) {
-    const status = await restRequest<{ status?: string }>(`/videos/${encodeURIComponent(init.value.video)}`, token).catch(() => null);
-    if (status?.status === "AVAILABLE") return init.value.video;
+  return init.value.video;
+}
+
+/**
+ * O post só pode sair com o vídeo processado. Espera dentro do tempo que sobra; se não der,
+ * devolve como "processando" (o vídeo fica guardado e o publicador confere de novo em 1 min).
+ */
+async function waitLinkedInVideo(token: string, videoUrn: string, budgetMs: number): Promise<void> {
+  const deadline = Date.now() + Math.max(0, budgetMs);
+  for (;;) {
+    const status = await restRequest<{ status?: string }>(`/videos/${encodeURIComponent(videoUrn)}`, token).catch(() => null);
+    if (status?.status === "AVAILABLE") return;
     if (status?.status === "PROCESSING_FAILED") throw new Error("O LinkedIn não conseguiu processar o vídeo.");
+    if (Date.now() + 3_000 > deadline) throw new RetryableSocialError("O LinkedIn ainda está processando o vídeo.", videoUrn);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
   }
-  return init.value.video;
 }
 
 /** Menção no texto do post: `@[Nome](urn:li:person:xxx)` (formato "little text" do LinkedIn). */
@@ -243,12 +252,30 @@ export async function publishToLinkedInOrganization(input: {
   token: string;
   caption: string;
   media: LinkedInPublishMedia[];
+  /** Vídeo já enviado numa tentativa anterior (ainda processando): reaproveita, nunca envia de novo. */
+  videoUrn?: string | null;
+  /** Tempo que esta execução ainda tem; o vídeo que não ficar pronto nele volta como "processando". */
+  budgetMs?: number;
+  onVideoUploaded?: (videoUrn: string) => Promise<void>;
 }): Promise<LinkedInPublishResult> {
   const { organizationUrn, token, caption, media } = input;
+  const started = Date.now();
   if (media.length > 1) throw new Error("O LinkedIn ainda só publica texto, uma imagem ou um vídeo por post neste sistema, não vários.");
 
   const one = media[0];
-  const content = one ? { media: { id: one.isVideo ? await uploadLinkedInVideo(organizationUrn, token, one.url) : await uploadLinkedInImage(organizationUrn, token, one.url) } } : undefined;
+  let mediaId: string | null = null;
+  if (input.videoUrn) {
+    mediaId = input.videoUrn;
+  } else if (one?.isVideo) {
+    mediaId = await uploadLinkedInVideo(organizationUrn, token, one.url);
+    await input.onVideoUploaded?.(mediaId);
+  } else if (one) {
+    mediaId = await uploadLinkedInImage(organizationUrn, token, one.url);
+  }
+  if (input.videoUrn || one?.isVideo) {
+    await waitLinkedInVideo(token, mediaId!, (input.budgetMs ?? 60_000) - (Date.now() - started) - 10_000);
+  }
+  const content = mediaId ? { media: { id: mediaId } } : undefined;
 
   const response = await fetch(`${API}/posts`, {
     method: "POST",
