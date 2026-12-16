@@ -107,6 +107,8 @@ export async function transcribeAudio(data: Buffer, mimeType: string): Promise<s
   form.append("file", new Blob([new Uint8Array(data)], { type: mimeType }), `audio.${ext}`);
   form.append("model", process.env.TRANSCRIPTION_MODEL || "whisper-1");
   form.append("language", "pt");
+  // verbose_json (só no whisper-1) traz a duração do áudio, usada no painel de consumo (o texto continua em `text`).
+  if ((process.env.TRANSCRIPTION_MODEL || "whisper-1") === "whisper-1") form.append("response_format", "verbose_json");
   const response = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`Transcrição falhou: ${response.status}`);

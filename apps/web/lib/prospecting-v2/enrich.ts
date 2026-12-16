@@ -118,7 +118,7 @@ export async function askClaude(input: string): Promise<AiResult | null> {
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json" },
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "x-zf-feature": "prospeccao_v2", "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: MODEL,
         max_tokens: 2000,

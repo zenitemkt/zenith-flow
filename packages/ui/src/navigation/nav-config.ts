@@ -14,6 +14,7 @@ import {
   Plug,
   Settings,
   BellRing,
+  Activity,
   Binoculars,
   Crosshair,
   Rocket,
@@ -180,6 +181,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { id: "alerts", label: "Central de alertas", icon: BellRing, href: "/alertas", comingSoon: false },
       { id: "integrations", label: "Integrações", icon: Plug, href: "/integracoes", comingSoon: false },
+      { id: "system-health", label: "Saúde do sistema", icon: Activity, href: "/saude", comingSoon: false },
       {
         id: "people",
         label: "Equipe",

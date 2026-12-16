@@ -41,7 +41,7 @@ export async function generateGoogleReviewReply(input: GenerateReviewReplyInput)
   if (!key) throw new Error("Chave da Claude não configurada.");
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "x-zf-feature": "avaliacoes_google", "content-type": "application/json" },
     body: JSON.stringify({
       model: process.env.GOOGLE_REVIEW_AI_MODEL || process.env.COMPETITOR_AI_MODEL || "claude-sonnet-5-5",
       max_tokens: 400,

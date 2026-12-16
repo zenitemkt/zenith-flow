@@ -144,7 +144,7 @@ export async function classifyReply(reply: string, question: string | null, mode
     const content = `${question ? `Pergunta da agência: """${question.slice(0, 1500)}"""\n` : ""}Resposta: """${reply.slice(0, 2000)}"""`;
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "x-zf-feature": "prospeccao_respostas", "content-type": "application/json" },
       body: JSON.stringify({ model, max_tokens: 2000, output_config: { effort: "low" }, system: REPLY_PROMPT, messages: [{ role: "user", content }] }),
     });
     const data = await response.json();

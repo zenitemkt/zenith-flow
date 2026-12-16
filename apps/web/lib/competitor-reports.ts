@@ -163,7 +163,7 @@ FONTES:
 ${JSON.stringify(source)}`;
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "x-zf-feature": "concorrentes_relatorio", "content-type": "application/json" },
     body: JSON.stringify({ model: process.env.COMPETITOR_AI_MODEL || "claude-sonnet-5-5", max_tokens: 6000, output_config: { effort: "low" }, messages: [{ role: "user", content: prompt }] }),
   });
   const data = await response.json().catch(() => ({}));

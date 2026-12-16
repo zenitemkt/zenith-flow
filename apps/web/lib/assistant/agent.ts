@@ -696,7 +696,7 @@ export async function callClaude(config: AssistantConfig, system: string, messag
   for (const maxTokens of [4000, 12000]) {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "x-zf-feature": "assistente_whatsapp", "content-type": "application/json" },
       body: JSON.stringify({ model: config.model, max_tokens: maxTokens, output_config: { effort: "low" }, system: systemBlocks(system), messages, tools: TOOLS }),
     });
     const data = await response.json();

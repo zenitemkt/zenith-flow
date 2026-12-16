@@ -4607,3 +4607,38 @@ model CommercialPendingDismissal {
   @@unique([agencyId, itemKey])
   @@map("commercial_pending_dismissal")
 }
+
+/// Consumo diário de serviços externos pagos/limitados (painel "Saúde do sistema", 2026-12-16).
+/// Nível de plataforma (uma chave de API por serviço), por isso sem agencyId.
+/// Gravado pelo interceptador de fetch (lib/service-usage) com incremento por dia/serviço/recurso.
+model ServiceUsageDaily {
+  id           String   @id @default(cuid())
+  service      String
+  feature      String
+  day          DateTime @db.Date
+  calls        Int      @default(0)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  units        Float    @default(0)
+  costUsd      Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([service, feature, day])
+  @@index([day])
+  @@map("service_usage_daily")
+}
+
+/// Dados informados à mão por serviço: plano, custo fixo, saldo de crédito (APIs não expõem saldo).
+model ServiceAccountSetting {
+  id               String    @id @default(cuid())
+  service          String    @unique
+  planName         String?
+  monthlyCostBrl   Float?
+  creditBalanceUsd Float?
+  creditUpdatedAt  DateTime?
+  monthlyBudgetUsd Float?
+  notes            String?
+  updatedAt        DateTime  @updatedAt
+
+  @@map("service_account_setting")
+}
