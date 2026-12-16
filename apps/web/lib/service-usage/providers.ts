@@ -26,6 +26,8 @@ export interface ProviderReading {
   missing?: string[];
   /** Consumo dentro de crédito/cota grátis: não é cobrança real. */
   freeTier?: boolean;
+  /** Custo na moeda da conta quando não é dólar (ex.: WhatsApp cobra em reais). */
+  costBrl?: number | null;
 }
 
 const TIMEOUT_MS = 12_000;
@@ -64,30 +66,87 @@ async function readNeon(): Promise<ProviderReading> {
   };
 }
 
-/** WhatsApp Cloud API: mensagens e custo do mês pelo relatório de preços da Meta. */
+/** WhatsApp Cloud API: mensagens e custo do mês pelo relatório de preços da Meta (moeda da conta). */
 async function readWhatsapp(): Promise<ProviderReading> {
   const token = process.env.ASSISTANT_WA_TOKEN;
   const waba = process.env.ASSISTANT_WA_WABA_ID;
   if (!token || !waba) return { ok: false, meters: [], missing: ["ASSISTANT_WA_WABA_ID"] };
   const start = Math.floor(monthStart().getTime() / 1000);
   const end = Math.floor(Date.now() / 1000);
-  const field = `pricing_analytics.start(${start}).end(${end}).granularity(MONTHLY).metric_types(["COST","VOLUME"]).dimensions(["PRICING_CATEGORY"])`;
-  const data = await getJson<{ pricing_analytics?: { data?: Array<{ data_points?: Array<{ volume?: number; cost?: number; pricing_category?: string }> }> } }>(
-    `https://graph.facebook.com/v23.0/${waba}?fields=${encodeURIComponent(field)}`,
+  // MONTHLY só fecha no fim do mês; DAILY traz o mês corrente dia a dia.
+  const field = `pricing_analytics.start(${start}).end(${end}).granularity(DAILY).dimensions(["PRICING_CATEGORY","PRICING_TYPE"])`;
+  const data = await getJson<{ currency?: string; pricing_analytics?: { data?: Array<{ data_points?: Array<{ volume?: number; cost?: number; pricing_category?: string; pricing_type?: string }> }> } }>(
+    `https://graph.facebook.com/v23.0/${waba}?fields=currency,${encodeURIComponent(field)}`,
     { headers: { Authorization: `Bearer ${token}` } },
   );
   const points = data.pricing_analytics?.data?.flatMap((d) => d.data_points ?? []) ?? [];
   const byCategory = new Map<string, { volume: number; cost: number }>();
   for (const point of points) {
-    const key = point.pricing_category ?? "OUTROS";
+    const free = point.pricing_type === "FREE_CUSTOMER_SERVICE" || point.pricing_type === "FREE_ENTRY_POINT";
+    const key = free ? "GRATIS" : (point.pricing_category ?? "OUTROS");
     const acc = byCategory.get(key) ?? { volume: 0, cost: 0 };
     acc.volume += Number(point.volume ?? 0);
     acc.cost += Number(point.cost ?? 0);
     byCategory.set(key, acc);
   }
-  const label: Record<string, string> = { MARKETING: "Marketing", UTILITY: "Utilidade", AUTHENTICATION: "Autenticação", SERVICE: "Atendimento", REFERRAL_CONVERSION: "Anúncio clique-para-WhatsApp" };
-  const meters = [...byCategory.entries()].map(([k, v]) => ({ label: `Mensagens cobradas: ${label[k] ?? k}`, used: v.volume, unit: "msg" }));
-  return { ok: true, meters, costUsd: [...byCategory.values()].reduce((s, v) => s + v.cost, 0), note: "Valores da Meta, que podem atrasar algumas horas." };
+  const label: Record<string, string> = { MARKETING: "Marketing", UTILITY: "Utilidade", AUTHENTICATION: "Autenticação", SERVICE: "Atendimento", GRATIS: "Grátis (atendimento em 24h)", REFERRAL_CONVERSION: "Anúncio clique-para-WhatsApp" };
+  const meters = [...byCategory.entries()].map(([k, v]) => ({ label: `Mensagens: ${label[k] ?? k}`, used: v.volume, unit: "msg" }));
+  const total = [...byCategory.values()].reduce((s, v) => s + v.cost, 0);
+  const isBrl = (data.currency ?? "BRL").toUpperCase() === "BRL";
+  return {
+    ok: true,
+    meters,
+    costUsd: isBrl ? null : total,
+    costBrl: isBrl ? total : null,
+    note: points.length ? "Valores da Meta, que podem atrasar algumas horas." : "A Meta não devolveu dados deste mês ainda (o relatório pode atrasar até 1 dia).",
+  };
+}
+
+/** Vercel (Hobby): consumo dos últimos 30 dias contra a cota grátis, igual ao `vercel billing usage`. */
+const VERCEL_METRICS: Record<string, { metric: string; unit?: { kind: string; name: string } }> = {
+  "active-cpu": { metric: "fluid_cpu_duration", unit: { kind: "duration", name: "hour" } },
+  "provisioned-memory": { metric: "fluid_duration", unit: { kind: "computeTime", name: "gigabyte-hour" } },
+  "function-invocations": { metric: "function_invocations" },
+  "cdn-requests": { metric: "edge_requests" },
+  "fast-data-transfer": { metric: "fast_data_transfer", unit: { kind: "digitalStorage", name: "gigabyte" } },
+  "fast-origin-transfer": { metric: "fast_origin_transfer", unit: { kind: "digitalStorage", name: "gigabyte" } },
+};
+const UNIT_SIZES: Record<string, number> = { byte: 1, kilobyte: 1e3, megabyte: 1e6, gigabyte: 1e9, microsecond: 0.001, millisecond: 1, second: 1e3, minute: 6e4, hour: 36e5, "byte-millisecond": 1, "megabyte-millisecond": 1e6, "gigabyte-hour": 1e9 * 36e5 };
+const VERCEL_LABEL: Record<string, string> = {
+  "active-cpu": "CPU ativa",
+  "provisioned-memory": "Memória provisionada",
+  "function-invocations": "Execuções de função",
+  "cdn-requests": "Requisições na CDN",
+  "fast-data-transfer": "Tráfego de dados",
+  "fast-origin-transfer": "Tráfego de origem",
+};
+
+async function readVercel(): Promise<ProviderReading> {
+  const token = process.env.VERCEL_USAGE_TOKEN;
+  if (!token) return { ok: false, meters: [], missing: ["VERCEL_USAGE_TOKEN"] };
+  const team = process.env.VERCEL_TEAM_ID || "team_rv5E07dO7buUfxvRdmwKZMIW";
+  const headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const pricing = await getJson<{ products?: Array<{ slug: string; name: string; included?: { quantity: number }; unit?: { plural?: string } }> }>(`https://api.vercel.com/v1/billing/pricing?teamId=${team}`, { headers });
+  const to = new Date();
+  const from = new Date(to.getTime() - 30 * 86_400_000);
+  const products = (pricing.products ?? []).filter((p) => p.included && VERCEL_METRICS[p.slug]);
+  const meters = await Promise.all(
+    products.map(async (product) => {
+      const spec = VERCEL_METRICS[product.slug]!;
+      const result = await getJson<{ metric?: { unit?: { kind?: string; name?: string } }; results?: { totalValue?: number } }>(`https://api.vercel.com/v1/usage-metrics/query?teamId=${team}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ metric: spec.metric, from: from.toISOString(), to: to.toISOString(), format: "scalar", views: { total: { groupBy: [] } } }),
+      });
+      let used = Number(result.results?.totalValue ?? 0);
+      const metricUnit = result.metric?.unit;
+      if (spec.unit && metricUnit?.name && UNIT_SIZES[metricUnit.name] && UNIT_SIZES[spec.unit.name]) used = (used * UNIT_SIZES[metricUnit.name]!) / UNIT_SIZES[spec.unit.name]!;
+      const unit = spec.unit?.name === "hour" ? "h" : spec.unit?.name === "gigabyte-hour" ? "GB-h" : spec.unit?.name === "gigabyte" ? "GB" : product.unit?.plural ?? "";
+      return { label: VERCEL_LABEL[product.slug] ?? product.name, used, limit: Number(product.included!.quantity), unit } satisfies Meter;
+    }),
+  );
+  meters.sort((a, b) => b.used / (b.limit || 1) - a.used / (a.limit || 1));
+  return { ok: true, meters, note: "Últimos 30 dias (a cota do plano Hobby é contada em janela móvel). No Hobby, ao estourar, o serviço é bloqueado até liberar." };
 }
 
 /** Apify: uso em dólar no ciclo e limite da conta. */
@@ -168,7 +227,7 @@ async function readOpenAi(): Promise<ProviderReading> {
   return { ok: true, meters: [], costUsd: total };
 }
 
-const READERS = { neon: readNeon, whatsapp: readWhatsapp, apify: readApify, r2: readR2, anthropic: readAnthropic, openai: readOpenAi } as const;
+const READERS = { neon: readNeon, vercel: readVercel, whatsapp: readWhatsapp, apify: readApify, r2: readR2, anthropic: readAnthropic, openai: readOpenAi } as const;
 export type ProviderId = keyof typeof READERS;
 
 /** Lê todos os provedores em paralelo, com cache de 30 min (forçar = ignora cache). */

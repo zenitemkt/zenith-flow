@@ -81,6 +81,7 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
   const monthRows = usage.filter((u) => u.day >= monthStart);
 
   let totalApiUsd = 0;
+  let totalApiBrl = 0;
   let totalFixedBrl = 0;
   const cards = SERVICES.map((service) => {
     const reading = service.live ? live[service.live] : null;
@@ -106,6 +107,7 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
       byFeature.set(r.feature, acc);
     }
     totalApiUsd += reading?.freeTier ? 0 : spentUsd;
+    totalApiBrl += reading?.costBrl ?? 0;
     totalFixedBrl += setting?.monthlyCostBrl ?? 0;
     const meters = [...(reading?.meters ?? [])];
     // Resend no plano Free: cota medida pelo próprio portal (e-mails enviados).
@@ -139,6 +141,7 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
         <div className="rounded-xl border border-[#EAECF0] bg-white p-4">
           <p className="text-xs text-[#667085]">Gasto variável no mês (APIs)</p>
           <p className="text-2xl font-semibold text-[#101828]">{usd(totalApiUsd)}</p>
+          {totalApiBrl > 0 && <p className="text-sm font-semibold text-[#101828]">+ {brl(totalApiBrl)} cobrados em reais</p>}
         </div>
         <div className="rounded-xl border border-[#EAECF0] bg-white p-4">
           <p className="text-xs text-[#667085]">Custos fixos informados</p>
@@ -206,7 +209,7 @@ function ServiceCard({
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${LEVEL[lvl]}`}>
-          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : "Sem limite medido"}
+          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : service.noQuota ? "Grátis, sem cota" : "Sem limite medido"}
         </span>
       </div>
 
@@ -221,6 +224,10 @@ function ServiceCard({
             {reading?.freeTier ? (
               <>
                 Gasto real: <b className="text-[#101828]">{usd(0)}</b> <span className="text-xs text-[#667085]">(plano gratuito, consumo sai do crédito grátis)</span>
+              </>
+            ) : reading?.costBrl != null ? (
+              <>
+                Gasto no mês: <b className="text-[#101828]">{brl(reading.costBrl)}</b> <span className="text-xs text-[#667085]">(real, cobrado pela Meta em reais)</span>
               </>
             ) : (
               <>

@@ -19,14 +19,16 @@ export interface ServiceInfo {
   dashboardUrl?: string;
   /** Tem saldo pré-pago (crédito) que vale acompanhar. */
   prepaid?: boolean;
+  /** Grátis sem cota de uso que importe pro portal. */
+  noQuota?: boolean;
 }
 
 export const SERVICES: ServiceInfo[] = [
   { id: "neon", name: "Neon (banco de dados)", group: "Infraestrutura", plan: "Free", usedFor: "Todos os dados do portal", live: "neon", limits: "100 CU-h de computação, 0,5 GB de armazenamento e 5 GB de tráfego por mês", dashboardUrl: "https://console.neon.tech" },
-  { id: "vercel", name: "Vercel (hospedagem)", group: "Infraestrutura", plan: "Hobby (grátis)", usedFor: "Portal e site hubzenite.com.br", limits: "10 GB de Function Storage, 100 GB de tráfego, 1 cron por rota por dia. Consumo só no painel da Vercel.", dashboardUrl: "https://vercel.com/dashboard/usage" },
+  { id: "vercel", name: "Vercel (hospedagem)", group: "Infraestrutura", plan: "Hobby (grátis)", usedFor: "Portal e site hubzenite.com.br", live: "vercel", limits: "Também há 10 GB de Function Storage (versões antigas guardadas), que a Vercel não informa por aqui.", dashboardUrl: "https://vercel.com/dashboard/usage" },
   { id: "r2", name: "Cloudflare R2 (arquivos)", group: "Infraestrutura", plan: "Grátis até 10 GB", usedFor: "Artes, vídeos e anexos", live: "r2", limits: "10 GB, 1 milhão de gravações e 10 milhões de leituras por mês", dashboardUrl: "https://dash.cloudflare.com" },
-  { id: "cronjob", name: "cron-job.org", group: "Infraestrutura", plan: "Grátis", usedFor: "Chamadas a cada minuto (posts agendados, Milena)", dashboardUrl: "https://console.cron-job.org" },
-  { id: "github", name: "GitHub", group: "Infraestrutura", plan: "Grátis", usedFor: "Código do portal e do site, rotinas do blog", dashboardUrl: "https://github.com" },
+  { id: "cronjob", name: "cron-job.org", group: "Infraestrutura", plan: "Grátis", usedFor: "Chamadas a cada minuto (posts agendados, Milena)", noQuota: true, limits: "Grátis sem cota de uso: tarefas ilimitadas, intervalo mínimo de 1 minuto e resposta em até 30 segundos por chamada.", dashboardUrl: "https://console.cron-job.org" },
+  { id: "github", name: "GitHub", group: "Infraestrutura", plan: "Grátis", usedFor: "Código do portal e do site, rotinas do blog", noQuota: true, dashboardUrl: "https://github.com" },
   { id: "anthropic", name: "Claude API (Anthropic)", group: "Inteligência artificial", plan: "Pago por uso (crédito pré-pago)", usedFor: "Milena no WhatsApp, concorrentes, avaliações, prospecção", live: "anthropic", metered: "anthropic", prepaid: true, dashboardUrl: "https://platform.claude.com/settings/billing" },
   { id: "claude_subscription", name: "Assinatura Claude (rotinas)", group: "Inteligência artificial", plan: "Assinatura mensal", usedFor: "Artigos do blog (diário e extraordinários)", limits: "Sem cobrança por artigo, usa o limite da assinatura", dashboardUrl: "https://claude.ai/settings/usage" },
   { id: "openai", name: "OpenAI", group: "Inteligência artificial", plan: "Pago por uso (crédito pré-pago)", usedFor: "Transcrição de áudios do WhatsApp", live: "openai", metered: "openai", prepaid: true, dashboardUrl: "https://platform.openai.com/settings/organization/billing" },
@@ -34,8 +36,8 @@ export const SERVICES: ServiceInfo[] = [
   { id: "resend", name: "Resend (e-mail)", group: "Mensagens", plan: "Free", usedFor: "Propostas, convites, prospecção por e-mail", metered: "resend", limits: "3.000 e-mails por mês e 100 por dia", dashboardUrl: "https://resend.com/emails" },
   { id: "apify", name: "Apify", group: "Dados e prospecção", plan: "Free (US$ 5 de crédito grátis por mês)", usedFor: "Busca de empresas no Google Maps (Prospecção)", live: "apify", metered: "apify", dashboardUrl: "https://console.apify.com/billing" },
   { id: "google_places", name: "Google Places API", group: "Dados e prospecção", plan: "Cota gratuita mensal do Google Cloud", usedFor: "Dados de empresas e concorrentes", metered: "google_places", dashboardUrl: "https://console.cloud.google.com/apis/dashboard" },
-  { id: "meta_graph", name: "Meta (Instagram e Facebook)", group: "Integrações gratuitas", plan: "Grátis", usedFor: "Publicação, métricas, mini-chat, anúncios", limits: "Limite de chamadas por hora por conta" },
-  { id: "google_free", name: "Google (Search Console, Meu Negócio, Drive, Agenda, PageSpeed)", group: "Integrações gratuitas", plan: "Grátis", usedFor: "SEO, avaliações, arquivos, reuniões, velocidade do site" },
+  { id: "meta_graph", noQuota: true, name: "Meta (Instagram e Facebook)", group: "Integrações gratuitas", plan: "Grátis", usedFor: "Publicação, métricas, mini-chat, anúncios", limits: "Limite de chamadas por hora por conta" },
+  { id: "google_free", noQuota: true, name: "Google (Search Console, Meu Negócio, Drive, Agenda, PageSpeed)", group: "Integrações gratuitas", plan: "Grátis", usedFor: "SEO, avaliações, arquivos, reuniões, velocidade do site" },
   { id: "asaas", name: "Asaas", group: "Integrações gratuitas", plan: "Taxa por cobrança", usedFor: "Boletos e Pix dos clientes", dashboardUrl: "https://www.asaas.com" },
 ];
 
