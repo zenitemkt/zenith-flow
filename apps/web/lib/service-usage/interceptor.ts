@@ -89,7 +89,7 @@ async function meter(url: string, init: RequestInit | undefined, feature: string
     return recordUsage({ service: "apify", feature: feature ?? "prospeccao", units: 1, costUsd: Number(data?.data?.usageTotalUsd ?? 0) });
   }
   if (url.startsWith("https://places.googleapis.com/") || url.startsWith("https://maps.googleapis.com/maps/api/place")) {
-    return recordUsage({ service: "google_places", feature: feature ?? "busca", units: 1 });
+    return recordUsage({ service: "google_places", feature: feature ?? (url.includes(":searchText") ? "busca" : "detalhes"), units: 1 });
   }
 }
 

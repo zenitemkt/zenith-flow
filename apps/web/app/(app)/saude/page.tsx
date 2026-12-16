@@ -46,7 +46,7 @@ function MeterBar({ meter }: { meter: Meter }) {
       <div className="flex justify-between gap-2 text-xs">
         <span className="text-[#475467]">{meter.label}</span>
         <span className="font-semibold text-[#101828]">
-          {meter.unit === "US$" ? usd(meter.used) : num(meter.used, meter.unit)}
+          {meter.unit === "US$" ? usd(meter.used) : meter.unit === "R$" ? brl(meter.used) : num(meter.used, meter.unit)}
           {meter.limit ? ` de ${meter.unit === "US$" ? usd(meter.limit) : num(meter.limit, meter.unit)} (${Math.round(pct!)}%)` : ""}
         </span>
       </div>
@@ -115,6 +115,17 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
       const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) + "T00:00:00.000Z");
       const sent = (from: Date) => rows.filter((r) => r.day >= from).reduce((s, r) => s + (r.units || r.calls), 0);
       meters.push({ label: "E-mails no mês", used: sent(monthStart), limit: 3000, unit: "e-mails" }, { label: "E-mails hoje", used: sent(today), limit: 100, unit: "e-mails" });
+    }
+    // Google Places: cota grátis mensal por tipo de consulta (nível Enterprise: 1.000 cada).
+    if (service.metered === "google_places") {
+      const count = (f: string) => rows.filter((r) => r.feature === f).reduce((s, r) => s + r.calls, 0);
+      meters.push({ label: "Buscas de empresas no mês", used: count("busca"), limit: 1000, unit: "buscas" }, { label: "Detalhes de empresa no mês", used: count("detalhes"), limit: 1000, unit: "consultas" });
+    }
+    // WhatsApp: contatos iniciados pela empresa hoje (mensagens de modelo) contra o nível do número.
+    if (service.metered === "whatsapp" && reading?.tierLimit) {
+      const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) + "T00:00:00.000Z");
+      const started = usage.filter((u) => u.service === "whatsapp" && u.feature === "modelo" && u.day >= today).reduce((s, r) => s + (r.units || r.calls), 0);
+      meters.unshift({ label: "Conversas iniciadas pela empresa hoje (limite do número em 24h)", used: started, limit: reading.tierLimit, unit: "contatos" });
     }
     const ratio = maxUsage(meters, spentUsd, budget);
     const lvl = balance !== null && balance < 5 ? "crit" : level(ratio);
@@ -209,7 +220,7 @@ function ServiceCard({
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${LEVEL[lvl]}`}>
-          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : service.noQuota ? "Grátis, sem cota" : "Sem limite medido"}
+          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : service.quotaLabel ?? (service.noQuota ? "Grátis, sem cota" : "Sem limite medido")}
         </span>
       </div>
 

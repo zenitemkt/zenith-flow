@@ -28,6 +28,8 @@ export interface ProviderReading {
   freeTier?: boolean;
   /** Custo na moeda da conta quando não é dólar (ex.: WhatsApp cobra em reais). */
   costBrl?: number | null;
+  /** WhatsApp: limite de contatos novos iniciados pela empresa em 24h (nível do número). */
+  tierLimit?: number | null;
 }
 
 const TIMEOUT_MS = 12_000;
@@ -93,12 +95,25 @@ async function readWhatsapp(): Promise<ProviderReading> {
   const meters = [...byCategory.entries()].map(([k, v]) => ({ label: `Mensagens: ${label[k] ?? k}`, used: v.volume, unit: "msg" }));
   const total = [...byCategory.values()].reduce((s, v) => s + v.cost, 0);
   const isBrl = (data.currency ?? "BRL").toUpperCase() === "BRL";
+  // Nível de mensagens do número: quantos contatos a empresa pode iniciar em 24h.
+  let tierLimit: number | null = null;
+  let quality = "";
+  const phoneId = process.env.ASSISTANT_WA_PHONE_NUMBER_ID;
+  if (phoneId) {
+    const phone = await getJson<{ messaging_limit_tier?: string; quality_rating?: string }>(`https://graph.facebook.com/v23.0/${phoneId}?fields=messaging_limit_tier,quality_rating`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+    const tier = phone?.messaging_limit_tier ?? "";
+    const tiers: Record<string, number> = { TIER_50: 50, TIER_250: 250, TIER_1K: 1000, TIER_2K: 2000, TIER_10K: 10000, TIER_100K: 100000 };
+    tierLimit = tiers[tier] ?? null;
+    const q: Record<string, string> = { GREEN: "alta", YELLOW: "média", RED: "baixa" };
+    quality = phone?.quality_rating ? ` Qualidade do número: ${q[phone.quality_rating] ?? phone.quality_rating}.` : "";
+  }
   return {
     ok: true,
     meters,
     costUsd: isBrl ? null : total,
     costBrl: isBrl ? total : null,
-    note: points.length ? "Valores da Meta, que podem atrasar algumas horas." : "A Meta não devolveu dados deste mês ainda (o relatório pode atrasar até 1 dia).",
+    tierLimit,
+    note: (points.length ? "Valores da Meta, que podem atrasar algumas horas." : "A Meta não devolveu dados deste mês ainda (o relatório pode atrasar até 1 dia).") + quality,
   };
 }
 
@@ -228,7 +243,28 @@ async function readOpenAi(): Promise<ProviderReading> {
   return { ok: true, meters: [], costUsd: total };
 }
 
-const READERS = { neon: readNeon, vercel: readVercel, whatsapp: readWhatsapp, apify: readApify, r2: readR2, anthropic: readAnthropic, openai: readOpenAi } as const;
+/** Asaas: saldo da conta e cobranças criadas no mês (sem cota, cobra taxa por cobrança recebida). */
+async function readAsaas(): Promise<ProviderReading> {
+  const key = process.env.ASAAS_API_KEY;
+  if (!key) return { ok: false, meters: [], missing: ["ASAAS_API_KEY"] };
+  const base = process.env.ASAAS_API_URL ?? "https://api.asaas.com/v3";
+  const headers = { access_token: key, "user-agent": "ZeniteFlow" };
+  const from = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7) + "-01";
+  const [balance, payments] = await Promise.all([
+    getJson<{ balance?: number }>(`${base}/finance/balance`, { headers }),
+    getJson<{ totalCount?: number }>(`${base}/payments?limit=1&dateCreated%5Bge%5D=${from}`, { headers }),
+  ]);
+  return {
+    ok: true,
+    meters: [
+      { label: "Saldo na conta Asaas", used: Number(balance.balance ?? 0), unit: "R$" },
+      { label: "Cobranças criadas no mês", used: Number(payments.totalCount ?? 0), unit: "cobranças" },
+    ],
+    note: "Sem cota de uso: o Asaas desconta uma taxa de cada boleto ou Pix recebido.",
+  };
+}
+
+const READERS = { neon: readNeon, vercel: readVercel, whatsapp: readWhatsapp, apify: readApify, asaas: readAsaas, r2: readR2, anthropic: readAnthropic, openai: readOpenAi } as const;
 export type ProviderId = keyof typeof READERS;
 
 /** Lê todos os provedores em paralelo, com cache de 30 min (forçar = ignora cache). */
