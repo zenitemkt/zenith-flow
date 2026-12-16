@@ -3,7 +3,7 @@ import type { MeteredService } from "./meter";
 
 /**
  * Todos os serviços que o portal usa, pagos ou gratuitos (levantado das
- * variáveis de ambiente e integrações em 2026-12-16). `live` = leitura ao vivo
+ * variáveis de ambiente e integrações em 2026-12-16; ASSISTANT_WA_WABA_ID cadastrado no mesmo dia). `live` = leitura ao vivo
  * do painel do provedor; `metered` = consumo medido pelo próprio portal.
  */
 export interface ServiceInfo {
