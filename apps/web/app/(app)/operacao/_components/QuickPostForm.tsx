@@ -48,7 +48,14 @@ interface PendingQuickPost {
 
 const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin } as const;
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
-const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels / Shorts", STORY: "Story" };
+/** Botões de formato: "Carrossel" é Feed com 2 a 10 arquivos (a Meta publica como CAROUSEL_ALBUM). */
+type FormatChoice = "POST" | "CAROUSEL" | "REEL" | "STORY";
+const FORMAT_CHOICES: Array<{ id: FormatChoice; label: string; format: SocialPostFormat }> = [
+  { id: "POST", label: "Post", format: "FEED" },
+  { id: "CAROUSEL", label: "Carrossel", format: "FEED" },
+  { id: "REEL", label: "Reels / Shorts", format: "REEL" },
+  { id: "STORY", label: "Story", format: "STORY" },
+];
 const CAPTION_MAX = 2200;
 
 /** Grupos de legenda no modo "legendas individuais": Instagram e Facebook dividem a mesma. */
@@ -122,6 +129,8 @@ export function QuickPostForm({
   const [clientId, setClientId] = useState(preset?.id ?? "");
   const [platforms, setPlatforms] = useState<SocialPlatform[]>(() => activePlatforms(preset));
   const [format, setFormat] = useState<SocialPostFormat>("FEED");
+  const [carousel, setCarousel] = useState(false);
+  const formatChoice: FormatChoice = format === "FEED" ? (carousel ? "CAROUSEL" : "POST") : format;
   const [files, setFiles] = useState<File[]>([]);
   // Retomar publicação com arte já enviada antes (a pessoa fechou no meio, ou o passo final falhou).
   const [pendingItems, setPendingItems] = useState<PendingQuickPost[]>([]);
@@ -201,6 +210,7 @@ export function QuickPostForm({
   function resumePending(item: PendingQuickPost) {
     setPlatforms(item.platforms.length ? item.platforms : activePlatforms(client));
     setFormat(item.format);
+    setCarousel(item.format === "FEED" && item.media.length > 1);
     setCaption(item.caption ?? "");
     setTitle(item.title ?? "");
     setFiles([]);
@@ -260,6 +270,7 @@ export function QuickPostForm({
 
   function togglePlatform(p: SocialPlatform) {
     if (p === "GOOGLE_BUSINESS" && !platforms.includes(p) && format === "STORY") setFormat("FEED");
+    if (p === "GOOGLE_BUSINESS" && !platforms.includes(p)) setCarousel(false);
     setPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
 
@@ -272,6 +283,9 @@ export function QuickPostForm({
     if (busy) return;
     setError(null);
     if (!client) return setError("Escolha o cliente.");
+    const mediaCountNow = resuming ? resuming.media.length : files.length;
+    if (format === "FEED" && carousel && mediaCountNow < 2) return setError("Carrossel precisa de 2 a 10 arquivos.");
+    if (format === "FEED" && !carousel && mediaCountNow > 1) return setError("Post leva um arquivo só. Para vários, escolha Carrossel.");
     const mediaError = quickPostMediaError({ platforms, format, files: resuming ? resuming.media.map((m) => ({ type: m.contentType })) : files });
     if (mediaError) return setError(mediaError);
     if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
@@ -538,19 +552,22 @@ export function QuickPostForm({
 
         <div className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL}>Formato</span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(["FEED", "REEL", "STORY"] as SocialPostFormat[]).map((f) => (
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {FORMAT_CHOICES.map((choice) => (
               <button
-                key={f}
+                key={choice.id}
                 type="button"
-                onClick={() => setFormat(f)}
-                disabled={platforms.includes("GOOGLE_BUSINESS") && f === "STORY"}
-                aria-pressed={format === f}
+                onClick={() => {
+                  setFormat(choice.format);
+                  setCarousel(choice.id === "CAROUSEL");
+                }}
+                disabled={platforms.includes("GOOGLE_BUSINESS") && (choice.id === "STORY" || choice.id === "CAROUSEL")}
+                aria-pressed={formatChoice === choice.id}
                 className={`h-9 rounded-lg text-sm font-medium ${
-                  format === f ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]" : "border border-[#E4E7EC] text-[#475467] disabled:cursor-not-allowed disabled:opacity-40"
+                  formatChoice === choice.id ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]" : "border border-[#E4E7EC] text-[#475467] disabled:cursor-not-allowed disabled:opacity-40"
                 }`}
               >
-                {FORMAT_LABEL[f]}
+                {choice.label}
               </button>
             ))}
           </div>
@@ -583,11 +600,11 @@ export function QuickPostForm({
                 <ImagePlus size={20} className="text-[#667085]" aria-hidden />
                 <span className="text-sm font-semibold text-[#101828]">Escolher imagem ou vídeo</span>
                 <span className="text-xs text-[#667085]">
-                  {format === "REEL" ? "Um vídeo MP4 ou MOV" : format === "STORY" ? "Um arquivo" : "Vários arquivos viram carrossel (até 10)"}
+                  {format === "REEL" ? "Um vídeo MP4 ou MOV" : format === "STORY" ? "Um arquivo" : carousel ? "De 2 a 10 imagens ou vídeos, na ordem do carrossel" : "Uma imagem ou vídeo"}
                 </span>
                 <input
                   type="file"
-                  multiple={format === "FEED"}
+                  multiple={format === "FEED" && carousel}
                   accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
                   className="sr-only"
                   onChange={(e) => {
