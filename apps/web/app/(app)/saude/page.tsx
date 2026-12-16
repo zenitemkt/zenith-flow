@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@zenite-mkt/db";
 import { requireSessionAndMembership } from "@/lib/session";
@@ -6,6 +5,7 @@ import { canManageIntegrations } from "@/lib/rbac";
 import { SERVICES, FEATURE_LABEL, type ServiceInfo } from "@/lib/service-usage/catalog";
 import { readProviders, type Meter } from "@/lib/service-usage/providers";
 import { ServiceSettingForm } from "./ServiceSettingForm";
+import { RefreshReadingsButton } from "./RefreshReadingsButton";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -120,6 +120,9 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
   });
 
   const groups = [...new Set(SERVICES.map((s) => s.group))];
+  // Leitura mais antiga entre os fornecedores (o que o cache pode estar mostrando).
+  const readTimes = Object.values(live).map((r) => r.readAt).filter(Boolean).sort();
+  const lastReadAt = readTimes[0] ?? null;
   const alerts = cards.filter((c) => c.lvl === "warn" || c.lvl === "crit");
 
   return (
@@ -129,9 +132,7 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
           <h1 className="text-xl font-semibold text-[#101828]">Saúde do sistema</h1>
           <p className="text-sm text-[#475467]">Consumo, custo e limites de todos os serviços que o portal usa. Leituras dos fornecedores ficam guardadas por 30 minutos.</p>
         </div>
-        <Link href="/saude?atualizar=1" className="h-9 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold leading-9 text-[#344054]">
-          Atualizar leituras
-        </Link>
+        <RefreshReadingsButton readAt={lastReadAt} />
       </header>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
