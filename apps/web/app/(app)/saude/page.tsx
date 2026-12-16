@@ -273,7 +273,7 @@ function ServiceCard({
           </tbody>
         </table>
       )}
-      {service.metered && byFeature.size === 0 && <p className="text-xs text-[#667085]">Nenhum uso medido neste mês ainda.</p>}
+      {service.metered && byFeature.size === 0 && <p className="text-xs text-[#667085]">Nenhuma chamada desde 16/12, quando a medição começou. A lista por recurso aparece na primeira chamada.</p>}
 
       {service.limits && <p className="text-xs text-[#667085]">Limites: {service.limits}</p>}
       {reading?.note && <p className="text-xs text-[#667085]">{reading.note}</p>}

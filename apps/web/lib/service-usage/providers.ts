@@ -206,7 +206,8 @@ function sumAmounts(node: unknown): number {
 /** Claude API: gasto real do mês pela Admin API (exige chave sk-ant-admin). */
 async function readAnthropic(): Promise<ProviderReading> {
   const key = process.env.ANTHROPIC_ADMIN_KEY;
-  if (!key) return { ok: false, meters: [], missing: ["ANTHROPIC_ADMIN_KEY"] };
+  // Conta individual da Anthropic não tem chave de administrador: o gasto fica só com a medição do portal.
+  if (!key) return { ok: false, meters: [], note: "Gasto estimado pelo portal a cada chamada (a conta individual da Anthropic não libera leitura de custos por sistema)." };
   const params = new URLSearchParams({ starting_at: monthStart().toISOString(), limit: "1000" });
   const data = await getJson<unknown>(`https://api.anthropic.com/v1/organizations/analytics/cost?${params}`, {
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-beta": "analytics-usage-cost-2026-08-24" },
