@@ -24,6 +24,8 @@ export interface ProviderReading {
   note?: string | null;
   /** Variável de ambiente que falta para a leitura automática. */
   missing?: string[];
+  /** Consumo dentro de crédito/cota grátis: não é cobrança real. */
+  freeTier?: boolean;
 }
 
 const TIMEOUT_MS = 12_000;
@@ -99,7 +101,15 @@ async function readApify(): Promise<ProviderReading> {
   );
   const used = Number(data.data?.current?.monthlyUsageUsd ?? 0);
   const limit = data.data?.limits?.maxMonthlyUsageUsd ?? null;
-  return { ok: true, meters: [{ label: "Uso no ciclo", used, limit, unit: "US$" }], costUsd: used };
+  // Plano Free do Apify dá US$ 5 de crédito por mês: o "uso" é desse crédito, não cobrança.
+  const freeTier = limit !== null && limit <= 5;
+  return {
+    ok: true,
+    freeTier,
+    meters: [{ label: freeTier ? "Crédito grátis do mês usado" : "Uso no ciclo", used, limit, unit: "US$" }],
+    costUsd: freeTier ? 0 : used,
+    note: freeTier ? "Plano gratuito: o Apify dá US$ 5 de crédito por mês. Esse valor não é cobrado. Ao acabar o crédito, as buscas param até o ciclo virar." : null,
+  };
 }
 
 /** Cloudflare R2: tamanho do bucket (plano grátis: 10 GB). */

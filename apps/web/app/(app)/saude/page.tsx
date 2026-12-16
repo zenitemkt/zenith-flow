@@ -19,17 +19,23 @@ function monthStartBrt(): Date {
   return new Date(`${ymd.slice(0, 7)}-01T00:00:00.000Z`);
 }
 
-function level(meters: Meter[], spent: number, budget: number | null): "ok" | "warn" | "crit" {
+/** Maior percentual de uso entre os limites do serviço (null = nenhum limite medido). */
+function maxUsage(meters: Meter[], spent: number, budget: number | null): number | null {
   const ratios = meters.filter((m) => m.limit).map((m) => m.used / (m.limit as number));
   if (budget) ratios.push(spent / budget);
-  const max = Math.max(0, ...ratios);
-  return max >= 0.9 ? "crit" : max >= 0.75 ? "warn" : "ok";
+  return ratios.length ? Math.max(...ratios) : null;
+}
+
+function level(ratio: number | null): "ok" | "warn" | "crit" | "none" {
+  if (ratio === null) return "none";
+  return ratio >= 0.9 ? "crit" : ratio >= 0.75 ? "warn" : "ok";
 }
 
 const LEVEL = {
-  ok: { label: "Tranquilo", cls: "bg-[#ECFDF3] text-[#067647] ring-[#ABEFC6]" },
-  warn: { label: "Atenção", cls: "bg-[#FFFAEB] text-[#B54708] ring-[#FEDF89]" },
-  crit: { label: "Perto do limite", cls: "bg-[#FEF3F2] text-[#B42318] ring-[#FECDCA]" },
+  ok: "bg-[#ECFDF3] text-[#067647] ring-[#ABEFC6]",
+  warn: "bg-[#FFFAEB] text-[#B54708] ring-[#FEDF89]",
+  crit: "bg-[#FEF3F2] text-[#B42318] ring-[#FECDCA]",
+  none: "bg-[#F2F4F7] text-[#475467] ring-[#EAECF0]",
 };
 
 function MeterBar({ meter }: { meter: Meter }) {
@@ -45,9 +51,16 @@ function MeterBar({ meter }: { meter: Meter }) {
         </span>
       </div>
       {pct !== null && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-[#F2F4F7]">
-          <div className={`h-full ${color}`} style={{ width: `${Math.max(2, pct)}%` }} />
-        </div>
+        <>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#F2F4F7]">
+            <div className={`h-full ${color}`} style={{ width: `${Math.max(2, pct)}%` }} />
+          </div>
+          <span className={`text-xs ${pct >= 100 ? "font-semibold text-[#B42318]" : "text-[#667085]"}`}>
+            {pct >= 100
+              ? "Limite atingido"
+              : `Faltam ${meter.unit === "US$" ? usd(meter.limit! - meter.used) : num(meter.limit! - meter.used, meter.unit)} (${Math.round(100 - pct)}% livre) para estourar`}
+          </span>
+        </>
       )}
     </div>
   );
@@ -92,15 +105,22 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
       acc.cost += r.costUsd;
       byFeature.set(r.feature, acc);
     }
-    totalApiUsd += spentUsd;
+    totalApiUsd += reading?.freeTier ? 0 : spentUsd;
     totalFixedBrl += setting?.monthlyCostBrl ?? 0;
-    const meters = reading?.meters ?? [];
-    const lvl = level(meters, spentUsd, budget);
-    return { service, reading, spentUsd, meteredUsd, setting, balance, byFeature, meters, lvl: balance !== null && balance < 5 ? "crit" : lvl };
+    const meters = [...(reading?.meters ?? [])];
+    // Resend no plano Free: cota medida pelo próprio portal (e-mails enviados).
+    if (service.metered === "resend") {
+      const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()) + "T00:00:00.000Z");
+      const sent = (from: Date) => rows.filter((r) => r.day >= from).reduce((s, r) => s + (r.units || r.calls), 0);
+      meters.push({ label: "E-mails no mês", used: sent(monthStart), limit: 3000, unit: "e-mails" }, { label: "E-mails hoje", used: sent(today), limit: 100, unit: "e-mails" });
+    }
+    const ratio = maxUsage(meters, spentUsd, budget);
+    const lvl = balance !== null && balance < 5 ? "crit" : level(ratio);
+    return { service, reading, spentUsd, meteredUsd, setting, balance, byFeature, meters, lvl, ratio };
   });
 
   const groups = [...new Set(SERVICES.map((s) => s.group))];
-  const alerts = cards.filter((c) => c.lvl !== "ok");
+  const alerts = cards.filter((c) => c.lvl === "warn" || c.lvl === "crit");
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -159,6 +179,7 @@ function ServiceCard({
   byFeature,
   meters,
   lvl,
+  ratio,
 }: {
   service: ServiceInfo;
   reading: Awaited<ReturnType<typeof readProviders>>[keyof Awaited<ReturnType<typeof readProviders>>] | null;
@@ -168,7 +189,8 @@ function ServiceCard({
   balance: number | null;
   byFeature: Map<string, { calls: number; units: number; input: number; output: number; cost: number }>;
   meters: Meter[];
-  lvl: "ok" | "warn" | "crit";
+  lvl: "ok" | "warn" | "crit" | "none";
+  ratio: number | null;
 }) {
   const paid = Boolean(service.metered || service.prepaid || service.live === "whatsapp" || service.live === "apify");
   const realCost = reading?.ok && reading.costUsd != null;
@@ -182,7 +204,9 @@ function ServiceCard({
             {setting?.planName || service.plan} · {service.usedFor}
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${LEVEL[lvl].cls}`}>{LEVEL[lvl].label}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${LEVEL[lvl]}`}>
+          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : "Sem limite medido"}
+        </span>
       </div>
 
       {meters.map((m) => (
@@ -193,7 +217,15 @@ function ServiceCard({
       {paid && (
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <span className="text-[#475467]">
-            Gasto no mês: <b className="text-[#101828]">{usd(spentUsd)}</b> <span className="text-xs text-[#667085]">{realCost ? "(real, do fornecedor)" : "(estimado pelo portal)"}</span>
+            {reading?.freeTier ? (
+              <>
+                Gasto real: <b className="text-[#101828]">{usd(0)}</b> <span className="text-xs text-[#667085]">(plano gratuito, consumo sai do crédito grátis)</span>
+              </>
+            ) : (
+              <>
+                Gasto no mês: <b className="text-[#101828]">{usd(spentUsd)}</b> <span className="text-xs text-[#667085]">{realCost ? "(real, do fornecedor)" : "(estimado pelo portal)"}</span>
+              </>
+            )}
           </span>
           {realCost && meteredUsd > 0 && <span className="text-xs text-[#667085]">Medido pelo portal: {usd(meteredUsd)}</span>}
           {service.prepaid && (
