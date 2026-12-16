@@ -77,6 +77,8 @@ const LABEL: Record<SocialPlatform, string> = {
   YOUTUBE: "YouTube",
   GOOGLE_BUSINESS: "Google",
 };
+/** Redes sem Stories. */
+const NO_STORY_PLATFORMS: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];
 const FORMAT_LABEL: Record<SocialPostFormat, string> = {
   FEED: "Feed",
   REEL: "Reels / Shorts",
@@ -371,6 +373,8 @@ export function SocialPublishPanel({
   }
 
   function toggle(p: SocialPlatform) {
+    // LinkedIn, YouTube e Google não têm Story: ao marcar um deles, o formato volta para Feed.
+    if (NO_STORY_PLATFORMS.includes(p) && !platforms.includes(p) && format === "STORY") setFormat("FEED");
     setPlatforms((prev) =>
       prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p],
     );
@@ -708,8 +712,9 @@ export function SocialPublishPanel({
               aria-pressed={format === f}
               disabled={
                 (f === "REEL" && !hasVideo) ||
-                (f === "STORY" && mediaCount !== 1)
+                (f === "STORY" && (mediaCount !== 1 || platforms.some((pl) => NO_STORY_PLATFORMS.includes(pl))))
               }
+              title={f === "STORY" && platforms.some((pl) => NO_STORY_PLATFORMS.includes(pl)) ? "LinkedIn, YouTube e Google não têm Stories" : undefined}
               className={`h-9 flex-1 rounded-lg text-sm font-medium disabled:opacity-40 ${
                 format === f
                   ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]"

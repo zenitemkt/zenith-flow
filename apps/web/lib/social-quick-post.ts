@@ -51,6 +51,8 @@ export function quickPostMediaError(input: {
   if (input.platforms.includes("FACEBOOK") && count > 1 && hasVideo) return "O Facebook não aceita carrossel com vídeo.";
   if (input.platforms.includes("YOUTUBE") && (count !== 1 || !hasVideo)) return "O YouTube precisa de exatamente um vídeo.";
   if (input.platforms.includes("YOUTUBE") && input.format === "STORY") return "O YouTube não tem Stories. Use Feed (vídeo horizontal) ou Reels (Shorts).";
+  if (input.platforms.includes("LINKEDIN") && input.format === "STORY") return "O LinkedIn não tem Stories. Desmarque o LinkedIn ou use Post.";
+  if (input.platforms.includes("LINKEDIN") && count > 1) return "O LinkedIn aceita uma imagem ou um vídeo por post, sem carrossel.";
   if (input.platforms.includes("GOOGLE_BUSINESS") && input.format === "STORY") return "O Google não aceita publicação em Stories.";
   if (input.platforms.includes("GOOGLE_BUSINESS") && count > 1) return "O Google aceita no máximo um arquivo (imagem ou vídeo) nesta publicação.";
   return null;

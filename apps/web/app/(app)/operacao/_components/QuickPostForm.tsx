@@ -48,6 +48,8 @@ interface PendingQuickPost {
 
 const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin } as const;
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+/** Redes que não publicam Story nem carrossel por este sistema. */
+const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];
 /** Botões de formato: "Carrossel" é Feed com 2 a 10 arquivos (a Meta publica como CAROUSEL_ALBUM). */
 type FormatChoice = "POST" | "CAROUSEL" | "REEL" | "STORY";
 const FORMAT_CHOICES: Array<{ id: FormatChoice; label: string; format: SocialPostFormat }> = [
@@ -269,8 +271,11 @@ export function QuickPostForm({
   }
 
   function togglePlatform(p: SocialPlatform) {
-    if (p === "GOOGLE_BUSINESS" && !platforms.includes(p) && format === "STORY") setFormat("FEED");
-    if (p === "GOOGLE_BUSINESS" && !platforms.includes(p)) setCarousel(false);
+    // Redes sem Story nem carrossel: ao marcar, volta o formato para Post.
+    if (NO_STORY_OR_CAROUSEL.includes(p) && !platforms.includes(p)) {
+      if (format === "STORY") setFormat("FEED");
+      setCarousel(false);
+    }
     setPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
 
@@ -561,7 +566,8 @@ export function QuickPostForm({
                   setFormat(choice.format);
                   setCarousel(choice.id === "CAROUSEL");
                 }}
-                disabled={platforms.includes("GOOGLE_BUSINESS") && (choice.id === "STORY" || choice.id === "CAROUSEL")}
+                disabled={(choice.id === "STORY" || choice.id === "CAROUSEL") && platforms.some((pl) => NO_STORY_OR_CAROUSEL.includes(pl))}
+                title={(choice.id === "STORY" || choice.id === "CAROUSEL") && platforms.some((pl) => NO_STORY_OR_CAROUSEL.includes(pl)) ? "LinkedIn, YouTube e Google não aceitam este formato" : undefined}
                 aria-pressed={formatChoice === choice.id}
                 className={`h-9 rounded-lg text-sm font-medium ${
                   formatChoice === choice.id ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]" : "border border-[#E4E7EC] text-[#475467] disabled:cursor-not-allowed disabled:opacity-40"
