@@ -7,7 +7,7 @@
  */
 
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
-const USER_AGENT = "ZeniteFlowBlogAutomation/1.0 (contato gabri.espi@hotmail.com)";
+const USER_AGENT = "ZeniteFlowBlogAutomation/1.0 (https://hubzenite.com.br)";
 
 /** Mesmo espírito do filtro de "termos bloqueados" do blueprint (seção 2.6) — evita foto errada por acidente. */
 const BANNED_ALT_TERMS = [/beer|wine|whisky|vodka|cerveja|vinho|alcohol|cigarette|cigarro|nude|naked/i];
@@ -64,6 +64,15 @@ function stripHtml(value: string | undefined): string {
   return (value ?? "").replace(/<[^>]+>/g, "").trim();
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Achado em produção (2026-12-16): "laptop" (18 mil arquivos) voltou vazio pro
+ * servidor da Vercel. O Commons às vezes responde 200 com `{"error": ...}`
+ * (limite de taxa, maxlag) ou 429/5xx para IPs de nuvem — antes isso virava
+ * "nenhum resultado" e travava a publicação. Agora tenta de novo com espera e,
+ * se o erro persistir, a mensagem diz o motivo real.
+ */
 async function searchCommonsFiles(term: string, limit = 20): Promise<string[]> {
   const params = new URLSearchParams({
     action: "query",
@@ -73,11 +82,30 @@ async function searchCommonsFiles(term: string, limit = 20): Promise<string[]> {
     srlimit: String(limit),
     srsearch: term,
   });
-  const response = await fetch(`${COMMONS_API}?${params}`, { headers: { "user-agent": USER_AGENT } });
-  if (!response.ok) throw new Error(`Busca no Commons falhou: ${response.status}`);
-  const data = (await response.json()) as { query?: { search?: CommonsSearchHit[] } };
-  return (data.query?.search ?? []).map((hit) => hit.title);
+  let lastError = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await sleep(1500 * attempt);
+    try {
+      const response = await fetch(`${COMMONS_API}?${params}`, { headers: { "user-agent": USER_AGENT } });
+      if (!response.ok) {
+        lastError = `HTTP ${response.status}`;
+        continue;
+      }
+      const data = (await response.json()) as { query?: { search?: CommonsSearchHit[] }; error?: { code?: string; info?: string } };
+      if (data.error) {
+        lastError = `${data.error.code ?? "erro"}: ${data.error.info ?? ""}`.trim();
+        continue;
+      }
+      return (data.query?.search ?? []).map((hit) => hit.title);
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "falha de rede";
+    }
+  }
+  throw new Error(`Busca no Commons falhou pra "${term}" (${lastError})`);
 }
+
+/** Termos de reserva quando o termo do agente não rende foto utilizável. */
+const FALLBACK_SEARCH_TERMS = ["laptop desk", "office computer", "business meeting", "smartphone in hand"];
 
 async function getImageInfo(fileTitle: string): Promise<CommonsImageInfo | null> {
   const params = new URLSearchParams({
@@ -101,9 +129,22 @@ async function getImageInfo(fileTitle: string): Promise<CommonsImageInfo | null>
  * o JPEG e devolve pronto pra gravar em disco + registrar o crédito.
  */
 export async function findAndDownloadCommonsPhoto(slug: string, searchTerm: string): Promise<CommonsPhotoResult> {
-  const candidates = await searchCommonsFiles(searchTerm);
-  if (candidates.length === 0) throw new Error(`Nenhum resultado no Commons pra "${searchTerm}"`);
+  const terms = [searchTerm, ...FALLBACK_SEARCH_TERMS.filter((t) => t.toLowerCase() !== searchTerm.trim().toLowerCase())];
+  let lastError: Error | null = null;
+  for (const term of terms) {
+    try {
+      const photo = await tryCommonsTerm(slug, term);
+      if (photo) return photo;
+      lastError = new Error(`Nenhum resultado utilizável no Commons pra "${term}"`);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("falha na busca");
+    }
+  }
+  throw lastError ?? new Error(`Nenhum resultado no Commons pra "${searchTerm}"`);
+}
 
+async function tryCommonsTerm(slug: string, searchTerm: string): Promise<CommonsPhotoResult | null> {
+  const candidates = await searchCommonsFiles(searchTerm);
   for (const title of candidates) {
     if (!PHOTO_EXTENSION_PATTERN.test(title)) continue; // pula PDF/SVG/áudio/etc. — só foto de verdade
     if (BANNED_SENSITIVE_TERMS.some((pattern) => pattern.test(title))) continue;
@@ -133,5 +174,5 @@ export async function findAndDownloadCommonsPhoto(slug: string, searchTerm: stri
     };
   }
 
-  throw new Error(`Nenhum resultado utilizável no Commons pra "${searchTerm}" (licença ausente ou termo bloqueado)`);
+  return null;
 }
