@@ -245,6 +245,37 @@ export async function publishToFacebookPage(input: {
 }
 
 /**
+ * Reels na Página do Facebook (um vídeo vertical, 3 a 90 s). Mesmo envio em três fases do Story:
+ * start em /video_reels (video_id + upload_url), envio pela URL pública (`file_url` no rupload) e
+ * finish com video_state=PUBLISHED e a legenda. A Meta termina o processamento sozinha depois do
+ * finish; o id do Reels é o video_id. Antes disso, Reels agendado saía como vídeo comum da Página.
+ */
+export async function publishFacebookReel(input: { pageId: string; token: string; caption: string; media: PublishMedia[] }): Promise<PublishResult> {
+  const { pageId, token, caption, media } = input;
+  if (media.length !== 1 || !media[0]!.isVideo) throw new Error("Reels do Facebook precisa de exatamente um vídeo.");
+  const start = await graphPost<{ video_id: string; upload_url: string }>(`/${pageId}/video_reels`, {
+    access_token: token,
+    upload_phase: "start",
+  });
+  const upload = await fetch(start.upload_url, {
+    method: "POST",
+    headers: { Authorization: `OAuth ${token}`, file_url: media[0]!.url },
+    cache: "no-store",
+  });
+  const uploadBody = await upload.json().catch(() => null);
+  if (!upload.ok) throw new MetaApiError(graphErrorMessage(uploadBody), upload.status, uploadBody);
+  const finish = await graphPost<{ success?: boolean; post_id?: string }>(`/${pageId}/video_reels`, {
+    access_token: token,
+    upload_phase: "finish",
+    video_id: start.video_id,
+    video_state: "PUBLISHED",
+    ...(caption ? { description: caption } : {}),
+  });
+  if (finish.success === false) throw new MetaApiError("O Facebook não aceitou publicar o Reels.", 400, finish);
+  return { externalPostId: finish.post_id ?? start.video_id, permalink: `https://www.facebook.com/reel/${start.video_id}` };
+}
+
+/**
  * Story na Página do Facebook (um arquivo, sem legenda — a API não tem texto em story).
  * Foto: sobe sem publicar em /photos e publica em /photo_stories.
  * Vídeo: /video_stories em três fases — start (devolve video_id e upload_url),

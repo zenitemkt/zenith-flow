@@ -327,6 +327,7 @@ export function previewWarnings(input: { platform: SocialPlatform; format: Socia
   if (platform === "LINKEDIN" && media.length > 1 && media.some((m) => m.isVideo)) out.push("O carrossel do LinkedIn vira PDF e não aceita vídeo.");
   else if (platform === "LINKEDIN" && media.length > 1) out.push(`No LinkedIn, as ${media.length} imagens saem como carrossel em PDF. O título do documento é a primeira linha da legenda.`);
   if (platform === "YOUTUBE" && !input.title?.trim()) out.push("Falta o título do vídeo no YouTube.");
+  if (platform === "FACEBOOK" && format === "REEL") out.push("Reels do Facebook: vídeo vertical de 3 a 90 segundos. Fora disso o Facebook recusa.");
   if (platform === "GOOGLE_BUSINESS" && media.some((m) => m.isVideo)) out.push("O Google Meu Negócio não publica vídeo pelo portal: só a imagem vai.");
   return out;
 }

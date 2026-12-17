@@ -8,7 +8,7 @@ import {
   RetryableSocialError,
   finishInstagramContainer,
   findPublishedFacebookPost,
-  publishFacebookStory,
+  publishFacebookReel, publishFacebookStory,
   publishToFacebookPage,
   publishToInstagram,
   type PublishResult,
@@ -221,7 +221,9 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       result =
         full.format === "STORY"
           ? await publishFacebookStory({ pageId: connection.externalId, token, media })
-          : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media, aiGenerated: full.aiGenerated });
+          : full.format === "REEL"
+            ? await publishFacebookReel({ pageId: connection.externalId, token, caption, media })
+            : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media, aiGenerated: full.aiGenerated });
     } else if (full.platform === "LINKEDIN") {
       const connection = full.connection!;
       const token = decryptSecret(connection.accessTokenEnc!);

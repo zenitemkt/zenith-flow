@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetaApiError } from "./meta-ads";
-import { META_SOCIAL_SCOPES, RetryableSocialError, finishInstagramContainer, isIgMediaNotReadyError } from "./meta-social";
+import { META_SOCIAL_SCOPES, RetryableSocialError, finishInstagramContainer, isIgMediaNotReadyError, publishFacebookReel } from "./meta-social";
 
 const NOT_READY = {
   error: { message: "A mídia não está pronta para ser publicada. Aguarde um momento.", code: 9007, error_subcode: 2207027 },
@@ -63,5 +63,31 @@ describe("Instagram — mídia ainda não pronta (9007)", () => {
   it("outros erros da Meta continuam subindo", async () => {
     mockGraph([json(400, { error: { message: "Formato inválido", code: 36003 } })]);
     await expect(finishInstagramContainer({ igUserId: "ig1", token: "t", containerId: "c1", budgetMs: 30_000 })).rejects.toBeInstanceOf(MetaApiError);
+  });
+});
+
+describe("Facebook — Reels", () => {
+  it("publica em três fases no /video_reels com a legenda e devolve o link do Reels", async () => {
+    const calls: { url: string; body: string; headers: Record<string, string> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, body: String(init?.body ?? ""), headers: (init?.headers ?? {}) as Record<string, string> });
+        if (url.startsWith("https://rupload.facebook.com")) return json(200, { success: true });
+        if (String(init?.body).includes("upload_phase=start")) return json(200, { video_id: "v123", upload_url: "https://rupload.facebook.com/video-upload/v1/v123" });
+        return json(200, { success: true, post_id: "p456" });
+      }),
+    );
+    const result = await publishFacebookReel({ pageId: "page1", token: "tok", caption: "Olá #reels", media: [{ url: "https://cdn/x.mp4", isVideo: true }] as never });
+    expect(calls[0]!.url).toContain("/page1/video_reels");
+    expect(calls[1]!.headers.file_url).toBe("https://cdn/x.mp4");
+    expect(calls[2]!.body).toContain("upload_phase=finish");
+    expect(calls[2]!.body).toContain("video_state=PUBLISHED");
+    expect(calls[2]!.body).toContain("description=Ol%C3%A1+%23reels");
+    expect(result).toEqual({ externalPostId: "p456", permalink: "https://www.facebook.com/reel/v123" });
+  });
+  it("recusa Reels sem vídeo único", async () => {
+    await expect(publishFacebookReel({ pageId: "p", token: "t", caption: "", media: [{ url: "a.jpg", isVideo: false }] as never })).rejects.toThrow("exatamente um vídeo");
   });
 });
