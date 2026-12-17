@@ -6,6 +6,7 @@ import { checkCronWake, refreshCronPlan } from "@/lib/cron-wake";
 import { nextGoogleReviewWorkAt, syncGoogleBusinessReviews } from "@/lib/google-business-review-sync";
 import { fixAllAgencyOwnClientFolders } from "@/lib/client-drive";
 import { nextBlogRequestWorkAt, processBlogArticleRequests } from "@/lib/blog-extraordinary";
+import { checkCreditAlerts } from "@/lib/service-usage/credit";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -46,6 +47,8 @@ async function handle(request: Request) {
   const ownFolderFix = await fixAllAgencyOwnClientFolders().catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
   // Artigos extraordinários do blog: pesquisa, escrita e publicação (agendada ou na hora), um passo por vez.
   const blogRequests = await processBlogArticleRequests(285_000 - (Date.now() - started)).catch((error) => ({ error: error instanceof Error ? error.message : "falha" }));
+  // Saldo das APIs pré-pagas (Claude, OpenAI): alerta abaixo de US$ 1. Só roda com o banco já acordado, no máx. 1x/hora.
+  await checkCreditAlerts();
   // Se as sequências falharam, não grava plano: o próximo minuto tenta de novo.
   const nextDueAt =
     "error" in flows ? null : await refreshCronPlan("social", async () => [...(await nextSocialPostWorkAt()), ...(await nextFlowSessionWorkAt()), ...(await nextGoogleReviewWorkAt()), ...(await nextBlogRequestWorkAt())]);

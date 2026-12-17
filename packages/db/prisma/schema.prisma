@@ -4637,6 +4637,9 @@ model ServiceAccountSetting {
   creditBalanceUsd Float?
   creditUpdatedAt  DateTime?
   monthlyBudgetUsd Float?
+  /// Gasto do mês informado à mão (painel do fornecedor); o portal soma o que medir depois.
+  spentInformedUsd Float?
+  spentInformedAt  DateTime?
   notes            String?
   updatedAt        DateTime  @updatedAt
 

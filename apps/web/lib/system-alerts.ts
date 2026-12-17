@@ -29,6 +29,7 @@ export const SYSTEM_ALERT_TYPES = [
   { id: "google-reviews", category: "INTEGRATION", label: "Avaliações negativas no Google", description: "Avaliações de 1 a 3 estrelas aguardando resposta manual.", prefixes: ["google-review:"] },
   { id: "google-review-automation", category: "INTEGRATION", label: "Resposta automática no Google", description: "Falha ao ler as avaliações do Google, ao gerar a resposta com IA ou ao publicá-la.", prefixes: ["google-review-ai:", "google-review-sync:", "google-review-reply:"] },
   { id: "competitor", category: "AUTOMATION", label: "Movimentos dos concorrentes", description: "Posts acima da média, saltos de seguidores, mudanças de cadência, novos formatos e anúncios novos na Biblioteca de Anúncios.", prefixes: ["competitor:"] },
+  { id: "service-credit", category: "INTEGRATION", label: "Saldo baixo em API paga", description: "Crédito estimado da Claude API ou da OpenAI abaixo de US$ 1 (Saúde do sistema).", prefixes: ["service-credit:"] },
 ] as const;
 export type SystemAlertTypeId = (typeof SYSTEM_ALERT_TYPES)[number]["id"];
 

@@ -4,6 +4,7 @@ import { requireSessionAndMembership } from "@/lib/session";
 import { canManageIntegrations } from "@/lib/rbac";
 import { SERVICES, FEATURE_LABEL, type ServiceInfo } from "@/lib/service-usage/catalog";
 import { readProviders, type Meter } from "@/lib/service-usage/providers";
+import { LOW_CREDIT_USD, checkCreditAlerts, creditStatus } from "@/lib/service-usage/credit";
 import { ServiceSettingForm } from "./ServiceSettingForm";
 import { RefreshReadingsButton } from "./RefreshReadingsButton";
 
@@ -72,6 +73,7 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
   if (!canManageIntegrations(membership.role)) redirect("/");
 
   const monthStart = monthStartBrt();
+  void checkCreditAlerts();
   const [usage, settings, live] = await Promise.all([
     prisma.serviceUsageDaily.findMany({ where: { day: { gte: new Date(monthStart.getTime() - 62 * 86_400_000) } } }),
     prisma.serviceAccountSetting.findMany(),
@@ -87,15 +89,13 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
     const reading = service.live ? live[service.live] : null;
     const rows = service.metered ? monthRows.filter((u) => u.service === service.metered) : [];
     const meteredUsd = rows.reduce((s, r) => s + r.costUsd, 0);
-    const spentUsd = reading?.ok && reading.costUsd != null ? reading.costUsd : meteredUsd;
     const setting = settingOf.get(service.id);
+    const credit = service.prepaid ? creditStatus(setting, usage, service.metered, monthStart) : { informedMonthUsd: null, balanceUsd: null };
+    // Gasto: real do fornecedor > informado à mão + medido depois > só medido pelo portal.
+    const spentSource: "real" | "informado" | "estimado" = reading?.ok && reading.costUsd != null ? "real" : credit.informedMonthUsd !== null ? "informado" : "estimado";
+    const spentUsd = spentSource === "real" ? reading!.costUsd! : spentSource === "informado" ? credit.informedMonthUsd! : meteredUsd;
     const budget = setting?.monthlyBudgetUsd ?? null;
-    let balance: number | null = null;
-    if (service.prepaid && setting?.creditBalanceUsd != null && setting.creditUpdatedAt) {
-      const since = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(setting.creditUpdatedAt) + "T00:00:00.000Z");
-      const spentSince = usage.filter((u) => u.service === service.metered && u.day > since).reduce((s, r) => s + r.costUsd, 0);
-      balance = setting.creditBalanceUsd - spentSince;
-    }
+    const balance = credit.balanceUsd;
     const byFeature = new Map<string, { calls: number; units: number; input: number; output: number; cost: number }>();
     for (const r of rows) {
       const acc = byFeature.get(r.feature) ?? { calls: 0, units: 0, input: 0, output: 0, cost: 0 };
@@ -128,8 +128,8 @@ export default async function SaudePage({ searchParams }: { searchParams: { atua
       meters.unshift({ label: "Conversas iniciadas pela empresa hoje (limite do número em 24h)", used: started, limit: reading.tierLimit, unit: "contatos" });
     }
     const ratio = maxUsage(meters, spentUsd, budget);
-    const lvl = balance !== null && balance < 5 ? "crit" : level(ratio);
-    return { service, reading, spentUsd, meteredUsd, setting, balance, byFeature, meters, lvl, ratio };
+    const lvl = balance !== null && balance < LOW_CREDIT_USD ? "crit" : ratio === null && balance !== null ? "ok" : level(ratio);
+    return { service, reading, spentUsd, spentSource, meteredUsd, setting, balance, byFeature, meters, lvl, ratio };
   });
 
   const groups = [...new Set(SERVICES.map((s) => s.group))];
@@ -188,6 +188,7 @@ function ServiceCard({
   service,
   reading,
   spentUsd,
+  spentSource,
   meteredUsd,
   setting,
   balance,
@@ -199,8 +200,9 @@ function ServiceCard({
   service: ServiceInfo;
   reading: Awaited<ReturnType<typeof readProviders>>[keyof Awaited<ReturnType<typeof readProviders>>] | null;
   spentUsd: number;
+  spentSource: "real" | "informado" | "estimado";
   meteredUsd: number;
-  setting: { planName: string | null; monthlyCostBrl: number | null; creditBalanceUsd: number | null; creditUpdatedAt: Date | null; monthlyBudgetUsd: number | null; notes: string | null } | undefined;
+  setting: { planName: string | null; monthlyCostBrl: number | null; creditBalanceUsd: number | null; creditUpdatedAt: Date | null; monthlyBudgetUsd: number | null; spentInformedUsd: number | null; notes: string | null } | undefined;
   balance: number | null;
   byFeature: Map<string, { calls: number; units: number; input: number; output: number; cost: number }>;
   meters: Meter[];
@@ -208,7 +210,7 @@ function ServiceCard({
   ratio: number | null;
 }) {
   const paid = Boolean(service.metered || service.prepaid || service.live === "whatsapp" || service.live === "apify");
-  const realCost = reading?.ok && reading.costUsd != null;
+  const realCost = spentSource === "real";
   const unitLabel = service.metered === "openai" ? "min de áudio" : service.metered === "whatsapp" ? "msg" : service.metered === "resend" ? "e-mails" : service.metered === "apify" ? "buscas" : "chamadas";
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-[#EAECF0] bg-white p-4">
@@ -220,7 +222,7 @@ function ServiceCard({
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${LEVEL[lvl]}`}>
-          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : lvl === "crit" ? "Saldo baixo" : service.quotaLabel ?? (service.noQuota ? "Grátis, sem cota" : "Sem limite medido")}
+          {ratio !== null ? `${Math.round(ratio * 100)}% do limite usado` : balance !== null ? (balance < LOW_CREDIT_USD ? "Saldo baixo" : "Saldo ok") : service.quotaLabel ?? (service.noQuota ? "Grátis, sem cota" : "Sem limite medido")}
         </span>
       </div>
 
@@ -242,7 +244,7 @@ function ServiceCard({
               </>
             ) : (
               <>
-                Gasto no mês: <b className="text-[#101828]">{usd(spentUsd)}</b> <span className="text-xs text-[#667085]">{realCost ? "(real, do fornecedor)" : "(estimado pelo portal)"}</span>
+                Gasto no mês: <b className="text-[#101828]">{usd(spentUsd)}</b> <span className="text-xs text-[#667085]">{realCost ? "(real, do fornecedor)" : spentSource === "informado" ? "(informado + medido depois)" : "(estimado pelo portal)"}</span>
               </>
             )}
           </span>
@@ -250,7 +252,7 @@ function ServiceCard({
           {service.prepaid && (
             <span className="text-[#475467]">
               Saldo estimado:{" "}
-              {balance === null ? <span className="text-xs text-[#667085]">informe o saldo atual</span> : <b className={balance < 5 ? "text-[#B42318]" : "text-[#101828]"}>{usd(balance)}</b>}
+              {balance === null ? <span className="text-xs text-[#667085]">informe o saldo atual</span> : <b className={balance < LOW_CREDIT_USD ? "text-[#B42318]" : "text-[#101828]"}>{usd(balance)}</b>}
             </span>
           )}
           {setting?.monthlyCostBrl ? <span className="text-[#475467]">Fixo: <b className="text-[#101828]">{brl(setting.monthlyCostBrl)}</b>/mês</span> : null}
@@ -301,6 +303,7 @@ function ServiceCard({
             monthlyCostBrl: setting?.monthlyCostBrl?.toString() ?? "",
             creditBalanceUsd: setting?.creditBalanceUsd?.toString() ?? "",
             monthlyBudgetUsd: setting?.monthlyBudgetUsd?.toString() ?? "",
+            spentInformedUsd: setting?.spentInformedUsd?.toString() ?? "",
             notes: setting?.notes ?? "",
           }}
         />

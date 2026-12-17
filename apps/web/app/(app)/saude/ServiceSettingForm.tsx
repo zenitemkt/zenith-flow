@@ -8,6 +8,7 @@ export interface ServiceSettingValues {
   monthlyCostBrl: string;
   creditBalanceUsd: string;
   monthlyBudgetUsd: string;
+  spentInformedUsd: string;
   notes: string;
 }
 
@@ -54,6 +55,12 @@ export function ServiceSettingForm({ service, prepaid, initial }: { service: str
             <input className={INPUT} inputMode="decimal" value={values.creditBalanceUsd} onChange={set("creditBalanceUsd")} placeholder="Ex.: 25.40" />
           </label>
         )}
+        {prepaid && (
+          <label className="flex flex-col gap-1 text-xs text-[#475467]">
+            Gasto do mês no painel do fornecedor (US$)
+            <input className={INPUT} inputMode="decimal" value={values.spentInformedUsd} onChange={set("spentInformedUsd")} placeholder="Ex.: 1.87" />
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs text-[#475467]">
           Orçamento mensal (US$)
           <input className={INPUT} inputMode="decimal" value={values.monthlyBudgetUsd} onChange={set("monthlyBudgetUsd")} placeholder="Opcional" />
@@ -63,7 +70,7 @@ export function ServiceSettingForm({ service, prepaid, initial }: { service: str
         Observação
         <input className={INPUT} value={values.notes} onChange={set("notes")} placeholder="Opcional" />
       </label>
-      {prepaid && <p className="text-xs text-[#667085]">O saldo é descontado automaticamente pelo gasto medido a partir de hoje. Atualize quando recarregar.</p>}
+      {prepaid && <p className="text-xs text-[#667085]">Saldo e gasto informados hoje ganham automaticamente o consumo medido a partir de agora. Atualize quando recarregar. Abaixo de US$ 1 o sistema abre um alerta.</p>}
       {error && <p className="text-xs text-[#B42318]">{error}</p>}
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={() => void save()} className="h-8 rounded-lg bg-[#FF2B00] px-3 text-xs font-semibold text-white disabled:opacity-50">
