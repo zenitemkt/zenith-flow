@@ -125,6 +125,8 @@ export function PublishExtrasFields({
   const [locName, setLocName] = useState("");
   const [locMsg, setLocMsg] = useState("");
   const [addingLoc, setAddingLoc] = useState(false);
+  // Marcação/local começa fechado; abre sozinho se o post já tiver algum dos dois salvo.
+  const [igOpen, setIgOpen] = useState(value.igTags.length > 0 || Boolean(value.igLocationId));
   const set = (patch: Partial<ExtrasState>) => onChange({ ...value, ...patch });
 
   const ig = platforms.includes("INSTAGRAM") && format !== "STORY";
@@ -174,8 +176,24 @@ export function PublishExtrasFields({
     <div className="flex flex-col gap-3">
       {ig && (
         <div className={BOX}>
-          <p className={TITLE}>Instagram: marcação e local</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm font-semibold text-[#101828]">
+            <input
+              type="checkbox"
+              checked={igOpen}
+              onChange={(e) => {
+                setIgOpen(e.target.checked);
+                // Desmarcar descarta o que foi preenchido (nada de marcação "escondida" indo junto).
+                if (!e.target.checked) {
+                  set({ igTags: [], igLocationId: "" });
+                  setPlacing(null);
+                }
+              }}
+              className="h-4 w-4 accent-[#FF2B00]"
+            />
+            Instagram: marcar perfis e local
+          </label>
+          {igOpen && (
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
             <div className={LBL}>
               Marcar perfis
               <div className="flex gap-1.5">
@@ -238,7 +256,8 @@ export function PublishExtrasFields({
               )}
             </div>
           </div>
-          {placing !== null && firstImageUrl && (
+          )}
+          {igOpen && placing !== null && firstImageUrl && (
             <div className="mt-3">
               <p className="mb-1 text-xs text-[#667085]">Clique na foto onde está @{value.igTags[placing]?.username}:</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -260,7 +279,7 @@ export function PublishExtrasFields({
             </div>
           )}
           {isReel && (
-            <label className="mt-3 flex items-center gap-2 text-sm text-[#344054]">
+            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-[#101828]">
               <input type="checkbox" checked={value.igShareToFeed} onChange={(e) => set({ igShareToFeed: e.target.checked })} className="h-4 w-4 accent-[#FF2B00]" />
               Mostrar o Reels também no feed do perfil
             </label>
