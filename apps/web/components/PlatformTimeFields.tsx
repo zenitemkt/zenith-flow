@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Facebook, Instagram, Linkedin, Youtube, Sparkles } from "lucide-react";
 import type { SocialPlatform } from "@zenite-mkt/db";
 import { WEEKDAY_NAMES, bestTimeFor, weekdayOf } from "@/lib/best-times";
+import { PostingTimesHeatmap, type PostingTimesStats } from "@/components/PostingTimesHeatmap";
 
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
 const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: null } as const;
@@ -12,6 +13,8 @@ interface AccountData {
   bestHourByWeekday: (number | null)[];
   postsAnalyzed: number;
   username: string;
+  stats: PostingTimesStats;
+  periodDays: number;
 }
 
 /**
@@ -37,6 +40,7 @@ export function PlatformTimeFields({
 }) {
   const weekday = weekdayOf(date);
   const [account, setAccount] = useState<AccountData | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const igOn = Boolean(clientId) && platforms.includes("INSTAGRAM");
   useEffect(() => {
     if (!clientId || !igOn) return;
@@ -87,9 +91,21 @@ export function PlatformTimeFields({
               onChange={(e) => onChange(platform, e.target.value)}
               className="h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
             />
+            {platform === "INSTAGRAM" && account && (
+              <button type="button" onClick={(e) => { e.preventDefault(); setShowMap((v) => !v); }} className="w-fit text-[11px] font-medium text-[#FF2B00] hover:underline">
+                {showMap ? "Fechar mapa" : "Ver mapa de horários"}
+              </button>
+            )}
           </label>
         );
       })}
+      {showMap && account && (
+        <div className="col-span-full overflow-x-auto rounded-lg border border-[#E4E7EC] bg-white p-3">
+          <p className="mb-2 text-xs font-semibold text-[#344054]">Dias e horários em que @{account.username} posta (Brasília, últimos {account.periodDays} dias)</p>
+          <PostingTimesHeatmap stats={account.stats} />
+          <p className="mt-2 text-[11px] text-[#98A2B3]">Mesmo mapa da Análise de Concorrentes. Número no quadrado = posts naquele horário.</p>
+        </div>
+      )}
     </>
   );
 }
