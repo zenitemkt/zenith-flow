@@ -1,25 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
-vi.mock("@vercel/functions", () => ({ getCache: () => ({}) }));
 vi.mock("@zenite-mkt/db", () => ({ prisma: {} }));
-const { combineGrids, engagementGrid, spSlot, topSlots } = await import("./best-posting-times");
+const { bestHoursFromPosts, spSlot } = await import("./best-posting-times");
 
-describe("best-times", () => {
+const post = (iso: string, likes: number, comments = 0) => ({ timestamp: new Date(iso), likeCount: likes, commentsCount: comments });
+
+describe("best-posting-times", () => {
   it("converte para dia/hora de Brasília", () => {
-    // 2026-12-17 (quinta) 22:30 UTC = 19:30 em Brasília.
     expect(spSlot(new Date("2026-12-17T22:30:00Z"))).toEqual({ weekday: 4, hour: 19 });
-    // 2026-12-18 01:00 UTC = quinta 22h em Brasília.
     expect(spSlot(new Date("2026-12-18T01:00:00Z"))).toEqual({ weekday: 4, hour: 22 });
   });
-  it("engajamento médio por horário e ranking sem madrugada", () => {
-    const posts = [
-      { at: new Date("2026-12-17T22:00:00Z"), likes: 100, comments: 10 },
-      { at: new Date("2026-12-10T22:00:00Z"), likes: 80, comments: 0 },
-      { at: new Date("2026-12-16T15:00:00Z"), likes: 20, comments: 0 },
-      { at: new Date("2026-12-16T06:00:00Z"), likes: 500, comments: 0 }, // 3h da manhã em Brasília
-    ];
-    const grid = combineGrids(null, engagementGrid(posts));
-    const top = topSlots(grid, 2);
-    expect(top[0]).toMatchObject({ weekday: 4, hour: 19 });
-    expect(top.every((t) => t.hour >= 7)).toBe(true);
+  it("melhor hora por dia só com 2+ posts no horário, pela média de curtidas + comentários", () => {
+    const hours = bestHoursFromPosts([
+      post("2026-12-17T22:00:00Z", 100, 10), // qui 19h
+      post("2026-12-10T22:00:00Z", 80), // qui 19h
+      post("2026-12-17T15:00:00Z", 30), // qui 12h
+      post("2026-12-10T15:00:00Z", 20), // qui 12h
+      post("2026-12-03T12:00:00Z", 999), // qui 9h, post único: ignorado
+    ]);
+    expect(hours[4]).toBe(19);
+    expect(hours[1]).toBeNull();
   });
 });
