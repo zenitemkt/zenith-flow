@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 import { prisma, type SocialPlatform } from "@zenite-mkt/db";
+import { loadQueues, nextQueueSlots } from "@/lib/posting-queue";
+import { PostingQueueEditor } from "./PostingQueueEditor";
 import { fetchMetaPages, type MetaPageOption } from "@/lib/meta-social";
 import { fetchLinkedInOrganizations } from "@/lib/linkedin-social";
 import { SOCIAL_OAUTH_PENDING_COOKIE, decodeSocialOAuthPending } from "@/lib/social-oauth-pending";
@@ -49,6 +51,9 @@ export async function SocialConnectionsSection({
     select: { id: true, platform: true, name: true, pictureUrl: true, status: true, lastError: true },
   });
   const byPlatform = new Map(connections.map((c) => [c.platform, c]));
+  const QUEUE_ORDER: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"];
+  const queuePlatforms = QUEUE_ORDER.filter((p) => byPlatform.has(p));
+  const [queues, queueNext] = await Promise.all([loadQueues(clientId), nextQueueSlots(clientId, undefined, 5)]);
 
   let pages: MetaPageOption[] | null = null;
   let pagesError: string | null = null;
@@ -181,6 +186,14 @@ export async function SocialConnectionsSection({
       </ul>
 
       {hasMeta && <SocialSettingsForm clientId={clientId} autoScheduleOnApproval={autoScheduleOnApproval} defaultPublishTime={defaultPublishTime} />}
+      {queuePlatforms.length > 0 && (
+        <PostingQueueEditor
+          clientId={clientId}
+          platforms={queuePlatforms}
+          initialQueues={queues}
+          initialNext={Object.fromEntries(Object.entries(queueNext).map(([p, slots]) => [p, slots!.map((d) => d.toISOString())]))}
+        />
+      )}
     </section>
   );
 }

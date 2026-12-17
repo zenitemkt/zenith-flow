@@ -410,6 +410,7 @@ model Client {
   @@map("client")
   /// Locais salvos para marcar nos posts do Instagram: [{ id, name }] (id = Página de lugar do Facebook).
   instagramLocations Json @default("[]")
+  postingQueues      PostingQueue[]
 }
 
 model ClientSegment {
@@ -4658,4 +4659,19 @@ model ServiceAccountSetting {
   updatedAt        DateTime  @updatedAt
 
   @@map("service_account_setting")
+}
+
+/// Fila por horários fixos de um cliente numa rede: dias da semana (0 = domingo) × horas ("HH:MM", horário de Brasília).
+/// "Adicionar à fila" agenda no próximo desses horários sem post daquela rede.
+model PostingQueue {
+  id        String         @id @default(cuid())
+  clientId  String
+  client    Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  platform  SocialPlatform
+  weekdays  Int[]
+  times     String[]
+  updatedAt DateTime       @updatedAt
+
+  @@unique([clientId, platform])
+  @@map("posting_queue")
 }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CalendarClock, Facebook, Film, ImagePlus, Instagram, Linkedin, Youtube, MapPin, MessageCircle, X, Zap } from "lucide-react";
+import { CalendarClock, ListPlus, Facebook, Film, ImagePlus, Instagram, Linkedin, Youtube, MapPin, MessageCircle, X, Zap } from "lucide-react";
 import type { SocialPlatform, SocialPostFormat } from "@zenite-mkt/db";
 import { CONTENT_MEDIA_MAX_FILES, isVideoType, validateContentMediaFile } from "@/lib/content-media";
 import { uploadSocialMedia, type UploadedMedia } from "@/lib/content-media-upload";
@@ -18,6 +18,7 @@ import { PostPreview, type PreviewProfile } from "@/components/PostPreview";
 import { useCoverPreview } from "@/components/VideoCoverPicker";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
 import { AiLabelToggle } from "@/components/AiLabelToggle";
+import { formatSlot } from "@/lib/posting-queue-format";
 
 /** Cliente com Instagram/Facebook conectado — só esses aparecem na publicação direta. */
 export interface QuickPostClient {
@@ -181,7 +182,7 @@ export function QuickPostForm({
   const [extras, setExtras] = useState<ExtrasState>(EMPTY_EXTRAS);
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const [videoDuration, setVideoDuration] = useState(0);
-  const [busy, setBusy] = useState<"schedule" | "now" | null>(null);
+  const [busy, setBusy] = useState<"schedule" | "now" | "queue" | null>(null);
   const guardSubmit = useSubmitGuard();
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -290,11 +291,41 @@ export function QuickPostForm({
   }
 
   // Trava síncrona cobrindo a confirmação: clique duplo em Agendar/Publicar abria duas confirmações e criava dois cartões.
+  // Fila por horários fixos: só aparece quando todas as redes marcadas têm fila cadastrada no cliente.
+  const [queueNext, setQueueNext] = useState<Partial<Record<SocialPlatform, string[]>> | null>(null);
+  const queueKey = client && platforms.length ? `${client.id}|${[...platforms].sort().join(",")}` : "";
+  useEffect(() => {
+    setQueueNext(null);
+    if (!queueKey) return;
+    const [clientId, list] = queueKey.split("|");
+    let cancelled = false;
+    fetch(`/api/clients/${clientId}/posting-queue?platforms=${list}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { next?: Partial<Record<SocialPlatform, string[]>> } | null) => !cancelled && setQueueNext(data?.next ?? null))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [queueKey]);
+  const queueAvailable = !!queueNext && platforms.length > 0 && platforms.every((p) => queueNext[p] !== undefined);
+  const queueFull = queueAvailable && platforms.filter((p) => !queueNext![p]!.length);
+
+  async function addToQueue() {
+    if (!client || !queueAvailable) return;
+    // Relê a fila na hora: outro post pode ter ocupado o horário desde que o formulário abriu.
+    const res = await fetch(`/api/clients/${client.id}/posting-queue?platforms=${platforms.join(",")}`);
+    const data = (await res.json().catch(() => null)) as { next?: Partial<Record<SocialPlatform, string[]>> } | null;
+    const next = data?.next ?? {};
+    setQueueNext(next);
+    const full = platforms.filter((p) => !next[p]?.length);
+    if (full.length) return setError(`A fila de ${full.map((p) => LABEL[p]).join(" e ")} não tem horário livre nos próximos 30 dias. Cadastre mais horários no perfil do cliente ou agende manualmente.`);
+    await guardSubmit(() => submitUnguarded(false, Object.fromEntries(platforms.map((p) => [p, new Date(next[p]![0]!)])) as Partial<Record<SocialPlatform, Date>>));
+  }
   async function submit(now: boolean) {
     await guardSubmit(() => submitUnguarded(now));
   }
 
-  async function submitUnguarded(now: boolean) {
+  async function submitUnguarded(now: boolean, queue?: Partial<Record<SocialPlatform, Date>>) {
     if (busy) return;
     setError(null);
     if (!client) return setError("Escolha o cliente.");
@@ -317,19 +348,21 @@ export function QuickPostForm({
       const badButton = miniChat.buttons.some((b) => (b.text.trim() || b.url.trim()) && (!b.text.trim() || !/^https?:\/\//i.test(b.url.trim())));
       if (badButton) return setError("Mini-chat: cada botão precisa de texto e de um link começando com https://.");
     }
-    const byPlatform = Object.fromEntries(platforms.map((p) => [p, new Date(`${date}T${timeOf(p)}:00-03:00`)])) as Partial<Record<SocialPlatform, Date>>;
+    const byPlatform = queue ?? (Object.fromEntries(platforms.map((p) => [p, new Date(`${date}T${timeOf(p)}:00-03:00`)])) as Partial<Record<SocialPlatform, Date>>);
     const instants = platforms.map((p) => byPlatform[p]!);
     if (!now && instants.some((d) => Number.isNaN(d.getTime()))) return setError("Escolha a hora de cada rede.");
     if (!now && instants.some((d) => d.getTime() < Date.now())) return setError("Esse horário já passou. Escolha outro ou use Publicar agora.");
     // publishAt = o mais cedo; é ele que dá a data da peça e valida a criação.
     const publishAt = now ? new Date() : new Date(Math.min(...instants.map((d) => d.getTime())));
     const networks = platforms.map((p) => LABEL[p]).join(" e ");
-    const question = now
+    const question = queue
+      ? `Adicionar à fila de ${client.name}? ${platforms.map((p) => `${LABEL[p]} vai para ${formatSlot(byPlatform[p]!.toISOString())}`).join("; ")}.`
+      : now
       ? `Publicar agora no ${networks} de ${client.name}? Vai ao ar imediatamente.`
       : `Agendar para ${date.split("-").reverse().join("/")} — ${platforms.map((p) => `${LABEL[p]} às ${timeOf(p)}`).join(" e ")} (${client.name})?`;
     if (!await confirmDialog(question)) return;
 
-    setBusy(now ? "now" : "schedule");
+    setBusy(queue ? "queue" : now ? "now" : "schedule");
     const payload = {
       platforms,
       format,
@@ -1009,6 +1042,18 @@ export function QuickPostForm({
               {busy === "now" ? "Publicando..." : "Publicar agora"}
             </button>
           )}
+          {queueAvailable && (
+            <button
+              type="button"
+              disabled={disabled || !!busy}
+              onClick={() => void addToQueue()}
+              title={platforms.map((p) => `${LABEL[p]}: ${queueNext![p]![0] ? formatSlot(queueNext![p]![0]!) : "sem horário livre"}`).join(" · ")}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-semibold text-[#344054] hover:bg-[#F6F7FB] disabled:opacity-60"
+            >
+              <ListPlus size={16} aria-hidden />
+              {busy === "queue" ? "Agendando..." : "Adicionar à fila"}
+            </button>
+          )}
           {!instant && (
             <button
               type="button"
@@ -1022,6 +1067,11 @@ export function QuickPostForm({
             </button>
           )}
         </div>
+        {queueAvailable && (
+          <p className={`text-xs ${queueFull && queueFull.length ? "text-[#B42318]" : "text-[#667085]"}`}>
+            Fila: {platforms.map((p) => `${LABEL[p]} ${queueNext![p]![0] ? formatSlot(queueNext![p]![0]!) : "sem horário livre nos próximos 30 dias"}`).join(" · ")}
+          </p>
+        )}
       </fieldset>
       <aside className="min-w-0 md:sticky md:top-0 md:self-start">
         <PostPreview

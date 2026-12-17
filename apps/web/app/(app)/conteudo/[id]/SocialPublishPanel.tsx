@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import {
   CalendarClock,
   ExternalLink,
+  ListPlus,
   Facebook,
   Instagram,
   Linkedin,
@@ -38,6 +39,7 @@ import { uploadSocialMedia } from "@/lib/content-media-upload";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
 import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
+import { formatSlot } from "@/lib/posting-queue-format";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -404,12 +406,45 @@ export function SocialPublishPanel({
     );
   }
 
-  async function submit(now: boolean) {
+  // Fila por horários fixos: só aparece quando todas as redes marcadas têm fila cadastrada no cliente.
+  const [queueNext, setQueueNext] = useState<Partial<Record<string, string[]>> | null>(null);
+  const queueKey = platforms.length ? [...platforms].sort().join(",") : "";
+  useEffect(() => {
+    setQueueNext(null);
+    if (!queueKey) return;
+    let cancelled = false;
+    fetch(`/api/clients/${clientId}/posting-queue?platforms=${queueKey}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { next?: Partial<Record<string, string[]>> } | null) => !cancelled && setQueueNext(data?.next ?? null))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, queueKey]);
+  const queueAvailable = !!queueNext && platforms.length > 0 && platforms.every((p) => queueNext[p] !== undefined);
+
+  async function addToQueue() {
+    if (busy || !queueAvailable) return;
+    setMessage(null);
+    // Relê a fila na hora: outro post pode ter ocupado o horário desde que o painel abriu.
+    const res = await fetch(`/api/clients/${clientId}/posting-queue?platforms=${platforms.join(",")}`);
+    const data = (await res.json().catch(() => null)) as { next?: Partial<Record<string, string[]>> } | null;
+    const next = data?.next ?? {};
+    setQueueNext(next);
+    const full = platforms.filter((p) => !next[p]?.length);
+    if (full.length) {
+      setMessage({ kind: "error", text: `A fila de ${full.map((p) => LABEL[p]).join(" e ")} não tem horário livre nos próximos 30 dias. Cadastre mais horários no perfil do cliente ou agende manualmente.` });
+      return;
+    }
+    await submit(false, Object.fromEntries(platforms.map((p) => [p, new Date(next[p]![0]!)])));
+  }
+
+  async function submit(now: boolean, queue?: Record<string, Date>) {
     if (busy) return;
     setMessage(null);
-    const instants = Object.fromEntries(
+    const instants = queue ?? (Object.fromEntries(
       platforms.map((p) => [p, new Date(`${date}T${timeOf(p)}:00-03:00`)]),
-    ) as Record<string, Date>;
+    ) as Record<string, Date>);
     if (
       !now &&
       Object.values(instants).some((d) => Number.isNaN(d.getTime()))
@@ -423,7 +458,9 @@ export function SocialPublishPanel({
     if (
       !now &&
       !(await confirmDialog(
-        `Agendar para ${date.split("-").reverse().join("/")} — ${when}?`,
+        queue
+          ? `Adicionar à fila? ${platforms.map((p) => `${LABEL[p]} vai para ${formatSlot(instants[p]!.toISOString())}`).join("; ")}.`
+          : `Agendar para ${date.split("-").reverse().join("/")} — ${when}?`,
       ))
     )
       return;
@@ -445,7 +482,7 @@ export function SocialPublishPanel({
       });
       return;
     }
-    setBusy(now ? "now" : "schedule");
+    setBusy(queue ? "queue" : now ? "now" : "schedule");
     let coverKey: string | null = null;
     if (coverAvailable && cover.mode === "image" && cover.file) {
       try {
@@ -1004,7 +1041,23 @@ export function SocialPublishPanel({
             {busy === "now" ? "Publicando..." : "Publicar agora"}
           </button>
         )}
+        {!editing && queueAvailable && (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void addToQueue()}
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-semibold text-[#344054] hover:bg-[#F6F7FB] disabled:opacity-60"
+          >
+            <ListPlus size={16} aria-hidden />
+            {busy === "queue" ? "Agendando..." : "Adicionar à fila"}
+          </button>
+        )}
       </div>
+      {!editing && queueAvailable && (
+        <p className={`text-xs ${platforms.some((p) => !queueNext![p]!.length) ? "text-[#B42318]" : "text-[#667085]"}`}>
+          Fila: {platforms.map((p) => `${LABEL[p]} ${queueNext![p]![0] ? formatSlot(queueNext![p]![0]!) : "sem horário livre nos próximos 30 dias"}`).join(" · ")}
+        </p>
+      )}
 
       {message && (
         <p
