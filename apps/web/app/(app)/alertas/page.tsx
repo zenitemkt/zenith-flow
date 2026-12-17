@@ -84,7 +84,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: { cat
         ))}
       </div>
 
-      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description, prefixes }) => ({ id, category: c, label, description, canNotify: prefixes.length > 0 }))} initialDisabled={Array.from(disabled)} initialNotify={Array.from(notifyTypes)} />
+      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description, prefixes }) => ({ id, category: c, label, description, canNotify: prefixes.length > 0 }))} initialDisabled={Array.from(disabled)} initialNotify={Array.from(notifyTypes.whatsapp)} initialNotifyEmail={Array.from(notifyTypes.email)} />
 
       <div className="flex flex-wrap items-center gap-2">
         {(["OPEN", "RESOLVED", "IGNORED"] as const).map((s) => (

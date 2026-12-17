@@ -89,10 +89,14 @@ export async function raiseSystemAlert(input: RaiseSystemAlertInput): Promise<vo
   }
 }
 
-/** Alerta que acabou de abrir (novo ou reaberto) e cujo tipo está marcado para avisar: WhatsApp + e-mail. Repetições do mesmo alerta aberto não avisam de novo. */
+/** Alerta que acabou de abrir (novo ou reaberto): avisa nos canais marcados para o tipo (WhatsApp e/ou e-mail). Repetições do mesmo alerta aberto não avisam de novo. */
 async function notifyIfClassified(type: string | null, input: RaiseSystemAlertInput): Promise<void> {
-  if (!type || !(await getNotifyAlertTypes(input.agencyId)).has(type)) return;
-  const job = notifyAlertOutside({ agencyId: input.agencyId, title: input.title, detail: input.detail, href: input.href });
+  if (!type) return;
+  const channels = await getNotifyAlertTypes(input.agencyId);
+  const whatsapp = channels.whatsapp.has(type);
+  const email = channels.email.has(type);
+  if (!whatsapp && !email) return;
+  const job = notifyAlertOutside({ agencyId: input.agencyId, title: input.title, detail: input.detail, href: input.href, whatsapp, email });
   try {
     waitUntil(job);
   } catch {
