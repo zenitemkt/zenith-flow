@@ -29,6 +29,8 @@ export const META_SOCIAL_SCOPES = [
   // Números da Página (aba Desempenho do cliente): sem ela a Meta devolve os insights vazios.
   "read_insights",
   "pages_manage_posts",
+  // Primeiro comentário automático nos posts da Página.
+  "pages_manage_engagement",
   "pages_manage_metadata",
   "pages_messaging",
   "instagram_basic",

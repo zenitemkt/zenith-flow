@@ -61,6 +61,8 @@ export interface PanelPost {
   trialStrategy: string | null;
   title: string | null;
   aiGenerated: boolean;
+  firstComment: string | null;
+  firstCommentError: string | null;
 }
 
 const ICON = {
@@ -213,6 +215,8 @@ export function SocialPublishPanel({
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");
   const trialAvailable = igOn && format === "REEL";
+  const [firstComment, setFirstComment] = useState(scheduled.find((p) => p.firstComment)?.firstComment ?? "");
+  const firstCommentAvailable = format !== "STORY" && platforms.some((p) => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN");
   const [aiLabel, setAiLabel] = useState(scheduled.some((p) => (p.platform === "INSTAGRAM" || p.platform === "FACEBOOK") && p.aiGenerated));
   const collaborators = collabText
     .split(/[\s,;]+/)
@@ -229,6 +233,7 @@ export function SocialPublishPanel({
       date,
       times: platforms.map((p) => timeOf(p)),
       collabText,
+      firstComment,
       mode: cover.mode,
       seconds: cover.seconds,
       file: cover.file?.name ?? null,
@@ -323,6 +328,7 @@ export function SocialPublishPanel({
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
+          firstComment: firstCommentAvailable ? firstComment : "",
           ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
       });
@@ -355,6 +361,7 @@ export function SocialPublishPanel({
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
+          firstComment: firstCommentAvailable ? firstComment : "",
         }),
       });
       if (!res.ok) {
@@ -463,6 +470,7 @@ export function SocialPublishPanel({
         coverKey,
         trialStrategy: trialAvailable ? trial || null : null,
         aiGenerated: aiLabel,
+        firstComment: firstCommentAvailable ? firstComment : "",
       }),
     });
     const body = await res.json().catch(() => null);
@@ -818,6 +826,24 @@ export function SocialPublishPanel({
           <span className="font-normal">
             Até 3 perfis. Cada um recebe o convite e precisa aceitar para o post
             aparecer no perfil dele.
+          </span>
+        </label>
+      )}
+
+      {firstCommentAvailable && (
+        <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
+          Primeiro comentário (opcional)
+          <textarea
+            value={firstComment}
+            onChange={(e) => setFirstComment(e.target.value)}
+            rows={2}
+            maxLength={2200}
+            placeholder="#hashtags, link ou chamada"
+            className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+          />
+          <span className="font-normal">
+            Sai pela própria conta logo depois do post (Instagram, Facebook e LinkedIn).
+            {scheduled.find((p) => p.firstCommentError)?.firstCommentError ? ` Última falha: ${scheduled.find((p) => p.firstCommentError)!.firstCommentError}` : ""}
           </span>
         </label>
       )}

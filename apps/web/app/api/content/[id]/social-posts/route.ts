@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { applyFirstComment } from "@/lib/social-first-comment";
 import { prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
@@ -79,6 +80,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   }
   if (body?.aiGenerated === true) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: { in: ["INSTAGRAM", "FACEBOOK"] } }, data: { aiGenerated: true } });
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
+  await applyFirstComment(ids, body?.firstComment);
 
   if (!now) return NextResponse.json({ ok: true, scheduled: ids.length }, { status: 201 });
 

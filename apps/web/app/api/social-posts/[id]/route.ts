@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { FIRST_COMMENT_PLATFORMS, parseFirstComment } from "@/lib/social-first-comment";
 import { prisma } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { canManageIntegrations, isClientRole } from "@/lib/rbac";
@@ -103,6 +104,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         caption: format === "STORY" ? "" : caption,
         ...(post.platform === "YOUTUBE" ? { title } : {}),
         ...(post.platform === "INSTAGRAM" || post.platform === "FACEBOOK" ? { aiGenerated: body?.aiGenerated === true } : {}),
+        ...((FIRST_COMMENT_PLATFORMS as readonly string[]).includes(post.platform) && "firstComment" in (body ?? {}) ? { firstComment: format === "STORY" ? null : parseFirstComment(body.firstComment), firstCommentId: null, firstCommentError: null } : {}),
         ...(ig ? { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" && (body?.trialStrategy === "MANUAL" || body?.trialStrategy === "SS_PERFORMANCE") ? body.trialStrategy : null } : {}),
         attempts: 0,
         nextAttemptAt: null,

@@ -3383,6 +3383,10 @@ model SocialPost {
   googleCallToActionUrl    String?
   /// Rótulo "Informações de IA" da Meta (Instagram/Facebook).
   aiGenerated              Boolean                 @default(false)
+  /// Primeiro comentário automático (Instagram, Facebook, LinkedIn; nunca Story), publicado logo depois do post.
+  firstComment             String?
+  firstCommentId           String?
+  firstCommentError        String?
   publishAt                DateTime
   status                   SocialPostStatus        @default(SCHEDULED)
   attempts                 Int                     @default(0)

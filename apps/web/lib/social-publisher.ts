@@ -1,4 +1,5 @@
 import { prisma, type SocialPost } from "@zenite-mkt/db";
+import { postFirstComment } from "@/lib/social-first-comment";
 import { raiseSystemAlert } from "@/lib/system-alerts";
 import { activatePendingPostRules } from "@/lib/instagram-post-rules";
 import { decryptSecret } from "@/lib/crypto-secrets";
@@ -124,6 +125,7 @@ async function markPublished(
     },
   });
   await markContentPublishedIfDone(full.contentItemId);
+  if (actor.type === "system") await postFirstComment(full.id);
 }
 
 /**

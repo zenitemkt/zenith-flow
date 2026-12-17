@@ -140,6 +140,7 @@ export function QuickPostForm({
   const [resuming, setResuming] = useState<{ contentId: string; media: PendingMedia[]; coverKey: string | null } | null>(null);
   // Collab (até 3 perfis) e capa do vídeo, só no Instagram.
   const [collabText, setCollabText] = useState("");
+  const [firstComment, setFirstComment] = useState("");
   const [coverMode, setCoverMode] = useState<"auto" | "frame" | "image">("auto");
   const [coverSeconds, setCoverSeconds] = useState("0");
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -165,6 +166,7 @@ export function QuickPostForm({
   const [miniChat, setMiniChat] = useState({ enabled: false, keyword: "", responseText: "", publicReplies: "", buttons: [{ text: "", url: "" }] });
   const miniChatAvailable = platforms.includes("INSTAGRAM") && format !== "STORY";
   const collabAvailable = miniChatAvailable;
+  const firstCommentAvailable = format !== "STORY" && platforms.some((p) => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN");
   const collaborators = collabText.split(/[\s,;]+/).map((c) => c.trim().replace(/^@/, "")).filter(Boolean).slice(0, 3);
   const mediaCount = resuming ? resuming.media.length : files.length;
   const mediaIsVideo = resuming ? resuming.media.length === 1 && isVideoType(resuming.media[0]!.contentType) : files.length === 1 && isVideoType(files[0]!.type);
@@ -382,6 +384,7 @@ export function QuickPostForm({
           coverKey,
           trialStrategy: platforms.includes("INSTAGRAM") && format === "REEL" ? trial || null : null,
           aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
+          firstComment: firstCommentAvailable ? firstComment : "",
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
                 enabled: true,
@@ -714,6 +717,14 @@ export function QuickPostForm({
             </div>
           );
         })}
+
+        {firstCommentAvailable && (
+          <label className="flex flex-col gap-1 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3 text-sm font-medium text-[#101828]">
+            Primeiro comentário (opcional)
+            <textarea value={firstComment} onChange={(e) => setFirstComment(e.target.value)} rows={2} maxLength={2200} placeholder="#hashtags, link ou chamada" className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#FF2B00]" />
+            <span className="text-xs font-normal text-[#667085]">Publicado pela própria conta logo depois do post, no Instagram, Facebook e LinkedIn. Se falhar, o post continua no ar e abre um alerta.</span>
+          </label>
+        )}
 
         {collabAvailable && (
           <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
