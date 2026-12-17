@@ -15,7 +15,12 @@ interface AccountData {
   username: string;
   stats: PostingTimesStats;
   periodDays: number;
+  online: number[][] | null;
+  platform: "INSTAGRAM" | "FACEBOOK";
 }
+
+const MAP_PLATFORMS = ["INSTAGRAM", "FACEBOOK"] as const;
+type MapPlatform = (typeof MAP_PLATFORMS)[number];
 
 /**
  * Um campo de hora (Brasília) por rede marcada, cada um com o botão discreto
@@ -39,30 +44,35 @@ export function PlatformTimeFields({
   clientId?: string | null;
 }) {
   const weekday = weekdayOf(date);
-  const [account, setAccount] = useState<AccountData | null>(null);
-  const [showMap, setShowMap] = useState(false);
-  const igOn = Boolean(clientId) && platforms.includes("INSTAGRAM");
+  const [accounts, setAccounts] = useState<Partial<Record<MapPlatform, AccountData | null>>>({});
+  const [mapOf, setMapOf] = useState<MapPlatform | null>(null);
+  const wantedKey = clientId ? MAP_PLATFORMS.filter((p) => platforms.includes(p)).join(",") : "";
   useEffect(() => {
-    if (!clientId || !igOn) return;
+    if (!clientId || !wantedKey) return;
     let cancelled = false;
-    fetch(`/api/social/best-times?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: AccountData | null) => !cancelled && setAccount(data))
-      .catch(() => !cancelled && setAccount(null));
+    for (const p of wantedKey.split(",") as MapPlatform[]) {
+      fetch(`/api/social/best-times?clientId=${encodeURIComponent(clientId)}&platform=${p}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: AccountData | null) => !cancelled && setAccounts((prev) => ({ ...prev, [p]: data })))
+        .catch(() => !cancelled && setAccounts((prev) => ({ ...prev, [p]: null })));
+    }
     return () => {
       cancelled = true;
     };
-  }, [clientId, igOn]);
+  }, [clientId, wantedKey]);
+  const mapPlatforms = MAP_PLATFORMS.filter((p) => platforms.includes(p) && accounts[p]);
+  const shown = mapOf && mapPlatforms.includes(mapOf) ? accounts[mapOf]! : null;
   return (
     <>
       {platforms.map((platform) => {
-        const accountHour = platform === "INSTAGRAM" && account && weekday !== null ? account.bestHourByWeekday[weekday] ?? null : null;
+        const account = platform === "INSTAGRAM" || platform === "FACEBOOK" ? accounts[platform] ?? null : null;
+        const accountHour = account && weekday !== null ? account.bestHourByWeekday[weekday] ?? null : null;
         const best = accountHour !== null ? `${String(accountHour).padStart(2, "0")}:00` : bestTimeFor(platform, date);
         const Icon = ICON[platform];
         const hint =
           best && weekday !== null
             ? accountHour !== null
-              ? `Melhor horário de @${account?.username} (${WEEKDAY_NAMES[weekday]}): ${best}, pela Análise de Concorrentes (${account?.postsAnalyzed} posts)`
+              ? `Melhor horário de ${platform === "INSTAGRAM" ? "@" : ""}${account?.username} (${WEEKDAY_NAMES[weekday]}): ${best}, pela média de interações dos últimos ${account?.postsAnalyzed} posts`
               : `Melhor horário do ${LABEL[platform]} pela pesquisa de mercado (${WEEKDAY_NAMES[weekday]}): ${best}`
             : "Escolha uma data válida";
         return (
@@ -91,19 +101,33 @@ export function PlatformTimeFields({
               onChange={(e) => onChange(platform, e.target.value)}
               className="h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
             />
-            {platform === "INSTAGRAM" && account && (
-              <button type="button" onClick={(e) => { e.preventDefault(); setShowMap((v) => !v); }} className="w-fit text-[11px] font-medium text-[#FF2B00] hover:underline">
-                {showMap ? "Fechar mapa" : "Ver mapa de horários"}
+            {account && (platform === "INSTAGRAM" || platform === "FACEBOOK") && (
+              <button type="button" onClick={(e) => { e.preventDefault(); setMapOf(mapOf === platform ? null : platform); }} className="w-fit text-[11px] font-medium text-[#FF2B00] hover:underline">
+                {mapOf === platform ? "Fechar mapa" : `Ver mapa de horários do ${LABEL[platform]}`}
               </button>
             )}
           </label>
         );
       })}
-      {showMap && account && (
+      {shown && mapOf && (
         <div className="col-span-full overflow-x-auto rounded-lg border border-[#E4E7EC] bg-white p-3">
-          <p className="mb-2 text-xs font-semibold text-[#344054]">Dias e horários em que @{account.username} posta (Brasília, últimos {account.periodDays} dias)</p>
-          <PostingTimesHeatmap stats={account.stats} />
-          <p className="mt-2 text-[11px] text-[#98A2B3]">Mesmo mapa da Análise de Concorrentes. Número no quadrado = posts naquele horário.</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#344054]">
+              {LABEL[mapOf]} · {mapOf === "INSTAGRAM" ? "@" : ""}
+              {shown.username} · Brasília, últimos {shown.periodDays} dias ({shown.postsAnalyzed} posts)
+            </p>
+            {mapPlatforms.length > 1 && (
+              <div className="flex gap-1">
+                {mapPlatforms.map((p) => (
+                  <button key={p} type="button" onClick={() => setMapOf(p)} aria-pressed={p === mapOf} className={`h-6 rounded px-2 text-[11px] font-medium ${p === mapOf ? "bg-[#101828] text-white" : "border border-[#E4E7EC] text-[#475467]"}`}>
+                    {LABEL[p]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <PostingTimesHeatmap key={mapOf} stats={shown.stats} online={shown.online} />
+          {mapOf === "FACEBOOK" && <p className="mt-2 text-[11px] text-[#98A2B3]">O Facebook não entrega mais o horário em que os seguidores estão online, então aqui não há essa visão.</p>}
         </div>
       )}
     </>

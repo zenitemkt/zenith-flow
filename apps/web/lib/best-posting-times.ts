@@ -1,5 +1,9 @@
+import { getCache } from "@vercel/functions";
 import { prisma } from "@zenite-mkt/db";
-import { analyzeCompetitor, engagementOf } from "@/lib/competitor-analytics";
+import { getInstagramOnlineGrid } from "@/lib/audience-online";
+import { decryptSecret } from "@/lib/crypto-secrets";
+import { META_GRAPH_API_VERSION } from "@/lib/meta-ads";
+import { analyzeCompetitor, engagementOf, type AnalyticsPost } from "@/lib/competitor-analytics";
 import type { PostingTimesStats } from "@/components/PostingTimesHeatmap";
 
 /**
@@ -16,6 +20,9 @@ export interface AccountBestTimes {
   /** Mesmos números do mapa "Dias e horários" da Análise de Concorrentes (90 dias). */
   stats: PostingTimesStats;
   periodDays: number;
+  /** Seguidores online por dia/hora (só Instagram do próprio cliente). */
+  online: number[][] | null;
+  platform: "INSTAGRAM" | "FACEBOOK";
 }
 
 const MIN_POSTS_PER_SLOT = 2;
@@ -49,19 +56,78 @@ export function bestHoursFromPosts(posts: { timestamp: Date; likeCount: number |
   });
 }
 
-export async function getBestTimes(agencyId: string, clientId: string): Promise<AccountBestTimes | null> {
+function summarize(platform: "INSTAGRAM" | "FACEBOOK", username: string, posts: AnalyticsPost[], followers: number | null, online: number[][] | null): AccountBestTimes {
+  const full = analyzeCompetitor(posts, followers, PERIOD_DAYS);
+  return {
+    platform,
+    bestHourByWeekday: bestHoursFromPosts(posts),
+    postsAnalyzed: posts.length,
+    username,
+    stats: { heatmap: full.heatmap, engagementHeatmap: full.engagementHeatmap, days: full.days, mostUsedSlots: full.mostUsedSlots, bestSlots: full.bestSlots },
+    periodDays: PERIOD_DAYS,
+    online,
+  };
+}
+
+/** Posts da Página do Facebook do cliente nos últimos 90 dias (reações + comentários), cache de 6 h. */
+async function facebookPagePosts(clientId: string): Promise<{ name: string; posts: AnalyticsPost[] } | null> {
+  const connection = await prisma.socialConnection.findFirst({
+    where: { clientId, platform: "FACEBOOK", status: { not: "REVOKED" } },
+    select: { id: true, externalId: true, accessTokenEnc: true, name: true },
+  });
+  if (!connection?.accessTokenEnc) return null;
+  const cache = getCache({ namespace: "zenite" });
+  const key = `fb-page-posts:v1:${connection.id}`;
+  const hit = (await cache.get(key).catch(() => null)) as { name: string; posts: (Omit<AnalyticsPost, "timestamp"> & { timestamp: string })[] } | null;
+  if (hit) return { name: hit.name, posts: hit.posts.map((p) => ({ ...p, timestamp: new Date(p.timestamp) })) };
+
+  const since = Math.floor((Date.now() - PERIOD_DAYS * 86_400_000) / 1000);
+  const token = decryptSecret(connection.accessTokenEnc);
+  const posts: AnalyticsPost[] = [];
+  let next: string | null = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${connection.externalId}/posts?${new URLSearchParams({
+    fields: "id,created_time,message,permalink_url,reactions.summary(true).limit(0),comments.summary(true).limit(0)",
+    since: String(since),
+    limit: "100",
+    access_token: token,
+  })}`;
+  for (let page = 0; next && page < 3; page++) {
+    const res = await fetch(next, { cache: "no-store" });
+    const body = (await res.json().catch(() => null)) as {
+      data?: { id: string; created_time: string; message?: string; permalink_url?: string; reactions?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }[];
+      paging?: { next?: string };
+    } | null;
+    if (!res.ok) break;
+    for (const p of body?.data ?? []) {
+      posts.push({
+        id: p.id,
+        timestamp: new Date(p.created_time),
+        caption: p.message ?? null,
+        mediaType: "FB_POST",
+        mediaProductType: null,
+        likeCount: p.reactions?.summary?.total_count ?? 0,
+        commentsCount: p.comments?.summary?.total_count ?? 0,
+        permalink: p.permalink_url ?? null,
+        thumbnailUrl: null,
+      });
+    }
+    next = body?.paging?.next ?? null;
+  }
+  const name = connection.name ?? "Página";
+  await cache.set(key, { name, posts }, { ttl: 6 * 3600 }).catch(() => {});
+  return { name, posts };
+}
+
+export async function getBestTimes(agencyId: string, clientId: string, platform: "INSTAGRAM" | "FACEBOOK" = "INSTAGRAM"): Promise<AccountBestTimes | null> {
+  if (platform === "FACEBOOK") {
+    const fb = await facebookPagePosts(clientId);
+    if (!fb || !fb.posts.length) return null;
+    return summarize("FACEBOOK", fb.name, fb.posts, null, null);
+  }
   const since = new Date(Date.now() - PERIOD_DAYS * 86_400_000);
   const own = await prisma.competitor.findFirst({
     where: { agencyId, clientId, isOwn: true },
     select: { igUsername: true, followers: true, posts: { where: { timestamp: { gte: since } } } },
   });
   if (!own || !own.posts.length) return null;
-  const full = analyzeCompetitor(own.posts, own.followers, PERIOD_DAYS);
-  return {
-    bestHourByWeekday: bestHoursFromPosts(own.posts),
-    postsAnalyzed: own.posts.length,
-    username: own.igUsername,
-    stats: { heatmap: full.heatmap, days: full.days, mostUsedSlots: full.mostUsedSlots, bestSlots: full.bestSlots },
-    periodDays: PERIOD_DAYS,
-  };
+  return summarize("INSTAGRAM", own.igUsername, own.posts, own.followers, await getInstagramOnlineGrid(clientId));
 }

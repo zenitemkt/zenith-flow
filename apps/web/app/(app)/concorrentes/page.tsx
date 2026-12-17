@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getInstagramOnlineGrid } from "@/lib/audience-online";
 import { PostingTimesHeatmap } from "@/components/PostingTimesHeatmap";
 import { redirect } from "next/navigation";
 import { prisma } from "@zenite-mkt/db";
@@ -451,7 +452,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
 
               <section className={`${CARD} overflow-x-auto`}>
                 <h2 className={H2}>Dias e horários em que posta (horário de Brasília)</h2>
-                <PostingTimesHeatmap stats={current.stats} />
+                <PostingTimesHeatmap stats={current.stats} online={current.p.isOwn ? await getInstagramOnlineGrid(clientId) : null} />
               </section>
 
               <div className="grid gap-5 lg:grid-cols-2">

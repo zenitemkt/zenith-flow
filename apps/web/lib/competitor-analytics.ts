@@ -172,6 +172,8 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
   const mostUsedSlots = [...slots].sort((a, b) => b.count - a.count || b.avgEngagement - a.avgEngagement).slice(0, 5);
   const bestSlots = [...slots].filter((s) => s.count >= 2).sort((a, b) => b.avgEngagement - a.avgEngagement).slice(0, 5);
   const heatmap = grid.map((row) => row.map((e) => e.length));
+  /** Média de interações (curtidas + comentários) por dia e hora; 0 sem post. */
+  const engagementHeatmap = grid.map((row) => row.map((e) => avg(e)));
 
   // Cadência
   const gaps: number[] = [];
@@ -203,6 +205,7 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
     captionLength: Object.entries(lengthBuckets).map(([name, e]) => ({ name, count: e.length, avgEngagement: avg(e) })),
     days,
     heatmap,
+    engagementHeatmap,
     mostUsedSlots,
     bestSlots,
     avgGapDays: avg(gaps),
