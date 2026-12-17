@@ -865,6 +865,8 @@ export function SocialPublishPanel({
         format={format}
         media={media}
         caption={caption}
+        firstComment={firstCommentAvailable ? firstComment : ""}
+        youtubeTitle={youtubeTitle}
         profiles={Object.fromEntries(
           connections.map((c) => [
             c.platform,

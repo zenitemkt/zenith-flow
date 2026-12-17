@@ -19,7 +19,10 @@ export interface PreviewProfile {
   avatarUrl?: string | null;
 }
 
-const NETWORK_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google" };
+const NETWORK_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+/** Limite de caracteres da legenda em cada rede. */
+const CAPTION_LIMIT: Partial<Record<SocialPlatform, number>> = { INSTAGRAM: 2200, FACEBOOK: 63206, LINKEDIN: 3000, YOUTUBE: 5000, GOOGLE_BUSINESS: 1500 };
+const LI_CUT = 210;
 /** O Instagram mostra ~125 caracteres da legenda antes do "mais". */
 const IG_CUT = 125;
 const FB_CUT = 240;
@@ -243,6 +246,90 @@ function FacebookPost({ profile, media, caption, whenLabel }: { profile: Preview
   );
 }
 
+function LinkedInPost({ profile, media, caption, whenLabel, comment }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; whenLabel: string; comment?: string }) {
+  const [index, setIndex] = useState(0);
+  return (
+    <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
+      <div className="flex items-center gap-2.5 px-3 py-3">
+        <Avatar profile={profile} size={38} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-semibold text-[#101828]">{profile.name}</p>
+          <p className="truncate text-[11px] text-[#667085]">{whenLabel}</p>
+        </div>
+        <span className="text-xs font-semibold text-[#0A66C2]">+ Seguir</span>
+      </div>
+      {caption && (
+        <div className="px-3 pb-3">
+          <Caption text={caption} cut={LI_CUT} />
+        </div>
+      )}
+      {media.length > 1 ? (
+        <Carousel media={media} ratio="1 / 1" emptyText="Anexe a arte para ver como fica" index={index} onIndex={setIndex} />
+      ) : media[0] ? (
+        <Media item={media[0]} className="block max-h-[420px] w-full object-cover" />
+      ) : (
+        <div className="h-48 bg-[#F2F4F7]">
+          <Empty text="Anexe a arte para ver como fica" />
+        </div>
+      )}
+      <div className="mx-3 grid grid-cols-3 border-t border-[#EEF0F3] py-2 text-[11px] font-medium text-[#667085]">
+        <span className="flex items-center justify-center gap-1"><ThumbsUp size={14} aria-hidden /> Gostei</span>
+        <span className="flex items-center justify-center gap-1"><MessageCircle size={14} aria-hidden /> Comentar</span>
+        <span className="flex items-center justify-center gap-1"><Send size={14} aria-hidden /> Enviar</span>
+      </div>
+      {comment && <FirstComment profile={profile} text={comment} />}
+    </div>
+  );
+}
+
+function YouTubeCard({ profile, media, title, caption }: { profile: PreviewProfile; media: PreviewMedia[]; title: string; caption: string }) {
+  const first = media[0];
+  return (
+    <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
+      <div className="relative w-full bg-black" style={{ aspectRatio: "16 / 9" }}>
+        {first ? <Media item={first} className="absolute inset-0 h-full w-full object-cover" /> : <Empty text="Anexe o vídeo para ver como fica" />}
+      </div>
+      <div className="flex gap-2.5 px-3 py-3">
+        <Avatar profile={profile} size={34} />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[13px] font-semibold leading-[18px] text-[#101828]">{title || "Sem título"}</p>
+          <p className="truncate text-[11px] text-[#667085]">{profile.name}</p>
+          {caption && <p className="mt-1 line-clamp-2 text-[11px] text-[#667085]">{caption}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FirstComment({ profile, text }: { profile: PreviewProfile; text: string }) {
+  return (
+    <div className="flex gap-2 border-t border-[#EEF0F3] px-3 py-2.5">
+      <Avatar profile={profile} size={24} />
+      <p className="min-w-0 flex-1 whitespace-pre-wrap break-words rounded-lg bg-[#F2F4F7] px-2.5 py-1.5 text-[12px] leading-4 text-[#101828]">
+        <span className="mr-1 font-semibold">{profile.username || profile.name}</span>
+        {text}
+      </p>
+    </div>
+  );
+}
+
+/** Avisos do que a rede vai cortar ou recusar. */
+export function previewWarnings(input: { platform: SocialPlatform; format: SocialPostFormat; caption: string; media: PreviewMedia[]; title?: string }): string[] {
+  const out: string[] = [];
+  const { platform, format, caption, media } = input;
+  const limit = CAPTION_LIMIT[platform];
+  if (limit && format !== "STORY" && caption.length > limit) out.push(`Legenda com ${caption.length} caracteres: o ${NETWORK_LABEL[platform]} aceita até ${limit}.`);
+  const tags = (caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length;
+  if (platform === "INSTAGRAM" && tags > 30) out.push(`${tags} hashtags: o Instagram recusa mais de 30.`);
+  if (platform === "INSTAGRAM" && format === "FEED" && media.length > 10) out.push("O carrossel do Instagram aceita até 10 arquivos.");
+  if (platform === "INSTAGRAM" && format === "FEED" && media.length >= 1 && !media[0]!.isVideo) out.push("No feed, o Instagram mostra a arte em 4:5 ou 1:1. Imagem mais alta que 4:5 é cortada.");
+  if ((format === "REEL" || format === "STORY") && media.length > 0) out.push("Reels e Stories ocupam a tela em 9:16. Arte em outro formato ganha bordas ou corte.");
+  if (platform === "LINKEDIN" && media.length > 1) out.push("No LinkedIn só sai 1 arquivo por post hoje.");
+  if (platform === "YOUTUBE" && !input.title?.trim()) out.push("Falta o título do vídeo no YouTube.");
+  if (platform === "GOOGLE_BUSINESS" && media.some((m) => m.isVideo)) out.push("O Google Meu Negócio não publica vídeo pelo portal: só a imagem vai.");
+  return out;
+}
+
 function GooglePost({ profile, media, caption }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string }) {
   const first = media[0];
   return <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white"><div className="flex items-center gap-2.5 px-3 py-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F2F4F7]"><MapPin size={18} className="text-[#4285F4]" /></span><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-[#101828]">{profile.name}</p><p className="text-[11px] text-[#667085]">Atualização no Google</p></div></div>{caption && <div className="px-3 pb-3"><Caption text={caption} cut={FB_CUT} /></div>}{first && <Media item={first} className="block max-h-[420px] w-full object-cover" />}<div className="border-t border-[#EEF0F3] px-3 py-2 text-center text-xs font-semibold text-[#1A73E8]">Ver perfil da empresa</div></div>;
@@ -261,6 +348,9 @@ export function PostPreview({
   profiles,
   whenLabel,
   igCover,
+  captionByPlatform,
+  firstComment,
+  youtubeTitle,
 }: {
   platforms: SocialPlatform[];
   format: SocialPostFormat;
@@ -271,13 +361,20 @@ export function PostPreview({
   whenLabel: string;
   /** Capa escolhida para o vídeo único (só Instagram). */
   igCover?: { imageUrl: string | null; seconds: number | null } | null;
+  /** Legenda própria de cada rede (quando o post usa legendas separadas). */
+  captionByPlatform?: Partial<Record<SocialPlatform, string>>;
+  /** Primeiro comentário automático (Instagram, Facebook, LinkedIn). */
+  firstComment?: string;
+  youtubeTitle?: string;
 }) {
-  const networks: SocialPlatform[] = platforms.filter((p) => p === "INSTAGRAM" || p === "FACEBOOK" || p === "GOOGLE_BUSINESS");
+  const networks: SocialPlatform[] = platforms.filter((p) => p in NETWORK_LABEL);
   const [picked, setPicked] = useState<SocialPlatform | null>(null);
   if (networks.length === 0) return null;
   const platform = picked && networks.includes(picked) ? picked : networks[0]!;
   const profile = profiles[platform] ?? { name: "Seu perfil" };
-  const text = format === "STORY" ? "" : caption;
+  const text = format === "STORY" ? "" : captionByPlatform?.[platform] ?? caption;
+  const comment = format !== "STORY" && (platform === "INSTAGRAM" || platform === "FACEBOOK" || platform === "LINKEDIN") ? firstComment?.trim() || "" : "";
+  const warnings = previewWarnings({ platform, format, caption: text, media, title: youtubeTitle });
   const igMedia = igCover && format !== "STORY" && media.length === 1 && media[0]!.isVideo ? [{ ...media[0]!, poster: igCover.imageUrl, startAt: igCover.seconds }] : media;
 
   return (
@@ -285,7 +382,7 @@ export function PostPreview({
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-[#98A2B3]">Pré-visualização</span>
         {networks.length > 1 && (
-          <div className="flex gap-1">
+          <div className="flex flex-wrap justify-end gap-1">
             {networks.map((p) => (
               <button
                 key={p}
@@ -306,6 +403,21 @@ export function PostPreview({
       {platform === "FACEBOOK" && format === "STORY" && <VerticalFrame profile={profile} media={media} caption="" story />}
       {platform === "FACEBOOK" && format !== "STORY" && <FacebookPost profile={profile} media={media} caption={text} whenLabel={whenLabel} />}
       {platform === "GOOGLE_BUSINESS" && <GooglePost profile={profile} media={media.slice(0, 1)} caption={text} />}
+      {platform === "LINKEDIN" && <LinkedInPost profile={profile} media={media} caption={text} whenLabel={whenLabel} comment={comment} />}
+      {platform === "YOUTUBE" && <YouTubeCard profile={profile} media={media.slice(0, 1)} title={youtubeTitle ?? ""} caption={text} />}
+      {comment && (platform === "INSTAGRAM" || platform === "FACEBOOK") && format !== "STORY" && (
+        <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
+          <p className="px-3 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[#98A2B3]">Primeiro comentário</p>
+          <FirstComment profile={profile} text={comment} />
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <ul className="space-y-1 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-[11px] leading-4 text-[#B54708]">
+          {warnings.map((w) => (
+            <li key={w}>• {w}</li>
+          ))}
+        </ul>
+      )}
 
       <p className="text-center text-[11px] leading-4 text-[#98A2B3]">Simulação aproximada: o visual final pode variar um pouco em cada aparelho.</p>
     </div>

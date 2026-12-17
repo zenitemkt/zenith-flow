@@ -917,6 +917,9 @@ export function QuickPostForm({
           format={format}
           media={previewMedia}
           caption={caption}
+          captionByPlatform={individualCaptions ? Object.fromEntries(platforms.map((p) => [p, captionOfGroup(captionGroupOf(p))])) : undefined}
+          firstComment={firstCommentAvailable ? firstComment : ""}
+          youtubeTitle={youtubeTitle}
           profiles={previewProfiles}
           whenLabel={instant ? "Publicando agora" : `Agendado para ${date.split("-").reverse().slice(0, 2).join("/")} às ${timeOf("FACEBOOK")}`}
         />
