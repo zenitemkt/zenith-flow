@@ -803,6 +803,7 @@ export function SocialPublishPanel({
           </label>
         ) : (
           <PlatformTimeFields
+                clientId={clientId}
             platforms={platforms}
             date={date}
             times={Object.fromEntries(platforms.map((p) => [p, timeOf(p)]))}

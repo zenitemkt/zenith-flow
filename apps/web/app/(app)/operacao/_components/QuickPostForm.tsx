@@ -870,6 +870,7 @@ export function QuickPostForm({
               </label>
             ) : (
               <PlatformTimeFields
+                clientId={clientId}
                 platforms={platforms}
                 date={date}
                 times={Object.fromEntries(platforms.map((p) => [p, timeOf(p)]))}
