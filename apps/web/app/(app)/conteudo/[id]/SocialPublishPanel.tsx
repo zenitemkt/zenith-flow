@@ -37,6 +37,7 @@ import {
 import { uploadSocialMedia } from "@/lib/content-media-upload";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
 import { AiLabelToggle } from "@/components/AiLabelToggle";
+import { ChannelSection } from "@/components/ChannelSection";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -224,8 +225,10 @@ export function SocialPublishPanel({
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");
   const trialAvailable = igOn && format === "REEL";
-  const [firstComment, setFirstComment] = useState(scheduled.find((p) => p.firstComment)?.firstComment ?? "");
-  const firstCommentAvailable = format !== "STORY" && platforms.some((p) => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN");
+  const [firstComment, setFirstComment] = useState(scheduled.find((p) => p.platform !== "LINKEDIN" && p.firstComment)?.firstComment ?? "");
+  const [firstCommentLinkedIn, setFirstCommentLinkedIn] = useState(scheduled.find((p) => p.platform === "LINKEDIN" && p.firstComment)?.firstComment ?? "");
+  const firstCommentMetaAvailable = format !== "STORY" && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK"));
+  const firstCommentLinkedInAvailable = format !== "STORY" && platforms.includes("LINKEDIN");
   const [aiLabel, setAiLabel] = useState(scheduled.some((p) => (p.platform === "INSTAGRAM" || p.platform === "FACEBOOK") && p.aiGenerated));
   const collaborators = collabText
     .split(/[\s,;]+/)
@@ -338,7 +341,8 @@ export function SocialPublishPanel({
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
-          firstComment: firstCommentAvailable ? firstComment : "",
+          firstComment: firstCommentMetaAvailable ? firstComment : "",
+          firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
           extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
           ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
@@ -372,7 +376,8 @@ export function SocialPublishPanel({
           coverKey: coverAvailable ? coverKey : null,
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
-          firstComment: firstCommentAvailable ? firstComment : "",
+          firstComment: firstCommentMetaAvailable ? firstComment : "",
+          firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
           extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
         }),
       });
@@ -482,7 +487,8 @@ export function SocialPublishPanel({
         coverKey,
         trialStrategy: trialAvailable ? trial || null : null,
         aiGenerated: aiLabel,
-        firstComment: firstCommentAvailable ? firstComment : "",
+        firstComment: firstCommentMetaAvailable ? firstComment : "",
+        firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
         extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
       }),
     });
@@ -753,16 +759,6 @@ export function SocialPublishPanel({
         )}
       </div>
 
-      {platforms.includes("YOUTUBE") && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="social-yt-title" className="flex justify-between text-xs font-medium text-[#667085]">
-            Título no YouTube (obrigatório)
-            <span>{youtubeTitle.length}/100</span>
-          </label>
-          <input id="social-yt-title" value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className="h-10 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]" />
-          <span className="text-[11px] text-[#98A2B3]">A descrição do vídeo usa a legenda abaixo.</span>
-        </div>
-      )}
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor="social-caption"
@@ -828,60 +824,134 @@ export function SocialPublishPanel({
         )}
       </div>
 
-      {collabAvailable && (
-        <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
-          Collab no Instagram (opcional)
-          <input
-            value={collabText}
-            onChange={(e) => setCollabText(e.target.value)}
-            placeholder="@perfil1, @perfil2"
-            className="h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+      {(igOn || platforms.includes("FACEBOOK")) && (
+        <ChannelSection group="META">
+          <PublishExtrasFields
+        only="META"
+            clientId={clientId}
+            platforms={platforms}
+            format={format}
+            mediaCount={media.length}
+            firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
+            value={extras}
+            onChange={setExtras}
+            onOptions={setExtraOptions}
           />
-          <span className="font-normal">
-            Até 3 perfis. Cada um recebe o convite e precisa aceitar para o post
-            aparecer no perfil dele.
-          </span>
-        </label>
+          {firstCommentMetaAvailable && (
+            <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
+              Primeiro comentário (opcional)
+              <textarea
+                value={firstComment}
+                onChange={(e) => setFirstComment(e.target.value)}
+                rows={2}
+                maxLength={2200}
+                placeholder="#hashtags, link ou chamada"
+                className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+              />
+              <span className="font-normal">
+                Sai pela própria conta logo depois do post (Instagram e Facebook).
+                {scheduled.find((p) => p.platform !== "LINKEDIN" && p.firstCommentError)?.firstCommentError ? ` Última falha: ${scheduled.find((p) => p.platform !== "LINKEDIN" && p.firstCommentError)!.firstCommentError}` : ""}
+              </span>
+            </label>
+          )}
+          {collabAvailable && (
+            <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
+              Collab no Instagram (opcional)
+              <input
+                value={collabText}
+                onChange={(e) => setCollabText(e.target.value)}
+                placeholder="@perfil1, @perfil2"
+                className="h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+              />
+              <span className="font-normal">
+                Até 3 perfis. Cada um recebe o convite e precisa aceitar para o post
+                aparecer no perfil dele.
+              </span>
+            </label>
+          )}
+          {trialAvailable && <TrialReelPicker value={trial} onChange={setTrial} />}
+          {(igOn || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
+          {igOn && coverAvailable && (
+            <VideoCoverPicker
+              videoUrl={media[0]!.url}
+              value={cover}
+              onChange={setCover}
+            />
+          )}
+        </ChannelSection>
       )}
 
-      <PublishExtrasFields
-        clientId={clientId}
-        platforms={platforms}
-        format={format}
-        mediaCount={media.length}
-        firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
-        value={extras}
-        onChange={setExtras}
-        onOptions={setExtraOptions}
-      />
-
-      {firstCommentAvailable && (
-        <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
-          Primeiro comentário (opcional)
-          <textarea
-            value={firstComment}
-            onChange={(e) => setFirstComment(e.target.value)}
-            rows={2}
-            maxLength={2200}
-            placeholder="#hashtags, link ou chamada"
-            className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+      {platforms.includes("GOOGLE_BUSINESS") && format !== "STORY" && (
+        <ChannelSection group="GOOGLE">
+          <PublishExtrasFields
+        only="GOOGLE"
+            clientId={clientId}
+            platforms={platforms}
+            format={format}
+            mediaCount={media.length}
+            firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
+            value={extras}
+            onChange={setExtras}
+            onOptions={setExtraOptions}
           />
-          <span className="font-normal">
-            Sai pela própria conta logo depois do post (Instagram, Facebook e LinkedIn).
-            {scheduled.find((p) => p.firstCommentError)?.firstCommentError ? ` Última falha: ${scheduled.find((p) => p.firstCommentError)!.firstCommentError}` : ""}
-          </span>
-        </label>
+        </ChannelSection>
       )}
 
-      {trialAvailable && <TrialReelPicker value={trial} onChange={setTrial} />}
-      {(igOn || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
+      {platforms.includes("YOUTUBE") && (
+        <ChannelSection group="YOUTUBE">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="social-yt-title" className="flex justify-between text-xs font-medium text-[#667085]">
+              Título no YouTube (obrigatório)
+              <span>{youtubeTitle.length}/100</span>
+            </label>
+            <input id="social-yt-title" value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className="h-10 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]" />
+            <span className="text-[11px] text-[#98A2B3]">A descrição do vídeo usa a legenda abaixo.</span>
+          </div>
+          <PublishExtrasFields
+        only="YOUTUBE"
+            clientId={clientId}
+            platforms={platforms}
+            format={format}
+            mediaCount={media.length}
+            firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
+            value={extras}
+            onChange={setExtras}
+            onOptions={setExtraOptions}
+          />
+        </ChannelSection>
+      )}
 
-      {coverAvailable && (
-        <VideoCoverPicker
-          videoUrl={media[0]!.url}
-          value={cover}
-          onChange={setCover}
-        />
+      {platforms.includes("LINKEDIN") && (
+        <ChannelSection group="LINKEDIN">
+          <PublishExtrasFields
+        only="LINKEDIN"
+            clientId={clientId}
+            platforms={platforms}
+            format={format}
+            mediaCount={media.length}
+            firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
+            value={extras}
+            onChange={setExtras}
+            onOptions={setExtraOptions}
+          />
+          {firstCommentLinkedInAvailable && (
+            <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">
+              Primeiro comentário (opcional)
+              <textarea
+                value={firstCommentLinkedIn}
+                onChange={(e) => setFirstCommentLinkedIn(e.target.value)}
+                rows={2}
+                maxLength={2200}
+                placeholder="#hashtags, link ou chamada"
+                className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm text-[#101828] outline-none focus:border-[#FF2B00]"
+              />
+              <span className="font-normal">
+                Sai pela própria conta logo depois do post (LinkedIn).
+                {scheduled.find((p) => p.platform === "LINKEDIN" && p.firstCommentError)?.firstCommentError ? ` Última falha: ${scheduled.find((p) => p.platform === "LINKEDIN" && p.firstCommentError)!.firstCommentError}` : ""}
+              </span>
+            </label>
+          )}
+        </ChannelSection>
       )}
 
       <PostPreview
@@ -890,7 +960,7 @@ export function SocialPublishPanel({
         format={format}
         media={media}
         caption={caption}
-        firstComment={firstCommentAvailable ? firstComment : ""}
+        firstComment={firstCommentMetaAvailable ? firstComment : firstCommentLinkedInAvailable ? firstCommentLinkedIn : ""}
         youtubeTitle={youtubeTitle}
         profiles={Object.fromEntries(
           connections.map((c) => [

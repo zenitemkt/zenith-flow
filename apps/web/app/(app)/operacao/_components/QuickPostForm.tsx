@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
+import { ChannelSection } from "@/components/ChannelSection";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
@@ -144,6 +145,7 @@ export function QuickPostForm({
   // Collab (até 3 perfis) e capa do vídeo, só no Instagram.
   const [collabText, setCollabText] = useState("");
   const [firstComment, setFirstComment] = useState("");
+  const [firstCommentLinkedIn, setFirstCommentLinkedIn] = useState("");
   const [coverMode, setCoverMode] = useState<"auto" | "frame" | "image">("auto");
   const [coverSeconds, setCoverSeconds] = useState("0");
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -169,7 +171,8 @@ export function QuickPostForm({
   const [miniChat, setMiniChat] = useState({ enabled: false, keyword: "", responseText: "", publicReplies: "", buttons: [{ text: "", url: "" }] });
   const miniChatAvailable = platforms.includes("INSTAGRAM") && format !== "STORY";
   const collabAvailable = miniChatAvailable;
-  const firstCommentAvailable = format !== "STORY" && platforms.some((p) => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN");
+  const firstCommentMetaAvailable = format !== "STORY" && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK"));
+  const firstCommentLinkedInAvailable = format !== "STORY" && platforms.includes("LINKEDIN");
   const collaborators = collabText.split(/[\s,;]+/).map((c) => c.trim().replace(/^@/, "")).filter(Boolean).slice(0, 3);
   const mediaCount = resuming ? resuming.media.length : files.length;
   const mediaIsVideo = resuming ? resuming.media.length === 1 && isVideoType(resuming.media[0]!.contentType) : files.length === 1 && isVideoType(files[0]!.type);
@@ -389,7 +392,8 @@ export function QuickPostForm({
           coverKey,
           trialStrategy: platforms.includes("INSTAGRAM") && format === "REEL" ? trial || null : null,
           aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
-          firstComment: firstCommentAvailable ? firstComment : "",
+          firstComment: firstCommentMetaAvailable ? firstComment : "",
+          firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
           extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
@@ -653,8 +657,6 @@ export function QuickPostForm({
           )}
         </div>
 
-        {platforms.includes("GOOGLE_BUSINESS") && <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3"><div className="flex items-center gap-2"><MapPin size={16} className="text-[#FF2B00]" /><p className="text-sm font-semibold text-[#101828]">Botão no Google (opcional)</p></div><div className="mt-3 grid gap-2 sm:grid-cols-2"><select value={googleCallToAction} onChange={(event) => setGoogleCallToAction(event.target.value)} className={INPUT}><option value="">Sem botão</option><option value="LEARN_MORE">Saiba mais</option><option value="SIGN_UP">Inscrever-se</option><option value="BOOK">Reservar</option><option value="ORDER">Pedir</option><option value="SHOP">Comprar</option><option value="CALL">Ligar</option></select>{googleCallToAction && googleCallToAction !== "CALL" && <input value={googleCallToActionUrl} onChange={(event) => setGoogleCallToActionUrl(event.target.value)} placeholder="https://seusite.com.br/pagina" className={INPUT} />}</div><p className="mt-2 text-xs text-[#667085]">O Google exibirá o texto, até uma foto ou vídeo (máx. 30s, ~75MB) e este botão no perfil da empresa.</p></div>}
-
         <label className={`flex flex-col gap-1.5 ${FIELD_LABEL}`}>
           Título no cartão (opcional)
           <input
@@ -665,13 +667,6 @@ export function QuickPostForm({
             className={`${INPUT} disabled:bg-[#F9FAFB]`}
           />
         </label>
-
-        {platforms.includes("YOUTUBE") && (
-          <label className="flex flex-col gap-1.5">
-            <span className={`flex justify-between ${FIELD_LABEL}`}>Título no YouTube (obrigatório)<span className="text-xs font-normal text-[#98A2B3]">{youtubeTitle.length}/100</span></span>
-            <input value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className={INPUT} />
-          </label>
-        )}
 
         {captionGroups.length > 1 && format !== "STORY" && (
           <div className="flex flex-wrap items-center gap-2">
@@ -724,142 +719,241 @@ export function QuickPostForm({
           );
         })}
 
-        <PublishExtrasFields
-          clientId={clientId || null}
-          platforms={platforms}
-          format={format}
-          mediaCount={mediaCount}
-          firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
-          value={extras}
-          onChange={setExtras}
-          onOptions={setExtraOptions}
-        />
-
-        {firstCommentAvailable && (
-          <label className="flex flex-col gap-1 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3 text-sm font-medium text-[#101828]">
-            Primeiro comentário (opcional)
-            <textarea value={firstComment} onChange={(e) => setFirstComment(e.target.value)} rows={2} maxLength={2200} placeholder="#hashtags, link ou chamada" className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#FF2B00]" />
-            <span className="text-xs font-normal text-[#667085]">Publicado pela própria conta logo depois do post, no Instagram, Facebook e LinkedIn. Se falhar, o post continua no ar e abre um alerta.</span>
-          </label>
-        )}
-
-        {collabAvailable && (
-          <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-            <label className="flex flex-col gap-1 text-sm font-medium text-[#101828]">
-              Collab no Instagram (opcional)
-              <input value={collabText} onChange={(e) => setCollabText(e.target.value)} placeholder="@perfil1, @perfil2" className={INPUT} />
-              <span className="text-xs font-normal text-[#667085]">Até 3 perfis, separados por vírgula. Cada um recebe o convite no Instagram e precisa aceitar para o post aparecer no perfil dele.</span>
-            </label>
-            {client && client.collabHandles.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {client.collabHandles.map((handle) => (
-                  <button
-                    key={handle}
-                    type="button"
-                    onClick={() => {
-                      if (collaborators.some((c) => c.toLowerCase() === handle.toLowerCase())) return;
-                      setCollabText((prev) => [...collaborators, handle].join(", "));
-                    }}
-                    disabled={collaborators.length >= 3 || collaborators.some((c) => c.toLowerCase() === handle.toLowerCase())}
-                    className="rounded-full border border-[#D0D5DD] bg-white px-2.5 py-1 text-xs font-medium text-[#344054] hover:bg-[#F2F4F7] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    @{handle}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {platforms.includes("INSTAGRAM") && format === "REEL" && <TrialReelPicker value={trial} onChange={setTrial} />}
-        {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
-
-        {coverAvailable && (
-          <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-            <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([value, label]) => (
-                <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {coverMode === "frame" && (
-              <div className="mt-2 flex flex-col gap-2">
-                {previewMedia[0]?.isVideo && (
-                  // eslint-disable-next-line jsx-a11y/media-has-caption
-                  <video
-                    src={previewMedia[0].url}
-                    muted
-                    className="max-h-48 rounded-lg bg-black"
-                    ref={(el) => {
-                      if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
-                    }}
-                    onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
-                  />
-                )}
-                <label className="flex items-center gap-2 text-xs text-[#344054]">
-                  <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
-                  <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
-                </label>
-              </div>
-            )}
-            {coverMode === "image" && (
-              <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
-                {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
+        {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && (
+          <ChannelSection group="META">
+            <PublishExtrasFields
+          only="META"
+              clientId={clientId || null}
+              platforms={platforms}
+              format={format}
+              mediaCount={mediaCount}
+              firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
+              value={extras}
+              onChange={setExtras}
+              onOptions={setExtraOptions}
+            />
+            {firstCommentMetaAvailable && (
+              <label className="flex flex-col gap-1 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3 text-sm font-medium text-[#101828]">
+                Primeiro comentário (opcional)
+                <textarea value={firstComment} onChange={(e) => setFirstComment(e.target.value)} rows={2} maxLength={2200} placeholder="#hashtags, link ou chamada" className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#FF2B00]" />
+                <span className="text-xs font-normal text-[#667085]">Publicado pela própria conta logo depois do post, no Instagram e no Facebook. Se falhar, o post continua no ar e abre um alerta.</span>
               </label>
             )}
-          </div>
-        )}
-
-        {miniChatAvailable && (
-          <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-            <label className="flex cursor-pointer items-start gap-2">
-              <input type="checkbox" checked={miniChat.enabled} onChange={(e) => setMiniChat((m) => ({ ...m, enabled: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-[#FF2B00]" />
-              <span>
-                <span className="flex items-center gap-1.5 text-sm font-medium text-[#101828]">
-                  <MessageCircle size={15} aria-hidden className="text-[#FF2B00]" /> Mini-chat: palavra-chave nos comentários
-                </span>
-                <span className="block text-xs text-[#667085]">Quem comentar a palavra neste post recebe uma resposta no comentário e uma mensagem no direct. Liga sozinho quando o post for publicado no Instagram.</span>
-              </span>
-            </label>
-            {miniChat.enabled && (
-              <div className="mt-3 flex flex-col gap-3">
-                <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
-                  Palavra-chave
-                  <input value={miniChat.keyword} onChange={(e) => setMiniChat((m) => ({ ...m, keyword: e.target.value }))} placeholder='Ex.: QUERO' className={INPUT} />
-                  <span className="text-xs font-normal text-[#98A2B3]">Vale se o comentário contiver a palavra, sem diferenciar maiúscula de minúscula.</span>
+            {collabAvailable && (
+              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+                <label className="flex flex-col gap-1 text-sm font-medium text-[#101828]">
+                  Collab no Instagram (opcional)
+                  <input value={collabText} onChange={(e) => setCollabText(e.target.value)} placeholder="@perfil1, @perfil2" className={INPUT} />
+                  <span className="text-xs font-normal text-[#667085]">Até 3 perfis, separados por vírgula. Cada um recebe o convite no Instagram e precisa aceitar para o post aparecer no perfil dele.</span>
                 </label>
-                <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
-                  Mensagem no direct
-                  <textarea value={miniChat.responseText} onChange={(e) => setMiniChat((m) => ({ ...m, responseText: e.target.value }))} rows={3} placeholder="Oi! Aqui está o link que você pediu..." className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm outline-none focus:border-[#FF2B00]" />
-                </label>
-                <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
-                  Respostas no comentário (opcional, uma por linha, sorteada a cada vez)
-                  <textarea value={miniChat.publicReplies} onChange={(e) => setMiniChat((m) => ({ ...m, publicReplies: e.target.value }))} rows={2} placeholder={"Te mandei no direct!\nOlha seu direct 😉"} className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm outline-none focus:border-[#FF2B00]" />
-                </label>
-                <div className="flex flex-col gap-2">
-                  <span className={FIELD_LABEL}>Botões com link no direct (opcional, até 3)</span>
-                  {miniChat.buttons.map((b, i) => (
-                    <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
-                      <input value={b.text} maxLength={20} onChange={(e) => setMiniChat((m) => ({ ...m, buttons: m.buttons.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) }))} placeholder="Texto" className={INPUT} />
-                      <input value={b.url} onChange={(e) => setMiniChat((m) => ({ ...m, buttons: m.buttons.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} placeholder="https://..." className={INPUT} />
-                      <button type="button" aria-label="Remover botão" onClick={() => setMiniChat((m) => ({ ...m, buttons: m.buttons.length > 1 ? m.buttons.filter((_, j) => j !== i) : [{ text: "", url: "" }] }))} className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#667085] hover:text-[#B42318]">
-                        <X size={15} aria-hidden />
+                {client && client.collabHandles.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {client.collabHandles.map((handle) => (
+                      <button
+                        key={handle}
+                        type="button"
+                        onClick={() => {
+                          if (collaborators.some((c) => c.toLowerCase() === handle.toLowerCase())) return;
+                          setCollabText((prev) => [...collaborators, handle].join(", "));
+                        }}
+                        disabled={collaborators.length >= 3 || collaborators.some((c) => c.toLowerCase() === handle.toLowerCase())}
+                        className="rounded-full border border-[#D0D5DD] bg-white px-2.5 py-1 text-xs font-medium text-[#344054] hover:bg-[#F2F4F7] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        @{handle}
                       </button>
-                    </div>
-                  ))}
-                  {miniChat.buttons.length < 3 && (
-                    <button type="button" onClick={() => setMiniChat((m) => ({ ...m, buttons: [...m.buttons, { text: "", url: "" }] }))} className="self-start text-xs font-semibold text-[#FF2B00]">
-                      + Adicionar botão
-                    </button>
-                  )}
-                </div>
-                <p className="text-xs text-[#667085]">Para sequência com atraso, perguntas ou etiquetas, edite depois em Automações → Instagram.</p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </div>
+            {platforms.includes("INSTAGRAM") && format === "REEL" && <TrialReelPicker value={trial} onChange={setTrial} />}
+            {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
+            {platforms.includes("INSTAGRAM") && coverAvailable && (
+              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([value, label]) => (
+                    <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {coverMode === "frame" && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    {previewMedia[0]?.isVideo && (
+                      // eslint-disable-next-line jsx-a11y/media-has-caption
+                      <video
+                        src={previewMedia[0].url}
+                        muted
+                        className="max-h-48 rounded-lg bg-black"
+                        ref={(el) => {
+                          if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
+                        }}
+                        onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
+                      />
+                    )}
+                    <label className="flex items-center gap-2 text-xs text-[#344054]">
+                      <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
+                      <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
+                    </label>
+                  </div>
+                )}
+                {coverMode === "image" && (
+                  <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
+                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
+                  </label>
+                )}
+              </div>
+            )}
+            {miniChatAvailable && (
+              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input type="checkbox" checked={miniChat.enabled} onChange={(e) => setMiniChat((m) => ({ ...m, enabled: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-[#FF2B00]" />
+                  <span>
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-[#101828]">
+                      <MessageCircle size={15} aria-hidden className="text-[#FF2B00]" /> Mini-chat: palavra-chave nos comentários
+                    </span>
+                    <span className="block text-xs text-[#667085]">Quem comentar a palavra neste post recebe uma resposta no comentário e uma mensagem no direct. Liga sozinho quando o post for publicado no Instagram.</span>
+                  </span>
+                </label>
+                {miniChat.enabled && (
+                  <div className="mt-3 flex flex-col gap-3">
+                    <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
+                      Palavra-chave
+                      <input value={miniChat.keyword} onChange={(e) => setMiniChat((m) => ({ ...m, keyword: e.target.value }))} placeholder='Ex.: QUERO' className={INPUT} />
+                      <span className="text-xs font-normal text-[#98A2B3]">Vale se o comentário contiver a palavra, sem diferenciar maiúscula de minúscula.</span>
+                    </label>
+                    <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
+                      Mensagem no direct
+                      <textarea value={miniChat.responseText} onChange={(e) => setMiniChat((m) => ({ ...m, responseText: e.target.value }))} rows={3} placeholder="Oi! Aqui está o link que você pediu..." className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm outline-none focus:border-[#FF2B00]" />
+                    </label>
+                    <label className={`flex flex-col gap-1 ${FIELD_LABEL}`}>
+                      Respostas no comentário (opcional, uma por linha, sorteada a cada vez)
+                      <textarea value={miniChat.publicReplies} onChange={(e) => setMiniChat((m) => ({ ...m, publicReplies: e.target.value }))} rows={2} placeholder={"Te mandei no direct!\nOlha seu direct 😉"} className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm outline-none focus:border-[#FF2B00]" />
+                    </label>
+                    <div className="flex flex-col gap-2">
+                      <span className={FIELD_LABEL}>Botões com link no direct (opcional, até 3)</span>
+                      {miniChat.buttons.map((b, i) => (
+                        <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
+                          <input value={b.text} maxLength={20} onChange={(e) => setMiniChat((m) => ({ ...m, buttons: m.buttons.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) }))} placeholder="Texto" className={INPUT} />
+                          <input value={b.url} onChange={(e) => setMiniChat((m) => ({ ...m, buttons: m.buttons.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} placeholder="https://..." className={INPUT} />
+                          <button type="button" aria-label="Remover botão" onClick={() => setMiniChat((m) => ({ ...m, buttons: m.buttons.length > 1 ? m.buttons.filter((_, j) => j !== i) : [{ text: "", url: "" }] }))} className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#667085] hover:text-[#B42318]">
+                            <X size={15} aria-hidden />
+                          </button>
+                        </div>
+                      ))}
+                      {miniChat.buttons.length < 3 && (
+                        <button type="button" onClick={() => setMiniChat((m) => ({ ...m, buttons: [...m.buttons, { text: "", url: "" }] }))} className="self-start text-xs font-semibold text-[#FF2B00]">
+                          + Adicionar botão
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#667085]">Para sequência com atraso, perguntas ou etiquetas, edite depois em Automações → Instagram.</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </ChannelSection>
+        )}
+
+        {platforms.includes("GOOGLE_BUSINESS") && (
+          <ChannelSection group="GOOGLE">
+            <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3"><div className="flex items-center gap-2"><MapPin size={16} className="text-[#FF2B00]" /><p className="text-sm font-semibold text-[#101828]">Botão no Google (opcional)</p></div><div className="mt-3 grid gap-2 sm:grid-cols-2"><select value={googleCallToAction} onChange={(event) => setGoogleCallToAction(event.target.value)} className={INPUT}><option value="">Sem botão</option><option value="LEARN_MORE">Saiba mais</option><option value="SIGN_UP">Inscrever-se</option><option value="BOOK">Reservar</option><option value="ORDER">Pedir</option><option value="SHOP">Comprar</option><option value="CALL">Ligar</option></select>{googleCallToAction && googleCallToAction !== "CALL" && <input value={googleCallToActionUrl} onChange={(event) => setGoogleCallToActionUrl(event.target.value)} placeholder="https://seusite.com.br/pagina" className={INPUT} />}</div><p className="mt-2 text-xs text-[#667085]">O Google exibirá o texto, até uma foto ou vídeo (máx. 30s, ~75MB) e este botão no perfil da empresa.</p></div>
+            <PublishExtrasFields
+          only="GOOGLE"
+              clientId={clientId || null}
+              platforms={platforms}
+              format={format}
+              mediaCount={mediaCount}
+              firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
+              value={extras}
+              onChange={setExtras}
+              onOptions={setExtraOptions}
+            />
+          </ChannelSection>
+        )}
+
+        {platforms.includes("YOUTUBE") && (
+          <ChannelSection group="YOUTUBE">
+            <label className="flex flex-col gap-1.5">
+              <span className={`flex justify-between ${FIELD_LABEL}`}>Título no YouTube (obrigatório)<span className="text-xs font-normal text-[#98A2B3]">{youtubeTitle.length}/100</span></span>
+              <input value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className={INPUT} />
+            </label>
+            {!platforms.includes("INSTAGRAM") && coverAvailable && (
+              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([value, label]) => (
+                    <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {coverMode === "frame" && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    {previewMedia[0]?.isVideo && (
+                      // eslint-disable-next-line jsx-a11y/media-has-caption
+                      <video
+                        src={previewMedia[0].url}
+                        muted
+                        className="max-h-48 rounded-lg bg-black"
+                        ref={(el) => {
+                          if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
+                        }}
+                        onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
+                      />
+                    )}
+                    <label className="flex items-center gap-2 text-xs text-[#344054]">
+                      <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
+                      <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
+                    </label>
+                  </div>
+                )}
+                {coverMode === "image" && (
+                  <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
+                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
+                  </label>
+                )}
+              </div>
+            )}
+            {platforms.includes("INSTAGRAM") && coverAvailable && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook (no YouTube só vale a capa por imagem).</p>}
+            <PublishExtrasFields
+          only="YOUTUBE"
+              clientId={clientId || null}
+              platforms={platforms}
+              format={format}
+              mediaCount={mediaCount}
+              firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
+              value={extras}
+              onChange={setExtras}
+              onOptions={setExtraOptions}
+            />
+          </ChannelSection>
+        )}
+
+        {platforms.includes("LINKEDIN") && (
+          <ChannelSection group="LINKEDIN">
+            <PublishExtrasFields
+          only="LINKEDIN"
+              clientId={clientId || null}
+              platforms={platforms}
+              format={format}
+              mediaCount={mediaCount}
+              firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
+              value={extras}
+              onChange={setExtras}
+              onOptions={setExtraOptions}
+            />
+            {firstCommentLinkedInAvailable && (
+              <label className="flex flex-col gap-1 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3 text-sm font-medium text-[#101828]">
+                Primeiro comentário (opcional)
+                <textarea value={firstCommentLinkedIn} onChange={(e) => setFirstCommentLinkedIn(e.target.value)} rows={2} maxLength={2200} placeholder="#hashtags, link ou chamada" className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#FF2B00]" />
+                <span className="text-xs font-normal text-[#667085]">Publicado pela própria conta logo depois do post, no LinkedIn. Se falhar, o post continua no ar e abre um alerta.</span>
+              </label>
+            )}
+          </ChannelSection>
         )}
 
         {!instant && (
@@ -936,7 +1030,7 @@ export function QuickPostForm({
           media={previewMedia}
           caption={caption}
           captionByPlatform={individualCaptions ? Object.fromEntries(platforms.map((p) => [p, captionOfGroup(captionGroupOf(p))])) : undefined}
-          firstComment={firstCommentAvailable ? firstComment : ""}
+          firstComment={firstCommentMetaAvailable ? firstComment : firstCommentLinkedInAvailable ? firstCommentLinkedIn : ""}
           youtubeTitle={youtubeTitle}
           profiles={previewProfiles}
           whenLabel={instant ? "Publicando agora" : `Agendado para ${date.split("-").reverse().slice(0, 2).join("/")} às ${timeOf("FACEBOOK")}`}

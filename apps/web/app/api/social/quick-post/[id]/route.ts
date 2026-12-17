@@ -123,7 +123,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   }
   if (body?.aiGenerated === true) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: { in: ["INSTAGRAM", "FACEBOOK"] } }, data: { aiGenerated: true } });
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
-  await applyFirstComment(ids, body?.firstComment);
+  await applyFirstComment(ids, body?.firstComment, body?.firstCommentLinkedIn);
   // Capa enviada como imagem também vale para o YouTube (capa personalizada).
   if (coverKey) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "YOUTUBE" }, data: { coverKey } });
   try {

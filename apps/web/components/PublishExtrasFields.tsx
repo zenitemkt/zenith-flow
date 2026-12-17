@@ -104,6 +104,7 @@ export function PublishExtrasFields({
   value,
   onChange,
   onOptions,
+  only,
 }: {
   clientId: string | null;
   platforms: SocialPlatform[];
@@ -115,6 +116,8 @@ export function PublishExtrasFields({
   onChange: (next: ExtrasState) => void;
   /** Locais e playlists carregados (o formulário usa para montar o payload). */
   onOptions?: (o: { locations: Loc[]; playlists: Playlist[] }) => void;
+  /** Só o bloco de um canal (o formulário põe cada um dentro da seção da rede). */
+  only?: "META" | "GOOGLE" | "LINKEDIN" | "YOUTUBE";
 }) {
   const [locations, setLocations] = useState<Loc[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -129,10 +132,10 @@ export function PublishExtrasFields({
   const [igOpen, setIgOpen] = useState(value.igTags.length > 0 || Boolean(value.igLocationId));
   const set = (patch: Partial<ExtrasState>) => onChange({ ...value, ...patch });
 
-  const ig = platforms.includes("INSTAGRAM") && format !== "STORY";
-  const google = platforms.includes("GOOGLE_BUSINESS") && format !== "STORY";
-  const linkedin = platforms.includes("LINKEDIN") && format === "FEED";
-  const youtube = platforms.includes("YOUTUBE");
+  const ig = (!only || only === "META") && platforms.includes("INSTAGRAM") && format !== "STORY";
+  const google = (!only || only === "GOOGLE") && platforms.includes("GOOGLE_BUSINESS") && format !== "STORY";
+  const linkedin = (!only || only === "LINKEDIN") && platforms.includes("LINKEDIN") && format === "FEED";
+  const youtube = (!only || only === "YOUTUBE") && platforms.includes("YOUTUBE");
 
   useEffect(() => {
     if (!clientId || (!ig && !youtube)) return;

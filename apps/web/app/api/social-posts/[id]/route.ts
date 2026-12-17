@@ -116,7 +116,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         ...(post.platform === "YOUTUBE" ? { title, ...("coverKey" in (body ?? {}) ? { coverKey } : {}) } : {}),
         ...(extrasValue !== undefined ? { extras: extrasValue ?? Prisma.DbNull } : {}),
         ...(post.platform === "INSTAGRAM" || post.platform === "FACEBOOK" ? { aiGenerated: body?.aiGenerated === true } : {}),
-        ...((FIRST_COMMENT_PLATFORMS as readonly string[]).includes(post.platform) && "firstComment" in (body ?? {}) ? { firstComment: format === "STORY" ? null : parseFirstComment(body.firstComment), firstCommentId: null, firstCommentError: null } : {}),
+        ...((FIRST_COMMENT_PLATFORMS as readonly string[]).includes(post.platform) && "firstComment" in (body ?? {}) ? { firstComment: format === "STORY" ? null : parseFirstComment(post.platform === "LINKEDIN" && body.firstCommentLinkedIn !== undefined ? body.firstCommentLinkedIn : body.firstComment), firstCommentId: null, firstCommentError: null } : {}),
         ...(ig ? { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" && (body?.trialStrategy === "MANUAL" || body?.trialStrategy === "SS_PERFORMANCE") ? body.trialStrategy : null } : {}),
         attempts: 0,
         nextAttemptAt: null,

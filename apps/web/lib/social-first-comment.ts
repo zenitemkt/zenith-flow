@@ -17,14 +17,21 @@ export function parseFirstComment(value: unknown): string | null {
   return text || null;
 }
 
-/** Grava (ou limpa) o primeiro comentário nos posts recém-agendados que aceitam comentário. */
-export async function applyFirstComment(ids: string[], value: unknown): Promise<void> {
+/**
+ * Grava (ou limpa) o primeiro comentário nos posts recém-agendados que aceitam comentário.
+ * Instagram/Facebook usam `value`; o LinkedIn usa `linkedinValue` quando vier (seção própria no formulário).
+ */
+export async function applyFirstComment(ids: string[], value: unknown, linkedinValue?: unknown): Promise<void> {
   if (!ids.length) return;
-  const firstComment = parseFirstComment(value);
+  const base = { id: { in: ids }, format: { not: "STORY" as const }, status: { in: ["SCHEDULED" as const, "FAILED" as const] } };
+  const separate = linkedinValue !== undefined;
   await prisma.socialPost.updateMany({
-    where: { id: { in: ids }, platform: { in: [...FIRST_COMMENT_PLATFORMS] }, format: { not: "STORY" }, status: { in: ["SCHEDULED", "FAILED"] } },
-    data: { firstComment, firstCommentId: null, firstCommentError: null },
+    where: { ...base, platform: { in: separate ? ["INSTAGRAM", "FACEBOOK"] : [...FIRST_COMMENT_PLATFORMS] } },
+    data: { firstComment: parseFirstComment(value), firstCommentId: null, firstCommentError: null },
   });
+  if (separate) {
+    await prisma.socialPost.updateMany({ where: { ...base, platform: "LINKEDIN" }, data: { firstComment: parseFirstComment(linkedinValue), firstCommentId: null, firstCommentError: null } });
+  }
 }
 
 async function postJson(url: string, init: RequestInit): Promise<{ ok: boolean; status: number; body: unknown; headers: Headers }> {
