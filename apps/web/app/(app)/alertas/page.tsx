@@ -37,13 +37,16 @@ export default async function AlertsPage({ searchParams }: { searchParams: { cat
   const category = CATEGORIES.includes(searchParams.categoria as SystemAlertCategory) ? (searchParams.categoria as SystemAlertCategory) : undefined;
   const status: SystemAlertStatus = searchParams.status === "RESOLVED" || searchParams.status === "IGNORED" ? searchParams.status : "OPEN";
 
-  const [allAlerts, openAll, commercial, disabled, notifyTypes] = await Promise.all([
+  const [allAlerts, openAll, commercial, disabled, notifyTypes, alertSettings, admins] = await Promise.all([
     prisma.systemAlert.findMany({ where: { agencyId, status, ...(category ? { category } : {}) }, orderBy: { lastSeenAt: "desc" }, take: 200 }),
     prisma.systemAlert.findMany({ where: { agencyId, status: "OPEN" }, select: { key: true, category: true }, take: 500 }),
     getCommercialPendencies(agencyId, await getHiddenClientIds(membership.agencyId, session.user.id)),
     getDisabledAlertTypes(agencyId),
     getNotifyAlertTypes(agencyId),
+    prisma.systemAlertSettings.findUnique({ where: { agencyId }, select: { alertEmails: true } }),
+    prisma.membership.findMany({ where: { agencyId, status: "ACTIVE", role: { in: ["SUPER_ADMIN", "AGENCY_ADMIN"] } }, select: { user: { select: { email: true } } } }),
   ]);
+  const adminEmails = Array.from(new Set(admins.map((m) => m.user?.email).filter((e): e is string => !!e)));
   const enabled = (key: string) => {
     const type = alertTypeOfKey(key);
     return !type || !disabled.has(type);
@@ -84,7 +87,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: { cat
         ))}
       </div>
 
-      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description, prefixes }) => ({ id, category: c, label, description, canNotify: prefixes.length > 0 }))} initialDisabled={Array.from(disabled)} initialNotify={Array.from(notifyTypes.whatsapp)} initialNotifyEmail={Array.from(notifyTypes.email)} />
+      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description, prefixes }) => ({ id, category: c, label, description, canNotify: prefixes.length > 0 }))} initialDisabled={Array.from(disabled)} initialNotify={Array.from(notifyTypes.whatsapp)} initialNotifyEmail={Array.from(notifyTypes.email)} initialEmails={alertSettings?.alertEmails ?? []} adminEmails={adminEmails} />
 
       <div className="flex flex-wrap items-center gap-2">
         {(["OPEN", "RESOLVED", "IGNORED"] as const).map((s) => (

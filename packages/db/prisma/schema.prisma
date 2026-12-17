@@ -3997,6 +3997,8 @@ model SystemAlertSettings {
   notifyTypes      String[] @default(["site-down", "meta-leads", "assistant", "assistant-whatsapp", "social-connection", "service-credit", "asaas-webhook"])
   /// Tipos que, ao abrir alerta novo, avisam os administradores por e-mail.
   notifyEmailTypes String[] @default(["site-down", "meta-leads", "assistant", "assistant-whatsapp", "social-connection", "service-credit", "asaas-webhook"])
+  /// Destinatários dos alertas por e-mail. Vazio: administradores ativos da agência.
+  alertEmails      String[] @default([])
   updatedAt     DateTime @updatedAt
 
   @@map("system_alert_settings")

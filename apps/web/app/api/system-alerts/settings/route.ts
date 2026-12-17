@@ -14,8 +14,15 @@ export async function PUT(request: Request) {
   const notifiable = new Set<string>(SYSTEM_ALERT_TYPES.filter((t) => t.prefixes.length).map((t) => t.id));
   const notifyTypes = pick(body?.notifyTypes, notifiable);
   const notifyEmailTypes = pick(body?.notifyEmailTypes, notifiable);
-  if (!disabledTypes && !notifyTypes && !notifyEmailTypes) return NextResponse.json({ error: "Nada para salvar." }, { status: 400 });
-  const update = { ...(disabledTypes ? { disabledTypes } : {}), ...(notifyTypes ? { notifyTypes } : {}), ...(notifyEmailTypes ? { notifyEmailTypes } : {}) };
+  let alertEmails: string[] | undefined;
+  if (Array.isArray(body?.alertEmails)) {
+    const list = (body.alertEmails as unknown[]).filter((e): e is string => typeof e === "string").map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const invalid = list.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    if (invalid.length) return NextResponse.json({ error: `E-mail inválido: ${invalid.join(", ")}` }, { status: 400 });
+    alertEmails = Array.from(new Set(list)).slice(0, 20);
+  }
+  if (!disabledTypes && !notifyTypes && !notifyEmailTypes && !alertEmails) return NextResponse.json({ error: "Nada para salvar." }, { status: 400 });
+  const update = { ...(disabledTypes ? { disabledTypes } : {}), ...(notifyTypes ? { notifyTypes } : {}), ...(notifyEmailTypes ? { notifyEmailTypes } : {}), ...(alertEmails ? { alertEmails } : {}) };
   await prisma.systemAlertSettings.upsert({
     where: { agencyId: membership.agencyId },
     create: { agencyId: membership.agencyId, ...update },

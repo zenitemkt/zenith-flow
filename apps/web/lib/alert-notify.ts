@@ -44,11 +44,13 @@ export async function notifyAlertOutside(input: { agencyId: string; title: strin
     (async () => {
       const { isEmailConfigured, sendEmail } = await import("./email");
       if (!isEmailConfigured()) return;
-      const admins = await prisma.membership.findMany({
+      const settings = await prisma.systemAlertSettings.findUnique({ where: { agencyId: input.agencyId }, select: { alertEmails: true } });
+      const custom = settings?.alertEmails ?? [];
+      const admins = custom.length ? [] : await prisma.membership.findMany({
         where: { agencyId: input.agencyId, status: "ACTIVE", role: { in: ["SUPER_ADMIN", "AGENCY_ADMIN"] }, user: { isNot: null } },
         select: { user: { select: { email: true } } },
       });
-      const to = Array.from(new Set(admins.map((m) => m.user?.email).filter((e): e is string => !!e)));
+      const to = custom.length ? custom : Array.from(new Set(admins.map((m) => m.user?.email).filter((e): e is string => !!e)));
       if (!to.length) return;
       const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       await sendEmail({
@@ -56,7 +58,7 @@ export async function notifyAlertOutside(input: { agencyId: string; title: strin
         bcc: to.slice(1),
         subject: `Alerta no portal: ${input.title}`.slice(0, 180),
         text,
-        html: `<p><strong>${esc(input.title)}</strong></p><p style="white-space:pre-line">${esc(detail)}</p><p><a href="${esc(link)}">Abrir no portal</a></p><p style="color:#667085;font-size:12px">Você recebe este aviso porque o tipo está marcado para avisar por e-mail em Alertas → Tipos de alerta.</p>`,
+        html: `<p><strong>${esc(input.title)}</strong></p><p style="white-space:pre-line">${esc(detail)}</p><p><a href="${esc(link)}">Abrir no portal</a></p><p style="color:#667085;font-size:12px">Você recebe este aviso porque está na lista de e-mails dos alertas (Alertas → Tipos de alerta).</p>`,
       });
     })().catch((error) => console.error("alert_notify_email_failed", error)),
   );
