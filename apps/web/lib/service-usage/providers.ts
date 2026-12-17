@@ -55,7 +55,11 @@ async function readNeon(): Promise<ProviderReading> {
   });
   const p = data.project;
   const cuHours = Number(p.compute_time_seconds ?? 0) / 3600;
-  const storageGb = Number(p.synthetic_storage_size ?? 0) / 1e9;
+  // synthetic_storage_size vem 0 no plano Free: soma o tamanho lógico das branches.
+  const branches = await getJson<{ branches?: Array<{ logical_size?: number }> }>(`https://console.neon.tech/api/v2/projects/${projectId}/branches`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+  }).catch(() => ({ branches: [] }));
+  const storageGb = (branches.branches ?? []).reduce((sum, b) => sum + Number(b.logical_size ?? 0), 0) / 1e9 || Number(p.synthetic_storage_size ?? 0) / 1e9;
   const transferGb = Number(p.data_transfer_bytes ?? 0) / 1e9;
   return {
     ok: true,
