@@ -7,6 +7,7 @@ import { getCommercialPendencies } from "@/lib/commercial-pendencies";
 import { SYSTEM_ALERT_CATEGORY_LABEL, SYSTEM_ALERT_TYPES, alertTypeOfKey, getDisabledAlertTypes } from "@/lib/system-alerts";
 import { AlertActions } from "./AlertActions";
 import { AlertTypeSettings } from "./AlertTypeSettings";
+import { getNotifyAlertTypes } from "@/lib/alert-notify";
 import { ClearAlertsButton } from "./ClearAlertsButton";
 import { getHiddenClientIds } from "@/lib/client-access";
 
@@ -36,11 +37,12 @@ export default async function AlertsPage({ searchParams }: { searchParams: { cat
   const category = CATEGORIES.includes(searchParams.categoria as SystemAlertCategory) ? (searchParams.categoria as SystemAlertCategory) : undefined;
   const status: SystemAlertStatus = searchParams.status === "RESOLVED" || searchParams.status === "IGNORED" ? searchParams.status : "OPEN";
 
-  const [allAlerts, openAll, commercial, disabled] = await Promise.all([
+  const [allAlerts, openAll, commercial, disabled, notifyTypes] = await Promise.all([
     prisma.systemAlert.findMany({ where: { agencyId, status, ...(category ? { category } : {}) }, orderBy: { lastSeenAt: "desc" }, take: 200 }),
     prisma.systemAlert.findMany({ where: { agencyId, status: "OPEN" }, select: { key: true, category: true }, take: 500 }),
     getCommercialPendencies(agencyId, await getHiddenClientIds(membership.agencyId, session.user.id)),
     getDisabledAlertTypes(agencyId),
+    getNotifyAlertTypes(agencyId),
   ]);
   const enabled = (key: string) => {
     const type = alertTypeOfKey(key);
@@ -82,7 +84,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: { cat
         ))}
       </div>
 
-      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description }) => ({ id, category: c, label, description }))} initialDisabled={Array.from(disabled)} />
+      <AlertTypeSettings types={SYSTEM_ALERT_TYPES.map(({ id, category: c, label, description, prefixes }) => ({ id, category: c, label, description, canNotify: prefixes.length > 0 }))} initialDisabled={Array.from(disabled)} initialNotify={Array.from(notifyTypes)} />
 
       <div className="flex flex-wrap items-center gap-2">
         {(["OPEN", "RESOLVED", "IGNORED"] as const).map((s) => (

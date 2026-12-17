@@ -3993,6 +3993,8 @@ model SystemAlertSettings {
   agencyId      String   @unique
   agency        Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   disabledTypes String[] @default([])
+  /// Tipos que, ao abrir alerta novo, avisam os sócios no WhatsApp e os administradores por e-mail.
+  notifyTypes   String[] @default(["site-down", "meta-leads", "assistant", "assistant-whatsapp", "social-connection", "service-credit", "asaas-webhook"])
   updatedAt     DateTime @updatedAt
 
   @@map("system_alert_settings")

@@ -1,5 +1,7 @@
 import { prisma } from "@zenite-mkt/db";
 import type { SystemAlertCategory, SystemAlertSeverity } from "@prisma/client";
+import { waitUntil } from "@vercel/functions";
+import { getNotifyAlertTypes, notifyAlertOutside } from "./alert-notify";
 
 /**
  * Central de alertas de sistema. `raiseSystemAlert` abre (ou soma uma ocorrência em) um alerta
@@ -65,6 +67,7 @@ export async function raiseSystemAlert(input: RaiseSystemAlertInput): Promise<vo
     const data = { category: input.category, severity: input.severity, title: input.title.slice(0, 200), detail: input.detail.slice(0, 2000), href: input.href ?? null, lastSeenAt: now };
     if (!existing) {
       await prisma.systemAlert.create({ data: { agencyId: input.agencyId, key: input.key, ...data } });
+      await notifyIfClassified(type, input);
       return;
     }
     if (existing.status === "OPEN") {
@@ -80,8 +83,20 @@ export async function raiseSystemAlert(input: RaiseSystemAlertInput): Promise<vo
       where: { id: existing.id },
       data: { ...data, status: "OPEN", occurrences: 1, firstSeenAt: now, resolvedAt: null, autoResolved: false },
     });
+    await notifyIfClassified(type, input);
   } catch (error) {
     console.error("system_alert_raise_failed", input.key, error);
+  }
+}
+
+/** Alerta que acabou de abrir (novo ou reaberto) e cujo tipo está marcado para avisar: WhatsApp + e-mail. Repetições do mesmo alerta aberto não avisam de novo. */
+async function notifyIfClassified(type: string | null, input: RaiseSystemAlertInput): Promise<void> {
+  if (!type || !(await getNotifyAlertTypes(input.agencyId)).has(type)) return;
+  const job = notifyAlertOutside({ agencyId: input.agencyId, title: input.title, detail: input.detail, href: input.href });
+  try {
+    waitUntil(job);
+  } catch {
+    await job;
   }
 }
 

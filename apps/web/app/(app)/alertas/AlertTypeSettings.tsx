@@ -8,6 +8,7 @@ interface AlertType {
   category: string;
   label: string;
   description: string;
+  canNotify: boolean;
 }
 
 const GROUP_LABEL: Record<string, string> = {
@@ -21,10 +22,11 @@ const GROUP_LABEL: Record<string, string> = {
 };
 
 /** Liga/desliga cada tipo de alerta. Desligado: não cria alerta novo e some do sino e da lista. */
-export function AlertTypeSettings({ types, initialDisabled }: { types: AlertType[]; initialDisabled: string[] }) {
+export function AlertTypeSettings({ types, initialDisabled, initialNotify }: { types: AlertType[]; initialDisabled: string[]; initialNotify: string[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [disabled, setDisabled] = useState<Set<string>>(new Set(initialDisabled));
+  const [notify, setNotify] = useState<Set<string>>(new Set(initialNotify));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -45,6 +47,22 @@ export function AlertTypeSettings({ types, initialDisabled }: { types: AlertType
     router.refresh();
   }
 
+  async function toggleNotify(id: string) {
+    const next = new Set(notify);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setNotify(next);
+    setSaving(true);
+    setError("");
+    const response = await fetch("/api/system-alerts/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notifyTypes: Array.from(next) }) });
+    setSaving(false);
+    if (!response.ok) {
+      setNotify(notify);
+      setError("Não consegui salvar. Tente de novo.");
+    }
+  }
+
+  const notifyCount = types.filter((t) => t.canNotify && !disabled.has(t.id) && notify.has(t.id)).length;
   const groups = Array.from(new Set(types.map((t) => t.category)));
 
   return (
@@ -54,6 +72,7 @@ export function AlertTypeSettings({ types, initialDisabled }: { types: AlertType
           <span className="block text-sm font-semibold text-[#101828]">Tipos de alerta</span>
           <span className="text-xs text-[#667085]">
             {disabled.size ? `${types.length - disabled.size} ligados, ${disabled.size} desligado(s)` : "Todos ligados"}
+            {` · ${notifyCount} avisa(m) no WhatsApp e e-mail`}
             {saving ? " · salvando…" : ""}
           </span>
         </span>
@@ -62,6 +81,9 @@ export function AlertTypeSettings({ types, initialDisabled }: { types: AlertType
       {open && (
         <div className="border-t border-[#EEF0F3] px-4 py-3">
           <p className="mb-3 text-xs text-[#667085]">Tipo desligado não gera alerta novo e some do sino e desta lista. Ao religar, os alertas voltam a aparecer.</p>
+          <p className="mb-3 text-xs text-[#667085]">
+            <strong className="text-[#101828]">Avisar no WhatsApp e e-mail</strong>: quando um alerta desse tipo abre, os sócios recebem no WhatsApp (mesmo canal da Milena) e os administradores por e-mail. Só avisa ao abrir, não a cada repetição. Deixe marcado só o que é crítico.
+          </p>
           {error && <p className="mb-2 text-xs text-[#B42318]">{error}</p>}
           <div className="grid gap-4 md:grid-cols-2">
             {groups.map((g) => (
@@ -77,6 +99,12 @@ export function AlertTypeSettings({ types, initialDisabled }: { types: AlertType
                           <span>
                             <span className="block text-sm font-medium text-[#101828]">{t.label}</span>
                             <span className="text-xs text-[#667085]">{t.description}</span>
+                            {t.canNotify && on && (
+                              <label className="mt-1.5 flex w-fit cursor-pointer items-center gap-1.5 text-xs font-medium text-[#344054]">
+                                <input type="checkbox" checked={notify.has(t.id)} disabled={saving} onChange={() => toggleNotify(t.id)} className="h-3.5 w-3.5 accent-[#FF2B00]" />
+                                Avisar no WhatsApp e e-mail
+                              </label>
+                            )}
                           </span>
                           <button
                             type="button"
