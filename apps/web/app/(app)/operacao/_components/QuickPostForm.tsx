@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
+import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
 import { useRouter } from "next/navigation";
@@ -173,7 +174,9 @@ export function QuickPostForm({
   const mediaCount = resuming ? resuming.media.length : files.length;
   const mediaIsVideo = resuming ? resuming.media.length === 1 && isVideoType(resuming.media[0]!.contentType) : files.length === 1 && isVideoType(files[0]!.type);
   // Capa: Instagram, vídeo único (Reels ou vídeo no feed).
-  const coverAvailable = miniChatAvailable && mediaCount === 1 && mediaIsVideo;
+  const coverAvailable = (miniChatAvailable || platforms.includes("YOUTUBE")) && format !== "STORY" && mediaCount === 1 && mediaIsVideo;
+  const [extras, setExtras] = useState<ExtrasState>(EMPTY_EXTRAS);
+  const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const [videoDuration, setVideoDuration] = useState(0);
   const [busy, setBusy] = useState<"schedule" | "now" | null>(null);
   const guardSubmit = useSubmitGuard();
@@ -387,6 +390,7 @@ export function QuickPostForm({
           trialStrategy: platforms.includes("INSTAGRAM") && format === "REEL" ? trial || null : null,
           aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
           firstComment: firstCommentAvailable ? firstComment : "",
+          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
                 enabled: true,
@@ -719,6 +723,17 @@ export function QuickPostForm({
             </div>
           );
         })}
+
+        <PublishExtrasFields
+          clientId={clientId || null}
+          platforms={platforms}
+          format={format}
+          mediaCount={mediaCount}
+          firstImageUrl={previewMedia.find((m) => !m.isVideo)?.url ?? null}
+          value={extras}
+          onChange={setExtras}
+          onOptions={setExtraOptions}
+        />
 
         {firstCommentAvailable && (
           <label className="flex flex-col gap-1 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3 text-sm font-medium text-[#101828]">

@@ -1,4 +1,5 @@
 import { prisma, type SocialPost } from "@zenite-mkt/db";
+import { readExtras, spParts } from "@/lib/social-post-extras";
 import { postFirstComment } from "@/lib/social-first-comment";
 import { raiseSystemAlert } from "@/lib/system-alerts";
 import { activatePendingPostRules } from "@/lib/instagram-post-rules";
@@ -14,7 +15,7 @@ import {
   type PublishResult,
 } from "@/lib/meta-social";
 import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
-import { YouTubeApiError, publishToYouTube, refreshYouTubeAccessToken } from "@/lib/youtube-social";
+import { YouTubeApiError, addVideoToPlaylist, publishToYouTube, refreshYouTubeAccessToken, setYouTubeThumbnail } from "@/lib/youtube-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
 import { deleteTempCopies, driveIdOfKey, moveSocialDriveFiles, publicUrlForDriveFile } from "@/lib/social-drive";
@@ -211,6 +212,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
             thumbOffsetMs: full.coverOffsetMs,
             trialStrategy: full.trialStrategy,
             aiGenerated: full.aiGenerated,
+            extras: readExtras(full.extras).instagram ?? null,
             onContainerCreated: async (containerId) => {
               await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: containerId } });
             },
@@ -234,6 +236,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         media,
         videoUrn: full.externalContainerId,
         documentTitle: full.title,
+        poll: readExtras(full.extras).linkedin?.poll ?? null,
         budgetMs,
         onVideoUploaded: async (videoUrn) => {
           await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: videoUrn } });
@@ -244,6 +247,14 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
       const token = await refreshYouTubeAccessToken(decryptSecret(full.connection!.accessTokenEnc!));
       result = await publishToYouTube({ token, title: full.title ?? full.contentItem?.title ?? null, caption, videoUrl: video.url, short: full.format === "REEL" });
+      // Capa e playlist depois do envio: se falharem, o vídeo continua no ar e abre um alerta.
+      const ytExtras = readExtras(full.extras).youtube;
+      const problems: string[] = [];
+      if (coverUrl && full.coverKey) await setYouTubeThumbnail(token, result.externalPostId!, coverUrl).catch((e: unknown) => problems.push(e instanceof Error ? e.message : "Capa falhou."));
+      if (ytExtras?.playlistId) await addVideoToPlaylist(token, ytExtras.playlistId, result.externalPostId!).catch((e: unknown) => problems.push(e instanceof Error ? e.message : "Playlist falhou."));
+      if (problems.length) {
+        await raiseSystemAlert({ agencyId: full.agencyId, key: `social:extra:${full.id}`, category: "SOCIAL", severity: "WARNING", title: "Vídeo no YouTube saiu, mas um ajuste falhou", detail: problems.join(" "), href: "/operacao" });
+      }
     } else {
       const location = full.googleBusinessLocation;
       if (!location || location.connection.status !== "ACTIVE") throw new Error("O Google Meu Negócio deste cliente não está conectado.");
@@ -255,6 +266,11 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         mediaIsVideo: media[0]?.isVideo ?? false,
         callToAction: full.googleCallToAction,
         callToActionUrl: full.googleCallToActionUrl,
+        special: (() => {
+          const g = readExtras(full.extras).google;
+          if (!g || g.type === "STANDARD" || !g.title || !g.startAt || !g.endAt) return null;
+          return { type: g.type, title: g.title, start: spParts(g.startAt), end: spParts(g.endAt), couponCode: g.couponCode, redeemUrl: g.redeemUrl, terms: g.terms };
+        })(),
       });
       if (!published.name) throw new Error("O Google publicou, mas não devolveu o identificador da atualização.");
       result = { externalPostId: published.name, permalink: published.searchUrl ?? null };

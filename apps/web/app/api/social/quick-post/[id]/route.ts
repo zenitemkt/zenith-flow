@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { applyExtras, ExtrasError } from "@/lib/social-post-extras";
 import { applyFirstComment } from "@/lib/social-first-comment";
 import { prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
@@ -123,6 +124,14 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (body?.aiGenerated === true) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: { in: ["INSTAGRAM", "FACEBOOK"] } }, data: { aiGenerated: true } });
   if (collaborators.length) await rememberCollabHandles(item.clientId, collaborators);
   await applyFirstComment(ids, body?.firstComment);
+  // Capa enviada como imagem também vale para o YouTube (capa personalizada).
+  if (coverKey) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "YOUTUBE" }, data: { coverKey } });
+  try {
+    await applyExtras(ids, body?.extras);
+  } catch (error) {
+    if (error instanceof ExtrasError) return NextResponse.json({ error: error.message }, { status: 400 });
+    throw error;
+  }
 
   if (miniChat) {
     const igPost = await prisma.socialPost.findFirst({ where: { id: { in: ids }, platform: "INSTAGRAM" }, select: { id: true, clientId: true, caption: true } });

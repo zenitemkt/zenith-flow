@@ -9,7 +9,8 @@ import { getAppBaseUrl } from "@/lib/meta-ads";
  * Shorts não tem flag na API: o YouTube classifica sozinho vídeo vertical/quadrado
  * de até 3 min. O formato REEL só acrescenta #Shorts ao título/descrição.
  */
-export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"] as const;
+// `youtube` (gerenciar a conta) é o que permite pôr o vídeo numa playlist; a capa só precisa de youtube.upload.
+export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/youtube"] as const;
 
 function requireEnv(name: "GOOGLE_BUSINESS_CLIENT_ID" | "GOOGLE_BUSINESS_CLIENT_SECRET"): string {
   const value = process.env[name]?.trim();
@@ -123,6 +124,51 @@ export async function publishToYouTube(input: { token: string; title: string | n
   const video = (await upload.json()) as { id?: string };
   if (!video.id) throw new YouTubeApiError("O YouTube recebeu o vídeo, mas não devolveu o identificador.", 502);
   return { externalPostId: video.id, permalink: input.short ? `https://www.youtube.com/shorts/${video.id}` : `https://www.youtube.com/watch?v=${video.id}` };
+}
+
+/** Capa personalizada (exige canal verificado por telefone). Imagem JPG/PNG até 2 MB. */
+export async function setYouTubeThumbnail(token: string, videoId: string, imageUrl: string): Promise<void> {
+  const source = await fetch(imageUrl);
+  if (!source.ok) throw new Error("Não foi possível baixar a capa para o YouTube.");
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  if (bytes.byteLength > 2 * 1024 * 1024) throw new Error("A capa passou de 2 MB, o limite do YouTube.");
+  const res = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": source.headers.get("content-type") ?? "image/jpeg" },
+    body: bytes,
+  });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    throw new Error(/forbidden|permission|verify/i.test(err.message) ? `Capa recusada: o canal precisa estar verificado por telefone no YouTube para usar capa personalizada (${err.message}).` : `Capa recusada pelo YouTube: ${err.message}`);
+  }
+}
+
+export async function addVideoToPlaylist(token: string, playlistId: string, videoId: string): Promise<void> {
+  const res = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } } }),
+  });
+  if (!res.ok) {
+    const err = await errorFrom(res);
+    throw new Error(res.status === 403 ? "Sem permissão para mexer nas playlists: reconecte o YouTube do cliente no portal." : `Playlist: ${err.message}`);
+  }
+}
+
+export async function listMyPlaylists(token: string): Promise<{ id: string; title: string }[]> {
+  const out: { id: string; title: string }[] = [];
+  let pageToken = "";
+  for (let i = 0; i < 4; i++) {
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlists");
+    url.search = new URLSearchParams({ part: "snippet", mine: "true", maxResults: "50", ...(pageToken ? { pageToken } : {}) }).toString();
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (!res.ok) throw await errorFrom(res);
+    const body = (await res.json()) as { items?: { id: string; snippet: { title: string } }[]; nextPageToken?: string };
+    out.push(...(body.items ?? []).map((p) => ({ id: p.id, title: p.snippet.title })));
+    if (!body.nextPageToken) break;
+    pageToken = body.nextPageToken;
+  }
+  return out;
 }
 
 export interface YouTubeUpload { title: string; description: string; publishedAt: string }

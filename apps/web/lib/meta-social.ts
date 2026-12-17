@@ -339,9 +339,14 @@ async function createIgItemContainer(
   igUserId: string,
   token: string,
   item: PublishMedia,
-  opts: { caption?: string; format: IgFormat; carouselItem?: boolean; collaborators?: string[]; coverUrl?: string | null; thumbOffsetMs?: number | null; trialStrategy?: string | null; aiGenerated?: boolean },
+  opts: { caption?: string; format: IgFormat; carouselItem?: boolean; collaborators?: string[]; coverUrl?: string | null; thumbOffsetMs?: number | null; trialStrategy?: string | null; aiGenerated?: boolean; userTags?: { username: string; x: number; y: number }[]; locationId?: string | null; shareToFeed?: boolean },
 ): Promise<string> {
   const params: Record<string, string> = { access_token: token };
+  // Marcação de perfis: foto leva posição (0-1); Reels só o @. Story não aceita pela API.
+  if (opts.format !== "STORY" && opts.userTags?.length) {
+    params.user_tags = JSON.stringify(item.isVideo ? opts.userTags.map((t) => ({ username: t.username })) : opts.userTags.map((t) => ({ username: t.username, x: Number(t.x.toFixed(3)), y: Number(t.y.toFixed(3)) })));
+  }
+  if (!opts.carouselItem && opts.format !== "STORY" && opts.locationId) params.location_id = opts.locationId;
   // Collab: até 3 perfis convidados (feed e Reels; Story e itens de carrossel não aceitam).
   if (!opts.carouselItem && opts.format !== "STORY" && opts.collaborators?.length) params.collaborators = JSON.stringify(opts.collaborators.slice(0, 3));
   if (opts.carouselItem) {
@@ -357,7 +362,7 @@ async function createIgItemContainer(
   } else if (item.isVideo) {
     params.media_type = "REELS";
     params.video_url = item.url;
-    params.share_to_feed = "true";
+    params.share_to_feed = opts.shareToFeed === false ? "false" : "true";
     // Capa: imagem enviada ou um momento do vídeo.
     // Reel de teste: aparece só para não seguidores.
     if (opts.trialStrategy === "MANUAL" || opts.trialStrategy === "SS_PERFORMANCE") params.trial_params = JSON.stringify({ graduation_strategy: opts.trialStrategy });
@@ -398,8 +403,12 @@ export async function publishToInstagram(input: {
    * duplicado.
    */
   onContainerCreated?: (containerId: string) => Promise<void>;
+  /** Marcação, local e Reels no feed (SocialPost.extras.instagram). */
+  extras?: { userTags?: { username: string; x: number; y: number }[]; locationId?: string; shareToFeed?: boolean } | null;
 }): Promise<PublishResult> {
   const { igUserId, token, caption, media, format, budgetMs, collaborators, coverUrl, thumbOffsetMs, trialStrategy, aiGenerated, onContainerCreated } = input;
+  const userTags = input.extras?.userTags;
+  const locationId = input.extras?.locationId ?? null;
   if (media.length === 0) throw new Error("O Instagram exige pelo menos uma imagem ou vídeo.");
   if (format === "STORY" && media.length > 1) throw new Error("Story aceita um arquivo só.");
   const started = Date.now();
@@ -407,10 +416,12 @@ export async function publishToInstagram(input: {
 
   let containerId: string;
   if (media.length === 1) {
-    containerId = await createIgItemContainer(igUserId, token, media[0]!, { caption, format, collaborators, coverUrl, thumbOffsetMs, trialStrategy, aiGenerated });
+    containerId = await createIgItemContainer(igUserId, token, media[0]!, { caption, format, collaborators, coverUrl, thumbOffsetMs, trialStrategy, aiGenerated, userTags, locationId, shareToFeed: input.extras?.shareToFeed });
   } else {
     const children: string[] = [];
-    for (const item of media) children.push(await createIgItemContainer(igUserId, token, item, { format, carouselItem: true }));
+    // Marcação vai na primeira foto do carrossel (é onde a posição foi escolhida).
+    const tagIndex = media.findIndex((m) => !m.isVideo);
+    for (const [i, item] of media.entries()) children.push(await createIgItemContainer(igUserId, token, item, { format, carouselItem: true, userTags: i === tagIndex ? userTags : undefined }));
     for (const child of children) {
       const status = await waitForContainer(child, token, remaining());
       if (status === "IN_PROGRESS") throw new RetryableSocialError("Vídeos do carrossel ainda processando no Instagram.");
@@ -422,6 +433,7 @@ export async function publishToInstagram(input: {
         media_type: "CAROUSEL",
         children: children.join(","),
         caption,
+        ...(locationId ? { location_id: locationId } : {}),
         ...(collaborators?.length ? { collaborators: JSON.stringify(collaborators.slice(0, 3)) } : {}),
         ...(aiGenerated ? { is_ai_generated: "true" } : {}),
       })

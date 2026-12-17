@@ -408,6 +408,8 @@ model Client {
 
   @@index([agencyId])
   @@map("client")
+  /// Locais salvos para marcar nos posts do Instagram: [{ id, name }] (id = Página de lugar do Facebook).
+  instagramLocations Json @default("[]")
 }
 
 model ClientSegment {
@@ -3387,6 +3389,8 @@ model SocialPost {
   firstComment             String?
   firstCommentId           String?
   firstCommentError        String?
+  /// Extras por rede (lib/social-post-extras.ts): marcação/local/Reels no feed (Instagram), oferta/evento (Google), enquete (LinkedIn), playlist (YouTube).
+  extras                   Json?
   publishAt                DateTime
   status                   SocialPostStatus        @default(SCHEDULED)
   attempts                 Int                     @default(0)

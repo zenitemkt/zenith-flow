@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@zenite-mkt/db";
+import { ExtrasError, extrasFor, parseExtras } from "@/lib/social-post-extras";
 import { FIRST_COMMENT_PLATFORMS, parseFirstComment } from "@/lib/social-first-comment";
 import { prisma } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
@@ -96,13 +98,23 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       .slice(0, 3);
     const coverOffsetMs = body?.coverOffsetMs != null && body.coverOffsetMs !== "" && Number.isFinite(Number(body.coverOffsetMs)) ? Math.max(0, Math.round(Number(body.coverOffsetMs))) : null;
     const coverKey = typeof body?.coverKey === "string" && /^(drive:[A-Za-z0-9_-]{10,80}|[\w\/.-]{10,300})$/.test(body.coverKey) ? body.coverKey : null;
+    let extrasValue: ReturnType<typeof extrasFor> | undefined;
+    if (body && "extras" in body) {
+      try {
+        extrasValue = format === "STORY" && post.platform === "INSTAGRAM" ? null : extrasFor(post.platform, parseExtras(body.extras));
+      } catch (error) {
+        if (error instanceof ExtrasError) return NextResponse.json({ error: error.message }, { status: 400 });
+        throw error;
+      }
+    }
     const result = await prisma.socialPost.updateMany({
       where: { id: post.id, status: "SCHEDULED" },
       data: {
         publishAt,
         format,
         caption: format === "STORY" ? "" : caption,
-        ...(post.platform === "YOUTUBE" ? { title } : {}),
+        ...(post.platform === "YOUTUBE" ? { title, ...("coverKey" in (body ?? {}) ? { coverKey } : {}) } : {}),
+        ...(extrasValue !== undefined ? { extras: extrasValue ?? Prisma.DbNull } : {}),
         ...(post.platform === "INSTAGRAM" || post.platform === "FACEBOOK" ? { aiGenerated: body?.aiGenerated === true } : {}),
         ...((FIRST_COMMENT_PLATFORMS as readonly string[]).includes(post.platform) && "firstComment" in (body ?? {}) ? { firstComment: format === "STORY" ? null : parseFirstComment(body.firstComment), firstCommentId: null, firstCommentError: null } : {}),
         ...(ig ? { collaborators, coverOffsetMs, coverKey, trialStrategy: format === "REEL" && (body?.trialStrategy === "MANUAL" || body?.trialStrategy === "SS_PERFORMANCE") ? body.trialStrategy : null } : {}),

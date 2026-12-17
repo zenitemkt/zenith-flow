@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
+import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, extrasToState, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useRef, useState } from "react";
 import { registerUnsavedGuard } from "@/lib/unsaved-guard";
 import Link from "next/link";
@@ -63,6 +64,7 @@ export interface PanelPost {
   aiGenerated: boolean;
   firstComment: string | null;
   firstCommentError: string | null;
+  extras: unknown;
 }
 
 const ICON = {
@@ -211,7 +213,14 @@ export function SocialPublishPanel({
   const igOn = platforms.includes("INSTAGRAM");
   const collabAvailable = igOn && format !== "STORY";
   const coverAvailable =
-    igOn && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
+    (igOn || platforms.includes("YOUTUBE")) && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
+  const [extras, setExtras] = useState<ExtrasState>(() => {
+    // Junta os extras já salvos de cada rede num estado só.
+    const merged: Record<string, unknown> = {};
+    for (const p of scheduled) if (p.extras && typeof p.extras === "object") Object.assign(merged, p.extras);
+    return Object.keys(merged).length ? extrasToState(merged) : EMPTY_EXTRAS;
+  });
+  const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");
   const trialAvailable = igOn && format === "REEL";
@@ -234,6 +243,7 @@ export function SocialPublishPanel({
       times: platforms.map((p) => timeOf(p)),
       collabText,
       firstComment,
+      extras,
       mode: cover.mode,
       seconds: cover.seconds,
       file: cover.file?.name ?? null,
@@ -329,6 +339,7 @@ export function SocialPublishPanel({
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
           firstComment: firstCommentAvailable ? firstComment : "",
+          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
           ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
       });
@@ -362,6 +373,7 @@ export function SocialPublishPanel({
           trialStrategy: trialAvailable ? trial || null : null,
           aiGenerated: aiLabel,
           firstComment: firstCommentAvailable ? firstComment : "",
+          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
         }),
       });
       if (!res.ok) {
@@ -471,6 +483,7 @@ export function SocialPublishPanel({
         trialStrategy: trialAvailable ? trial || null : null,
         aiGenerated: aiLabel,
         firstComment: firstCommentAvailable ? firstComment : "",
+        extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
       }),
     });
     const body = await res.json().catch(() => null);
@@ -830,6 +843,17 @@ export function SocialPublishPanel({
           </span>
         </label>
       )}
+
+      <PublishExtrasFields
+        clientId={clientId}
+        platforms={platforms}
+        format={format}
+        mediaCount={media.length}
+        firstImageUrl={media.find((m) => !m.isVideo)?.url ?? null}
+        value={extras}
+        onChange={setExtras}
+        onOptions={setExtraOptions}
+      />
 
       {firstCommentAvailable && (
         <label className="flex flex-col gap-1 text-xs font-medium text-[#667085]">

@@ -290,9 +290,12 @@ export async function publishToLinkedInOrganization(input: {
   onVideoUploaded?: (videoUrn: string) => Promise<void>;
   /** Carrossel (2+ imagens): título do documento PDF que aparece em cima dele. */
   documentTitle?: string | null;
+  /** Enquete nativa (sem mídia). */
+  poll?: { question: string; options: string[]; duration: string } | null;
 }): Promise<LinkedInPublishResult> {
   const { organizationUrn, token, caption, media } = input;
   const started = Date.now();
+  if (input.poll && media.length) throw new Error("Enquete do LinkedIn não leva imagem nem vídeo. Tire os arquivos ou a enquete.");
   if (media.length > 1 && media.some((m) => m.isVideo)) throw new Error("O carrossel do LinkedIn vira um PDF e só aceita imagens, sem vídeo.");
   const isDocument = media.length > 1 || Boolean(input.videoUrn?.startsWith("urn:li:document:"));
   const documentTitle = (input.documentTitle?.trim() || caption.split("\n").find((l) => l.trim())?.trim() || "Carrossel").slice(0, 100);
@@ -315,7 +318,11 @@ export async function publishToLinkedInOrganization(input: {
   } else if (input.videoUrn || one?.isVideo) {
     await waitLinkedInVideo(token, mediaId!, (input.budgetMs ?? 60_000) - (Date.now() - started) - 10_000);
   }
-  const content = mediaId ? { media: isDocument ? { id: mediaId, title: documentTitle } : { id: mediaId } } : undefined;
+  const content = input.poll
+    ? { poll: { question: input.poll.question, options: input.poll.options.map((text) => ({ text })), settings: { duration: input.poll.duration } } }
+    : mediaId
+      ? { media: isDocument ? { id: mediaId, title: documentTitle } : { id: mediaId } }
+      : undefined;
 
   const response = await fetch(`${API}/posts`, {
     method: "POST",

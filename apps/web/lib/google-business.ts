@@ -124,6 +124,8 @@ export interface GoogleBusinessLocalPostInput {
   mediaIsVideo?: boolean;
   callToAction?: string | null;
   callToActionUrl?: string | null;
+  /** Oferta ou evento (SocialPost.extras.google). Sem isso, Novidade (STANDARD). */
+  special?: { type: "OFFER" | "EVENT"; title: string; start: { date: object; time: object }; end: { date: object; time: object }; couponCode?: string; redeemUrl?: string; terms?: string } | null;
 }
 
 export async function publishGoogleBusinessLocalPost(accessToken: string, input: GoogleBusinessLocalPostInput) {
@@ -136,9 +138,18 @@ export async function publishGoogleBusinessLocalPost(accessToken: string, input:
     body: JSON.stringify({
       languageCode: "pt-BR",
       summary: input.summary,
-      topicType: "STANDARD",
+      topicType: input.special?.type ?? "STANDARD",
+      ...(input.special
+        ? {
+            event: { title: input.special.title, schedule: { startDate: input.special.start.date, startTime: input.special.start.time, endDate: input.special.end.date, endTime: input.special.end.time } },
+            ...(input.special.type === "OFFER"
+              ? { offer: { ...(input.special.couponCode ? { couponCode: input.special.couponCode } : {}), ...(input.special.redeemUrl ? { redeemOnlineUrl: input.special.redeemUrl } : {}), ...(input.special.terms ? { termsConditions: input.special.terms } : {}) } }
+              : {}),
+          }
+        : {}),
       ...(input.mediaUrl ? { media: [{ mediaFormat: input.mediaIsVideo ? "VIDEO" : "PHOTO", sourceUrl: input.mediaUrl }] } : {}),
-      ...(callToAction ? { callToAction } : {}),
+      // Oferta tem o próprio botão ("Ver oferta"); o Google recusa CTA junto.
+      ...(callToAction && input.special?.type !== "OFFER" ? { callToAction } : {}),
     }),
   });
   if (!response.ok) {
