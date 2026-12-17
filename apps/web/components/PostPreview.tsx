@@ -324,7 +324,8 @@ export function previewWarnings(input: { platform: SocialPlatform; format: Socia
   if (platform === "INSTAGRAM" && format === "FEED" && media.length > 10) out.push("O carrossel do Instagram aceita até 10 arquivos.");
   if (platform === "INSTAGRAM" && format === "FEED" && media.length >= 1 && !media[0]!.isVideo) out.push("No feed, o Instagram mostra a arte em 4:5 ou 1:1. Imagem mais alta que 4:5 é cortada.");
   if ((format === "REEL" || format === "STORY") && media.length > 0) out.push("Reels e Stories ocupam a tela em 9:16. Arte em outro formato ganha bordas ou corte.");
-  if (platform === "LINKEDIN" && media.length > 1) out.push("No LinkedIn só sai 1 arquivo por post hoje.");
+  if (platform === "LINKEDIN" && media.length > 1 && media.some((m) => m.isVideo)) out.push("O carrossel do LinkedIn vira PDF e não aceita vídeo.");
+  else if (platform === "LINKEDIN" && media.length > 1) out.push(`No LinkedIn, as ${media.length} imagens saem como carrossel em PDF. O título do documento é a primeira linha da legenda.`);
   if (platform === "YOUTUBE" && !input.title?.trim()) out.push("Falta o título do vídeo no YouTube.");
   if (platform === "GOOGLE_BUSINESS" && media.some((m) => m.isVideo)) out.push("O Google Meu Negócio não publica vídeo pelo portal: só a imagem vai.");
   return out;

@@ -231,6 +231,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         caption,
         media,
         videoUrn: full.externalContainerId,
+        documentTitle: full.title,
         budgetMs,
         onVideoUploaded: async (videoUrn) => {
           await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: videoUrn } });

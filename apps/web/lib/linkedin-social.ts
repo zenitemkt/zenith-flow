@@ -1,4 +1,5 @@
 import { getAppBaseUrl } from "@/lib/meta-ads";
+import { imagesToPdf } from "@/lib/images-to-pdf";
 import { RetryableSocialError } from "@/lib/meta-social";
 
 /**
@@ -201,6 +202,36 @@ async function waitLinkedInVideo(token: string, videoUrn: string, budgetMs: numb
   }
 }
 
+/** Carrossel: junta as imagens num PDF e sobe como documento (initializeUpload → PUT). */
+async function uploadLinkedInDocument(organizationUrn: string, token: string, imageUrls: string[], title: string): Promise<string> {
+  const images: Buffer[] = [];
+  for (const url of imageUrls) {
+    const source = await fetch(url);
+    if (!source.ok) throw new Error("Não foi possível baixar uma das imagens do carrossel para o LinkedIn.");
+    images.push(Buffer.from(await source.arrayBuffer()));
+  }
+  const pdf = imagesToPdf(images, title);
+  if (pdf.byteLength > 100 * 1024 * 1024) throw new Error("O PDF do carrossel passou de 100 MB, o limite do LinkedIn. Use imagens menores.");
+  const init = await restRequest<{ value: { uploadUrl: string; document: string } }>("/documents?action=initializeUpload", token, {
+    method: "POST",
+    body: { initializeUploadRequest: { owner: organizationUrn } },
+  });
+  const upload = await fetch(init.value.uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/pdf" }, body: new Uint8Array(pdf) });
+  if (!upload.ok) throw new Error("O LinkedIn recusou o envio do PDF do carrossel.");
+  return init.value.document;
+}
+
+async function waitLinkedInDocument(token: string, documentUrn: string, budgetMs: number): Promise<void> {
+  const deadline = Date.now() + Math.max(0, budgetMs);
+  for (;;) {
+    const status = await restRequest<{ status?: string }>(`/documents/${encodeURIComponent(documentUrn)}`, token).catch(() => null);
+    if (status?.status === "AVAILABLE") return;
+    if (status?.status === "PROCESSING_FAILED") throw new Error("O LinkedIn não conseguiu processar o PDF do carrossel.");
+    if (Date.now() + 3_000 > deadline) throw new RetryableSocialError("O LinkedIn ainda está processando o PDF do carrossel.", documentUrn);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+}
+
 /** Menção no texto do post: `@[Nome](urn:li:person:xxx)` (formato "little text" do LinkedIn). */
 export const linkedinMention = (name: string, urn: string) => `@[${name.replace(/[[\]()]/g, "")}](${urn})`;
 const MENTION_RE = /(@\[[^\]\n]{1,100}\]\(urn:li:(?:person|organization):[A-Za-z0-9_-]+\))/;
@@ -257,25 +288,34 @@ export async function publishToLinkedInOrganization(input: {
   /** Tempo que esta execução ainda tem; o vídeo que não ficar pronto nele volta como "processando". */
   budgetMs?: number;
   onVideoUploaded?: (videoUrn: string) => Promise<void>;
+  /** Carrossel (2+ imagens): título do documento PDF que aparece em cima dele. */
+  documentTitle?: string | null;
 }): Promise<LinkedInPublishResult> {
   const { organizationUrn, token, caption, media } = input;
   const started = Date.now();
-  if (media.length > 1) throw new Error("O LinkedIn ainda só publica texto, uma imagem ou um vídeo por post neste sistema, não vários.");
+  if (media.length > 1 && media.some((m) => m.isVideo)) throw new Error("O carrossel do LinkedIn vira um PDF e só aceita imagens, sem vídeo.");
+  const isDocument = media.length > 1 || Boolean(input.videoUrn?.startsWith("urn:li:document:"));
+  const documentTitle = (input.documentTitle?.trim() || caption.split("\n").find((l) => l.trim())?.trim() || "Carrossel").slice(0, 100);
 
   const one = media[0];
   let mediaId: string | null = null;
   if (input.videoUrn) {
     mediaId = input.videoUrn;
+  } else if (media.length > 1) {
+    mediaId = await uploadLinkedInDocument(organizationUrn, token, media.map((m) => m.url), documentTitle);
+    await input.onVideoUploaded?.(mediaId);
   } else if (one?.isVideo) {
     mediaId = await uploadLinkedInVideo(organizationUrn, token, one.url);
     await input.onVideoUploaded?.(mediaId);
   } else if (one) {
     mediaId = await uploadLinkedInImage(organizationUrn, token, one.url);
   }
-  if (input.videoUrn || one?.isVideo) {
+  if (isDocument) {
+    await waitLinkedInDocument(token, mediaId!, (input.budgetMs ?? 60_000) - (Date.now() - started) - 10_000);
+  } else if (input.videoUrn || one?.isVideo) {
     await waitLinkedInVideo(token, mediaId!, (input.budgetMs ?? 60_000) - (Date.now() - started) - 10_000);
   }
-  const content = mediaId ? { media: { id: mediaId } } : undefined;
+  const content = mediaId ? { media: isDocument ? { id: mediaId, title: documentTitle } : { id: mediaId } } : undefined;
 
   const response = await fetch(`${API}/posts`, {
     method: "POST",
