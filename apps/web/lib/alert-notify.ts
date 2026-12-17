@@ -1,4 +1,5 @@
 import { prisma } from "@zenite-mkt/db";
+import { renderAlertEmail, type AlertEmailSeverity } from "./alert-email";
 
 /** Padrão quando a agência ainda não configurou: só o que derruba venda, lead ou cobrança. */
 export const DEFAULT_NOTIFY_TYPES = ["site-down", "meta-leads", "assistant", "assistant-whatsapp", "social-connection", "service-credit", "asaas-webhook"];
@@ -22,7 +23,7 @@ export async function getNotifyAlertTypes(agencyId: string): Promise<NotifyAlert
  * (mesmo canal da Milena: grupo ou privado, com modelo fora da janela de 24 h) e e-mail dos
  * administradores da agência. Nunca lança erro.
  */
-export async function notifyAlertOutside(input: { agencyId: string; title: string; detail: string; href?: string | null; whatsapp: boolean; email: boolean }): Promise<void> {
+export async function notifyAlertOutside(input: { agencyId: string; title: string; detail: string; href?: string | null; whatsapp: boolean; email: boolean; severity: AlertEmailSeverity; categoryLabel?: string | null; typeLabel?: string | null; typeDescription?: string | null }): Promise<void> {
   const base = (process.env.NEXT_PUBLIC_APP_URL || "https://portal.hubzenite.com.br").replace(/\/$/, "");
   const link = `${base}${input.href && input.href.startsWith("/") ? input.href : "/alertas"}`;
   const detail = input.detail.length > 600 ? `${input.detail.slice(0, 600)}…` : input.detail;
@@ -52,14 +53,8 @@ export async function notifyAlertOutside(input: { agencyId: string; title: strin
       });
       const to = custom.length ? custom : Array.from(new Set(admins.map((m) => m.user?.email).filter((e): e is string => !!e)));
       if (!to.length) return;
-      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      await sendEmail({
-        to: to[0] as string,
-        bcc: to.slice(1),
-        subject: `Alerta no portal: ${input.title}`.slice(0, 180),
-        text,
-        html: `<p><strong>${esc(input.title)}</strong></p><p style="white-space:pre-line">${esc(detail)}</p><p><a href="${esc(link)}">Abrir no portal</a></p><p style="color:#667085;font-size:12px">Você recebe este aviso porque está na lista de e-mails dos alertas (Alertas → Tipos de alerta).</p>`,
-      });
+      const mail = renderAlertEmail({ title: input.title, detail: input.detail.slice(0, 2000), link, severity: input.severity, categoryLabel: input.categoryLabel, typeLabel: input.typeLabel, typeDescription: input.typeDescription, when: new Date() });
+      await sendEmail({ to: to[0] as string, bcc: to.slice(1), subject: mail.subject, text: mail.text, html: mail.html });
     })().catch((error) => console.error("alert_notify_email_failed", error)),
   );
 

@@ -96,7 +96,19 @@ async function notifyIfClassified(type: string | null, input: RaiseSystemAlertIn
   const whatsapp = channels.whatsapp.has(type);
   const email = channels.email.has(type);
   if (!whatsapp && !email) return;
-  const job = notifyAlertOutside({ agencyId: input.agencyId, title: input.title, detail: input.detail, href: input.href, whatsapp, email });
+  const info = SYSTEM_ALERT_TYPES.find((t) => t.id === type);
+  const job = notifyAlertOutside({
+    agencyId: input.agencyId,
+    title: input.title,
+    detail: input.detail,
+    href: input.href,
+    whatsapp,
+    email,
+    severity: input.severity,
+    categoryLabel: SYSTEM_ALERT_CATEGORY_LABEL[input.category],
+    typeLabel: info?.label,
+    typeDescription: info?.description,
+  });
   try {
     waitUntil(job);
   } catch {
