@@ -398,7 +398,7 @@ export function PublishExtrasFields({
               ))}
             </select>
             <span className="font-normal">
-              {playlistsError ? `Não consegui ler as playlists: ${playlistsError}` : "Para pôr na playlist, o YouTube do cliente precisa ter sido reconectado depois de 18/12."} A capa por imagem escolhida no campo de capa também vale para o YouTube (canal verificado por telefone).
+              {playlistsError ? `Não consegui ler as playlists: ${playlistsError}` : null}
             </span>
           </label>
         </div>

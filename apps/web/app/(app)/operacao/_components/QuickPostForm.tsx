@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
-import { ChannelSection } from "@/components/ChannelSection";
+import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
@@ -527,11 +527,12 @@ export function QuickPostForm({
                     onClick={() => togglePlatform(c.platform)}
                     aria-pressed={on}
                     title={c.active ? c.name : "Conexão com erro — reconecte no perfil do cliente"}
+                    style={on ? { backgroundColor: platformColor(c.platform), borderColor: platformColor(c.platform) } : undefined}
                     className={`flex h-10 min-w-0 max-w-full items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-50 ${
-                      on ? "border-[#101828] bg-[#101828] text-white" : "border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB]"
+                      on ? "text-white" : "border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB]"
                     }`}
                   >
-                    <Icon size={15} className="shrink-0" aria-hidden />
+                    <Icon size={15} className="shrink-0" style={on ? undefined : { color: platformColor(c.platform) }} aria-hidden />
                     <span className="shrink-0">{LABEL[c.platform]}</span>
                     <span className={`min-w-0 max-w-[140px] truncate text-xs ${on ? "text-white/70" : "text-[#98A2B3]"}`}>{c.name}</span>
                   </button>

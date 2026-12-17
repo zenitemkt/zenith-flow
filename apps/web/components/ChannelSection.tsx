@@ -5,10 +5,19 @@ export type ChannelGroup = "META" | "GOOGLE" | "YOUTUBE" | "LINKEDIN";
 
 const GROUPS: Record<ChannelGroup, { label: string; color: string; icons: typeof Instagram[] }> = {
   META: { label: "Instagram e Facebook", color: "#E1306C", icons: [Instagram, Facebook] },
-  GOOGLE: { label: "Google Meu Negócio", color: "#4285F4", icons: [MapPin] },
+  GOOGLE: { label: "Google Meu Negócio", color: "#34A853", icons: [MapPin] },
   YOUTUBE: { label: "YouTube", color: "#FF0000", icons: [Youtube] },
   LINKEDIN: { label: "LinkedIn", color: "#0A66C2", icons: [Linkedin] },
 };
+
+/** Cor de cada rede: a mesma da seção dela no formulário e do botão de marcar a rede. */
+export function platformColor(platform: string): string {
+  if (platform === "INSTAGRAM" || platform === "FACEBOOK") return GROUPS.META.color;
+  if (platform === "GOOGLE_BUSINESS") return GROUPS.GOOGLE.color;
+  if (platform === "YOUTUBE") return GROUPS.YOUTUBE.color;
+  if (platform === "LINKEDIN") return GROUPS.LINKEDIN.color;
+  return "#101828";
+}
 
 /**
  * Seção com tudo que é próprio de um canal no formulário de publicação. Cor e ícone identificam

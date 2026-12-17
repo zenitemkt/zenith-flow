@@ -37,7 +37,7 @@ import {
 import { uploadSocialMedia } from "@/lib/content-media-upload";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
 import { AiLabelToggle } from "@/components/AiLabelToggle";
-import { ChannelSection } from "@/components/ChannelSection";
+import { ChannelSection, platformColor } from "@/components/ChannelSection";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -700,13 +700,14 @@ export function SocialPublishPanel({
                   ? "Conexão com erro — reconecte no perfil do cliente"
                   : c.name
               }
+              style={on ? { backgroundColor: platformColor(c.platform), borderColor: platformColor(c.platform) } : undefined}
               className={`flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-50 ${
                 on
-                  ? "border-[#101828] bg-[#101828] text-white"
+                  ? "text-white"
                   : "border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB]"
               }`}
             >
-              <Icon size={15} aria-hidden />
+              <Icon size={15} style={on ? undefined : { color: platformColor(c.platform) }} aria-hidden />
               {LABEL[c.platform]}
               <span
                 className={`max-w-[120px] truncate text-xs ${on ? "text-white/70" : "text-[#98A2B3]"}`}
