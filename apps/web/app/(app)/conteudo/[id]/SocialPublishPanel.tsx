@@ -476,6 +476,10 @@ export function SocialPublishPanel({
       setMessage({ kind: "error", text: "Collab aceita no máximo 3 perfis." });
       return;
     }
+    if (platforms.includes("YOUTUBE") && coverAvailable && cover.mode === "image" && cover.file && cover.file.size > 2 * 1024 * 1024) {
+      setMessage({ kind: "error", text: "A capa passa de 2 MB, o limite do YouTube. Escolha uma imagem menor." });
+      return;
+    }
     if (coverAvailable && cover.mode === "image" && !cover.file) {
       setMessage({
         kind: "error",

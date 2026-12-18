@@ -52,6 +52,7 @@ interface PendingQuickPost {
 }
 
 const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin } as const;
+const YT_COVER_MAX_BYTES = 2 * 1024 * 1024;
 const addDaysYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
 /** Redes que não publicam Story nem carrossel por este sistema. */
@@ -329,6 +330,19 @@ export function QuickPostForm({
     if (full.length) return setError(`A fila de ${full.map((p) => LABEL[p]).join(" e ")} não tem horário livre nos próximos 30 dias. Cadastre mais horários no perfil do cliente ou agende manualmente.`);
     await guardSubmit(() => submitUnguarded(false, Object.fromEntries(platforms.map((p) => [p, new Date(next[p]![0]!)])) as Partial<Record<SocialPlatform, Date>>));
   }
+  /** O YouTube recusa capa acima de 2 MB: barra já na escolha do arquivo. */
+  function pickCoverFile(input: HTMLInputElement) {
+    const file = input.files?.[0] ?? null;
+    if (file && platforms.includes("YOUTUBE") && file.size > YT_COVER_MAX_BYTES) {
+      input.value = "";
+      setCoverFile(null);
+      setError(`A capa tem ${(file.size / 1024 / 1024).toFixed(1).replace(".", ",")} MB e o YouTube aceita até 2 MB. Reduza a imagem e escolha de novo.`);
+      return;
+    }
+    setError(null);
+    setCoverFile(file);
+  }
+
   async function submit(now: boolean) {
     await guardSubmit(() => submitUnguarded(now));
   }
@@ -343,6 +357,7 @@ export function QuickPostForm({
     const mediaError = quickPostMediaError({ platforms, format, files: resuming ? resuming.media.map((m) => ({ type: m.contentType })) : files });
     if (mediaError) return setError(mediaError);
     if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
+    if (platforms.includes("YOUTUBE") && coverAvailable && coverMode === "image" && coverFile && coverFile.size > YT_COVER_MAX_BYTES) return setError("A capa passa de 2 MB, o limite do YouTube. Escolha uma imagem menor.");
     if (format !== "STORY" && caption.length > CAPTION_MAX) return setError(`A legenda passa de ${CAPTION_MAX} caracteres.`);
     if (individualCaptions) {
       const tooLong = captionGroups.find((g) => captionOfGroup(g).length > CAPTION_MAX);
@@ -866,7 +881,7 @@ export function QuickPostForm({
                 )}
                 {coverMode === "image" && (
                   <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCoverFile(e.currentTarget)} className="text-xs" />
                     {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
                   </label>
                 )}
@@ -961,8 +976,8 @@ export function QuickPostForm({
                 </div>
                 {coverMode === "image" ? (
                   <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
-                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes. Escolha um arquivo só se quiser trocar." : "Vídeo horizontal: imagem 16:9 (1280×720). Shorts: 9:16 (1080×1920). Até 2 MB. Exige canal verificado por telefone."}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCoverFile(e.currentTarget)} className="text-xs" />
+                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes. Escolha um arquivo só se quiser trocar." : "Vídeo horizontal: imagem 16:9 (1280×720). Shorts: 9:16 (1080×1920). Até 2 MB (arquivo maior é recusado aqui). Exige canal verificado por telefone."}
                   </label>
                 ) : (
                   <p className="mt-2 text-xs text-[#667085]">O YouTube escolhe um quadro do vídeo.</p>
