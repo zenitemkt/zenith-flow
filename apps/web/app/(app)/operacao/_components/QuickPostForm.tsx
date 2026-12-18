@@ -948,42 +948,28 @@ export function QuickPostForm({
             </label>
             {!platforms.includes("INSTAGRAM") && coverAvailable && (
               <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
+                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (YouTube)</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([value, label]) => (
-                    <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
-                      {label}
-                    </button>
-                  ))}
+                  {([["auto", "Automática"], ["image", "Enviar imagem"]] as const).map(([value, label]) => {
+                    const on = value === "image" ? coverMode === "image" : coverMode !== "image";
+                    return (
+                      <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${on ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
-                {coverMode === "frame" && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    {previewMedia[0]?.isVideo && (
-                      // eslint-disable-next-line jsx-a11y/media-has-caption
-                      <video
-                        src={previewMedia[0].url}
-                        muted
-                        className="max-h-48 rounded-lg bg-black"
-                        ref={(el) => {
-                          if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
-                        }}
-                        onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
-                      />
-                    )}
-                    <label className="flex items-center gap-2 text-xs text-[#344054]">
-                      <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
-                      <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
-                    </label>
-                  </div>
-                )}
-                {coverMode === "image" && (
+                {coverMode === "image" ? (
                   <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
                     <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} className="text-xs" />
-                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
+                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes. Escolha um arquivo só se quiser trocar." : "Vídeo horizontal: imagem 16:9 (1280×720). Shorts: 9:16 (1080×1920). Até 2 MB. Exige canal verificado por telefone."}
                   </label>
+                ) : (
+                  <p className="mt-2 text-xs text-[#667085]">O YouTube escolhe um quadro do vídeo.</p>
                 )}
               </div>
             )}
+            {!coverAvailable && format !== "STORY" && !(mediaCount === 1 && mediaIsVideo) && <p className="text-xs text-[#667085]">A escolha da capa aparece aqui depois de anexar o vídeo.</p>}
             {platforms.includes("INSTAGRAM") && coverAvailable && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook (no YouTube só vale a capa por imagem).</p>}
             <PublishExtrasFields
           only="YOUTUBE"
