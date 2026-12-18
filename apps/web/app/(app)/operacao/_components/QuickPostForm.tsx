@@ -20,6 +20,7 @@ import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicke
 import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
+import { buildRepeatDates, STORY_REPEAT_MAX, STORY_REPEAT_MAX_DAYS } from "@/lib/story-repeat";
 
 /** Cliente com Instagram/Facebook conectado — só esses aparecem na publicação direta. */
 export interface QuickPostClient {
@@ -51,6 +52,7 @@ interface PendingQuickPost {
 }
 
 const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin } as const;
+const addDaysYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
 /** Redes que não publicam Story nem carrossel por este sistema. */
 const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "GOOGLE_BUSINESS"];
@@ -166,6 +168,11 @@ export function QuickPostForm({
   const [googleCallToAction, setGoogleCallToAction] = useState("");
   const [googleCallToActionUrl, setGoogleCallToActionUrl] = useState("");
   const [date, setDate] = useState(startDate);
+  // Story recorrente: mesmo Story em vários dias (todo dia por N dias ou dias fixos da semana).
+  const [repeatMode, setRepeatMode] = useState<"none" | "daily" | "weekly">("none");
+  const [repeatDays, setRepeatDays] = useState("7");
+  const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>([]);
+  const [repeatUntil, setRepeatUntil] = useState("");
   const [time, setTime] = useState(() => defaultTimeFor(startDate, preset));
   /** Horário próprio de cada rede (mesma data); a rede que não está aqui usa `time`. */
   const [overrides, setOverrides] = useState<Partial<Record<SocialPlatform, string>>>({});
@@ -360,7 +367,7 @@ export function QuickPostForm({
       ? `Adicionar à fila de ${client.name}? ${platforms.map((p) => `${LABEL[p]} vai para ${formatSlot(byPlatform[p]!.toISOString())}`).join("; ")}.`
       : now
       ? `Publicar agora no ${networks} de ${client.name}? Vai ao ar imediatamente.`
-      : `Agendar para ${date.split("-").reverse().join("/")} — ${platforms.map((p) => `${LABEL[p]} às ${timeOf(p)}`).join(" e ")} (${client.name})?`;
+      : `Agendar para ${date.split("-").reverse().join("/")} — ${platforms.map((p) => `${LABEL[p]} às ${timeOf(p)}`).join(" e ")} (${client.name})?${repeating ? ` O Story repete em ${repeatDates.length} dias, até ${repeatDates.at(-1)!.split("-").reverse().slice(0, 2).join("/")}.` : ""}`;
     if (!await confirmDialog(question)) return;
 
     setBusy(queue ? "queue" : now ? "now" : "schedule");
@@ -374,6 +381,7 @@ export function QuickPostForm({
       googleCallToAction: platforms.includes("GOOGLE_BUSINESS") ? googleCallToAction || null : null,
       googleCallToActionUrl: platforms.includes("GOOGLE_BUSINESS") && googleCallToAction !== "CALL" ? googleCallToActionUrl || null : null,
       youtubeTitle: platforms.includes("YOUTUBE") ? youtubeTitle.trim() : null,
+      repeatDates: !now && !queue && repeating ? repeatDates.slice(1) : undefined,
     };
     let contentId: string | null = resuming?.contentId ?? null;
     let scheduled = false;
@@ -521,6 +529,12 @@ export function QuickPostForm({
   const hasVideo = files.some((f) => isVideoType(f.type));
   const canNow = instant || date === todaySP();
   const disabled = !client || platforms.length === 0;
+  const repeatUntilValue = repeatUntil || addDaysYmd(date, 27);
+  const repeatDates =
+    !instant && format === "STORY" && repeatMode !== "none"
+      ? buildRepeatDates(date, repeatMode === "daily" ? { mode: "daily", days: Number(repeatDays) || 1 } : { mode: "weekly", weekdays: repeatWeekdays, until: repeatUntilValue })
+      : [date];
+  const repeating = repeatDates.length > 1;
 
   return (
     <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
@@ -1038,6 +1052,58 @@ export function QuickPostForm({
                 onChange={(p, value) => setOverrides((prev) => ({ ...prev, [p]: value }))}
                 labelClass={FIELD_LABEL}
               />
+            )}
+          </div>
+        )}
+
+        {!instant && format === "STORY" && (
+          <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+            <span className={FIELD_LABEL}>Repetir este Story</span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {([["none", "Não repetir"], ["daily", "Todos os dias"], ["weekly", "Dias fixos da semana"]] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={repeatMode === value}
+                  onClick={() => setRepeatMode(value)}
+                  className={`h-9 rounded-lg border px-3 text-sm font-medium ${repeatMode === value ? "border-[#FF2B00] bg-[#FFF1EC] text-[#C2410C]" : "border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F2F4F7]"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {repeatMode === "daily" && (
+              <label className="mt-3 flex items-center gap-2 text-sm text-[#344054]">
+                Por
+                <input type="number" min={2} max={STORY_REPEAT_MAX} value={repeatDays} onChange={(e) => setRepeatDays(e.target.value)} className="h-9 w-20 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FF2B00]" />
+                dias seguidos, a partir da data escolhida
+              </label>
+            )}
+            {repeatMode === "weekly" && (
+              <div className="mt-3 flex flex-col gap-2">
+                <div className="flex flex-wrap gap-1">
+                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((label, i) => {
+                    const on = repeatWeekdays.includes(i);
+                    return (
+                      <button key={i} type="button" aria-pressed={on} onClick={() => setRepeatWeekdays((prev) => (on ? prev.filter((d) => d !== i) : [...prev, i]))} className={`h-8 rounded-md border px-2 text-xs font-medium ${on ? "border-[#FF2B00] bg-[#FF2B00] text-white" : "border-[#D0D5DD] bg-white text-[#344054]"}`}>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <label className="flex items-center gap-2 text-sm text-[#344054]">
+                  Até
+                  <input type="date" value={repeatUntilValue} min={date} max={addDaysYmd(date, STORY_REPEAT_MAX_DAYS)} onChange={(e) => setRepeatUntil(e.target.value)} className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FF2B00]" />
+                </label>
+              </div>
+            )}
+            {repeatMode !== "none" && (
+              <p className="mt-2 text-xs text-[#667085]">
+                {repeating
+                  ? `${repeatDates.length} publicações, no mesmo horário de cada rede: ${repeatDates.map((d) => d.split("-").reverse().slice(0, 2).join("/")).join(", ")}.`
+                  : repeatMode === "weekly" ? "Escolha os dias da semana." : "Informe 2 dias ou mais."}
+                {" "}Máximo de {STORY_REPEAT_MAX} publicações em até {STORY_REPEAT_MAX_DAYS} dias.
+              </p>
             )}
           </div>
         )}

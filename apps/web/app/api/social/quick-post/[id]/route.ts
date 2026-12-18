@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { parseExtraDates, shiftToDate } from "@/lib/story-repeat";
 import { applyExtras, ExtrasError } from "@/lib/social-post-extras";
 import { applyFirstComment } from "@/lib/social-first-comment";
-import { prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/db";
+import { Prisma, prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { ScheduleError, parsePublishAtByPlatform, scheduleContentPosts } from "@/lib/social-scheduling";
@@ -138,7 +139,42 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (igPost) await createPendingPostRule({ agencyId: item.agencyId, clientId: igPost.clientId, socialPostId: igPost.id, caption: igPost.caption ?? caption, miniChat });
   }
 
-  if (!now) return NextResponse.json({ ok: true, scheduled: ids.length }, { status: 201 });
+  // Story recorrente: o mesmo Story nas datas extras, na mesma hora de cada rede.
+  let repeated = 0;
+  if (!now && format === "STORY") {
+    const base = new Date(publishAt.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+    const extraDates = parseExtraDates(body?.repeatDates, base);
+    if (extraDates.length) {
+      const posts = await prisma.socialPost.findMany({ where: { id: { in: ids } } });
+      const copies = posts.flatMap((p) =>
+        extraDates.map((d) => ({
+          agencyId: p.agencyId,
+          clientId: p.clientId,
+          contentItemId: p.contentItemId,
+          versionId: p.versionId,
+          connectionId: p.connectionId,
+          googleBusinessLocationId: p.googleBusinessLocationId,
+          platform: p.platform,
+          format: p.format,
+          caption: p.caption,
+          title: p.title,
+          aiGenerated: p.aiGenerated,
+          firstComment: p.firstComment,
+          extras: p.extras === null ? Prisma.DbNull : (p.extras as Prisma.InputJsonValue),
+          collaborators: p.collaborators,
+          coverOffsetMs: p.coverOffsetMs,
+          coverKey: p.coverKey,
+          autoScheduled: p.autoScheduled,
+          createdByUserId: p.createdByUserId,
+          publishAt: shiftToDate(p.publishAt, base, d),
+          status: "SCHEDULED" as const,
+        })),
+      );
+      repeated = (await prisma.socialPost.createMany({ data: copies })).count;
+    }
+  }
+
+  if (!now) return NextResponse.json({ ok: true, scheduled: ids.length + repeated }, { status: 201 });
   return NextResponse.json({ ok: true, outcomes: await publishPostsNow(ids, 240_000) });
 }
 
