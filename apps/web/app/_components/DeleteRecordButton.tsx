@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@zenite-mkt/ui";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
@@ -19,6 +19,7 @@ export function DeleteRecordButton({ endpoint, recordName, entityLabel, warning,
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   async function confirmDelete() {
     setLoading(true);
@@ -31,18 +32,27 @@ export function DeleteRecordButton({ endpoint, recordName, entityLabel, warning,
       return;
     }
     setOpen(false);
-    if (redirectTo) router.replace(redirectTo);
-    else router.refresh();
+    // Aberto como cartão por cima do quadro (rota interceptada): um replace
+    // não fecha o cartão. Volta para a tela de baixo e recarrega os dados.
+    if (redirectTo && triggerRef.current?.closest(".zenite-modal")) {
+      window.addEventListener("popstate", () => router.refresh(), { once: true });
+      router.back();
+      return;
+    }
+    if (redirectTo) {
+      router.replace(redirectTo);
+      router.refresh();
+    } else router.refresh();
   }
 
   return (
     <>
       {variant === "icon" ? (
-        <button type="button" onClick={() => setOpen(true)} aria-label={`Excluir ${entityLabel.toLowerCase()} ${recordName}`} title={`Excluir ${entityLabel.toLowerCase()}`} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#D92D20] hover:bg-[#FEF3F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] focus-visible:ring-offset-2">
+        <button ref={triggerRef} type="button" onClick={() => setOpen(true)} aria-label={`Excluir ${entityLabel.toLowerCase()} ${recordName}`} title={`Excluir ${entityLabel.toLowerCase()}`} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#D92D20] hover:bg-[#FEF3F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] focus-visible:ring-offset-2">
           <Trash2 size={16} aria-hidden />
         </button>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#FDA29B] px-3 text-sm font-semibold text-[#B42318] hover:bg-[#FEF3F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] focus-visible:ring-offset-2">
+        <button ref={triggerRef} type="button" onClick={() => setOpen(true)} className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#FDA29B] px-3 text-sm font-semibold text-[#B42318] hover:bg-[#FEF3F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D92D20] focus-visible:ring-offset-2">
           <Trash2 size={15} aria-hidden /> Excluir {entityLabel.toLowerCase()}
         </button>
       )}
