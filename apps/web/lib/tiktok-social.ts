@@ -60,13 +60,16 @@ export const refreshTikTokToken = (refreshToken: string) => tokenRequest({ grant
 export async function tiktokApi<T>(token: string, path: string, init: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: init.method ?? "GET",
-    headers: { authorization: `Bearer ${token}`, ...(init.body !== undefined ? { "content-type": "application/json; charset=UTF-8" } : {}) },
+    headers: { authorization: `Bearer ${token}`, ...(init.method === "POST" ? { "content-type": "application/json; charset=UTF-8" } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
   const json = (await res.json().catch(() => null)) as { data?: T; error?: { code?: string; message?: string } } | null;
   const code = json?.error?.code;
-  if (!res.ok || (code && code !== "ok")) throw new TikTokApiError(json?.error?.message || `TikTok respondeu ${res.status}`, code);
+  if (!res.ok || (code && code !== "ok")) {
+    console.error("[tiktok]", path, res.status, JSON.stringify(json?.error ?? null));
+    throw new TikTokApiError(`${json?.error?.message || `TikTok respondeu ${res.status}`}${code ? ` (${code})` : ""}`, code);
+  }
   return json!.data as T;
 }
 
@@ -167,7 +170,7 @@ export async function fetchTikTokCreatorInfo(token: string): Promise<TikTokCreat
     duet_disabled?: boolean;
     stitch_disabled?: boolean;
     max_video_post_duration_sec?: number;
-  }>(token, "/post/publish/creator_info/query/", { method: "POST", body: {} });
+  }>(token, "/post/publish/creator_info/query/", { method: "POST" });
   return {
     nickname: d.creator_nickname || d.creator_username || "TikTok",
     username: d.creator_username ?? "",
