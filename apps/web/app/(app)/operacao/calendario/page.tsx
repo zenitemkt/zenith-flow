@@ -21,6 +21,14 @@ interface PageProps {
   searchParams: { month?: string; clientId?: string };
 }
 
+/** Formato da publicação no Calendário (nome aproximado por rede, só para dar noção). */
+function postFormatLabel(platform: string, format: string, mediaCount: number): string {
+  if (format === "STORY") return "Story";
+  if (format === "REEL") return platform === "YOUTUBE" ? "Shorts" : "Reels";
+  if (platform === "YOUTUBE") return "Vídeo";
+  return mediaCount > 1 ? "Carrossel" : "Feed";
+}
+
 export default async function CalendarioPage({ searchParams }: PageProps) {
   const { session, membership } = await requireSessionAndMembership();
   if (!session || !membership) {
@@ -70,9 +78,11 @@ export default async function CalendarioPage({ searchParams }: PageProps) {
       select: {
         id: true,
         platform: true,
+        format: true,
         status: true,
         publishAt: true,
         contentItemId: true,
+        version: { select: { _count: { select: { media: true } } } },
         contentItem: { select: { title: true } },
         client: { select: { name: true } },
       },
@@ -87,6 +97,7 @@ export default async function CalendarioPage({ searchParams }: PageProps) {
     title: p.contentItem?.title ?? "Publicação",
     clientName: p.client.name,
     platform: p.platform,
+    formatLabel: postFormatLabel(p.platform, p.format, p.version?._count.media ?? 0),
     status: p.status,
     publishAtISO: p.publishAt.toISOString(),
     // Mais de 5 min além do horário e ainda "agendado": o agendador não passou por ele.

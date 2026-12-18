@@ -37,6 +37,8 @@ export interface CalendarSocialPost {
   title: string;
   clientName: string;
   platform: "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "YOUTUBE" | "GOOGLE_BUSINESS";
+  /** Feed, Carrossel, Reels, Shorts, Vídeo ou Story. */
+  formatLabel: string;
   status: "SCHEDULED" | "PUBLISHING" | "PROCESSING" | "PUBLISHED" | "FAILED" | "CANCELED";
   publishAtISO: string;
   /** Agendado cujo horário já passou e ainda não saiu (agendador atrasado ou parado). */
@@ -304,11 +306,12 @@ export function InteractiveContentCalendar({
                                 <>
                                   <span className="shrink-0 font-semibold tabular-nums">{post.time}</span>
                                   <PostIcon className="h-3 w-3 shrink-0" aria-hidden />
+                                  <span className="shrink-0 rounded border border-current px-1 text-[9px] font-semibold uppercase leading-[13px] tracking-wide opacity-75">{post.formatLabel}</span>
                                   <span className="truncate">{post.title}</span>
                                 </>
                               );
-                              const platformLabel = post.platform === "INSTAGRAM" ? "Instagram" : post.platform === "FACEBOOK" ? "Facebook" : "Google";
-                              const title = `${post.time} · ${platformLabel} · ${post.title} · ${post.clientName} · ${post.late ? "atrasado — ainda não saiu" : POST_STATUS_LABEL[post.status]}`;
+                              const platformLabel = post.platform === "INSTAGRAM" ? "Instagram" : post.platform === "FACEBOOK" ? "Facebook" : post.platform === "LINKEDIN" ? "LinkedIn" : post.platform === "YOUTUBE" ? "YouTube" : "Google";
+                              const title = `${post.time} · ${platformLabel} · ${post.formatLabel} · ${post.title} · ${post.clientName} · ${post.late ? "atrasado — ainda não saiu" : POST_STATUS_LABEL[post.status]}`;
                               return post.contentItemId ? (
                                 <Link key={post.id} href={`/conteudo/${post.contentItemId}`} className={className} title={title}>
                                   {content}
