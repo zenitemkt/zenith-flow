@@ -281,7 +281,7 @@ export function readTikTokMediaProxy(u: string | null, s: string | null): string
   return expected.length === got.length && timingSafeEqual(expected, got) ? url : null;
 }
 
-/** Publica fotos (1 a 35, JPG ou WEBP). Devolve o publish_id; acompanhar com fetchTikTokPublishStatus. */
+/** Publica fotos (1 a 35; PNG vira JPG no repasse). Devolve o publish_id; acompanhar com fetchTikTokPublishStatus. */
 export async function publishTikTokPhotos(input: { token: string; imageUrls: string[]; caption: string; settings: TikTokPostSettings }): Promise<string> {
   const s = input.settings;
   const init = await tiktokApi<{ publish_id: string }>(input.token, "/post/publish/content/init/", {

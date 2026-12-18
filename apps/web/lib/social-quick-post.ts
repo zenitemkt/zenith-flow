@@ -54,7 +54,6 @@ export function quickPostMediaError(input: {
   if (input.platforms.includes("TIKTOK") && count === 0) return "O TikTok precisa de um vídeo ou de fotos.";
   if (input.platforms.includes("TIKTOK") && hasVideo && count !== 1) return "O TikTok não mistura vídeo com fotos: envie um vídeo ou só fotos.";
   if (input.platforms.includes("TIKTOK") && count > 35) return "O TikTok aceita no máximo 35 fotos.";
-  if (input.platforms.includes("TIKTOK") && !hasVideo && input.files.some((f) => !/^image\/(jpeg|webp)$/.test(f.type))) return "Fotos no TikTok precisam ser JPG ou WEBP (PNG não é aceito).";
   if (input.platforms.includes("TIKTOK") && input.format === "STORY") return "O TikTok não publica Stories pela API. Use Feed ou Reels.";
   if (input.platforms.includes("LINKEDIN") && input.format === "STORY") return "O LinkedIn não tem Stories. Desmarque o LinkedIn ou use Post.";
   if (input.platforms.includes("LINKEDIN") && count > 1 && hasVideo) return "O carrossel do LinkedIn vira um PDF e só aceita imagens (JPG ou PNG), sem vídeo.";
