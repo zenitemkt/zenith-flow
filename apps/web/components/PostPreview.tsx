@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bookmark, ChevronLeft, ChevronRight, Heart, MapPin, MessageCircle, MoreHorizontal, Send, Share2, ThumbsUp } from "lucide-react";
 import type { SocialPlatform, SocialPostFormat } from "@zenite-mkt/db";
 
@@ -282,8 +282,47 @@ function LinkedInPost({ profile, media, caption, whenLabel, comment }: { profile
   );
 }
 
-function YouTubeCard({ profile, media, title, caption }: { profile: PreviewProfile; media: PreviewMedia[]; title: string; caption: string }) {
+/** Vídeo em pé (altura maior que a largura): no YouTube vira Shorts. */
+function useIsVertical(item: PreviewMedia | undefined): boolean {
+  const [vertical, setVertical] = useState(false);
+  const url = item?.isVideo ? item.url : null;
+  useEffect(() => {
+    setVertical(false);
+    if (!url) return;
+    const probe = document.createElement("video");
+    probe.preload = "metadata";
+    probe.muted = true;
+    probe.onloadedmetadata = () => setVertical(probe.videoHeight > probe.videoWidth);
+    probe.src = url;
+    return () => {
+      probe.onloadedmetadata = null;
+      probe.removeAttribute("src");
+      probe.load();
+    };
+  }, [url]);
+  return vertical;
+}
+
+function YouTubeCard({ profile, media, title, caption, format }: { profile: PreviewProfile; media: PreviewMedia[]; title: string; caption: string; format: SocialPostFormat }) {
   const first = media[0];
+  const vertical = useIsVertical(first);
+  if (first && (format === "REEL" || vertical)) {
+    // Shorts: tela cheia em 9:16, título e canal por cima do vídeo.
+    return (
+      <div className="relative mx-auto w-full max-w-[260px] overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: "9 / 16" }}>
+        <Media item={first} className="absolute inset-0 h-full w-full object-cover" />
+        <span className="absolute left-3 top-3 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">Shorts</span>
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-10">
+          <div className="flex items-center gap-2">
+            <Avatar profile={profile} size={24} />
+            <span className="truncate text-[12px] font-semibold text-white">{profile.username ? `@${profile.username}` : profile.name}</span>
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-black">Inscrever-se</span>
+          </div>
+          <p className="mt-1.5 line-clamp-2 text-[12px] leading-4 text-white">{title || "Sem título"}</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
       <div className="relative w-full bg-black" style={{ aspectRatio: "16 / 9" }}>
@@ -377,6 +416,8 @@ export function PostPreview({
   const text = format === "STORY" ? "" : captionByPlatform?.[platform] ?? caption;
   const comment = format !== "STORY" && (platform === "INSTAGRAM" || platform === "FACEBOOK" || platform === "LINKEDIN") ? firstComment?.trim() || "" : "";
   const warnings = previewWarnings({ platform, format, caption: text, media, title: youtubeTitle });
+  // No YouTube só vale a capa por imagem (o quadro do vídeo o YouTube escolhe sozinho).
+  const ytMedia = media.length >= 1 && media[0]!.isVideo && igCover?.imageUrl ? [{ ...media[0]!, poster: igCover.imageUrl }] : media.slice(0, 1);
   const igMedia = igCover && format !== "STORY" && media.length === 1 && media[0]!.isVideo ? [{ ...media[0]!, poster: igCover.imageUrl, startAt: igCover.seconds }] : media;
 
   return (
@@ -406,7 +447,7 @@ export function PostPreview({
       {platform === "FACEBOOK" && format !== "STORY" && <FacebookPost profile={profile} media={media} caption={text} whenLabel={whenLabel} />}
       {platform === "GOOGLE_BUSINESS" && <GooglePost profile={profile} media={media.slice(0, 1)} caption={text} />}
       {platform === "LINKEDIN" && <LinkedInPost profile={profile} media={media} caption={text} whenLabel={whenLabel} comment={comment} />}
-      {platform === "YOUTUBE" && <YouTubeCard profile={profile} media={media.slice(0, 1)} title={youtubeTitle ?? ""} caption={text} />}
+      {platform === "YOUTUBE" && <YouTubeCard profile={profile} media={ytMedia} title={youtubeTitle ?? ""} caption={text} format={format} />}
       {comment && (platform === "INSTAGRAM" || platform === "FACEBOOK") && format !== "STORY" && (
         <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
           <p className="px-3 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[#98A2B3]">Primeiro comentário</p>
