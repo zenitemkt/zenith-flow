@@ -68,6 +68,9 @@ export async function tiktokApi<T>(token: string, path: string, init: { method?:
   const code = json?.error?.code;
   if (!res.ok || (code && code !== "ok")) {
     console.error("[tiktok]", path, res.status, JSON.stringify(json?.error ?? null));
+    if (code === "unaudited_client_can_only_post_to_private_accounts") {
+      throw new TikTokApiError("enquanto o app não é aprovado pelo TikTok, a conta precisa estar como privada no app do TikTok (Configurações > Privacidade > Conta privada).", code);
+    }
     throw new TikTokApiError(`${json?.error?.message || `TikTok respondeu ${res.status}`}${code ? ` (${code})` : ""}`, code);
   }
   return json!.data as T;
