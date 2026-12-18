@@ -94,9 +94,12 @@ function Carousel({
   emptyText,
   index,
   onIndex,
+  guide,
 }: {
   media: PreviewMedia[];
   ratio: string;
+  /** Mostrar o corte da grade do perfil (largura/altura do quadro). */
+  guide?: number;
   emptyText: string;
   index: number;
   onIndex: (index: number) => void;
@@ -110,6 +113,7 @@ function Carousel({
       ) : (
         <>
           <Media item={media[current]!} className="h-full w-full object-cover" />
+          {guide && current === 0 ? <GridGuide ratio={guide} /> : null}
           {media.length > 1 && (
             <>
               <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">
@@ -133,7 +137,53 @@ function Carousel({
   );
 }
 
-function InstagramFeed({ profile, media, caption }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string }) {
+/**
+ * Corte da grade do perfil do Instagram (miniaturas em 3:4): escurece o que some na grade
+ * e marca a área segura com linha tracejada. `ratio` = largura/altura do quadro do post.
+ */
+function GridGuide({ ratio }: { ratio: number }) {
+  const target = 3 / 4;
+  const sides = ratio > target; // quadro mais largo que 3:4 corta nas laterais
+  const keep = sides ? target / ratio : ratio / target;
+  const cut = `${((1 - keep) / 2) * 100}%`;
+  const band = "pointer-events-none absolute bg-black/45";
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      {sides ? (
+        <>
+          <div className={`${band} inset-y-0 left-0`} style={{ width: cut }} />
+          <div className={`${band} inset-y-0 right-0`} style={{ width: cut }} />
+          <div className="absolute inset-y-0 border-x-2 border-dashed border-white/90" style={{ left: cut, right: cut }} />
+        </>
+      ) : (
+        <>
+          <div className={`${band} inset-x-0 top-0`} style={{ height: cut }} />
+          <div className={`${band} inset-x-0 bottom-0`} style={{ height: cut }} />
+          <div className="absolute inset-x-0 border-y-2 border-dashed border-white/90" style={{ top: cut, bottom: cut }} />
+        </>
+      )}
+      <span className="absolute left-1/2 top-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">Área da grade (3:4)</span>
+    </div>
+  );
+}
+
+/** Miniatura do post na grade do perfil: 3 colunas, 3:4, o post novo entra primeiro. */
+function ProfileGridMock({ item }: { item: PreviewMedia | undefined }) {
+  return (
+    <div className="rounded-xl border border-[#E4E7EC] bg-white p-2">
+      <p className="mb-1.5 text-[11px] font-semibold text-[#344054]">Como fica na grade do perfil</p>
+      <div className="grid grid-cols-3 gap-0.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="relative overflow-hidden bg-[#E4E7EC]" style={{ aspectRatio: "3 / 4" }}>
+            {i === 0 && item ? <Media item={item} className="absolute inset-0 h-full w-full object-cover" /> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InstagramFeed({ profile, media, caption, guide }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; guide: boolean }) {
   const handle = profile.username || profile.name;
   const [index, setIndex] = useState(0);
   const current = Math.min(index, Math.max(media.length - 1, 0));
@@ -144,7 +194,7 @@ function InstagramFeed({ profile, media, caption }: { profile: PreviewProfile; m
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#101828]">{handle}</span>
         <MoreHorizontal size={16} className="text-[#101828]" aria-hidden />
       </div>
-      <Carousel media={media} ratio="4 / 5" emptyText="Anexe a arte para ver como fica" index={current} onIndex={setIndex} />
+      <Carousel media={media} ratio="4 / 5" emptyText="Anexe a arte para ver como fica" index={current} onIndex={setIndex} guide={guide ? 4 / 5 : undefined} />
       <div className="relative flex items-center gap-3.5 px-3 pb-1 pt-3 text-[#101828]">
         <Heart size={22} aria-hidden />
         <MessageCircle size={22} aria-hidden />
@@ -165,7 +215,7 @@ function InstagramFeed({ profile, media, caption }: { profile: PreviewProfile; m
   );
 }
 
-function VerticalFrame({ profile, media, caption, story }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; story: boolean }) {
+function VerticalFrame({ profile, media, caption, story, guide }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; story: boolean; guide?: boolean }) {
   const handle = profile.username || profile.name;
   const first = media[0];
   return (
@@ -189,6 +239,7 @@ function VerticalFrame({ profile, media, caption, story }: { profile: PreviewPro
           </div>
         )}
       </div>
+      {guide && first ? <GridGuide ratio={9 / 16} /> : null}
       {!story && (
         <div className="absolute bottom-24 right-2.5 flex flex-col items-center gap-4 text-white">
           <Heart size={20} aria-hidden />
@@ -410,6 +461,7 @@ export function PostPreview({
 }) {
   const networks: SocialPlatform[] = platforms.filter((p) => p in NETWORK_LABEL);
   const [picked, setPicked] = useState<SocialPlatform | null>(null);
+  const [gridGuide, setGridGuide] = useState(true);
   if (networks.length === 0) return null;
   const platform = picked && networks.includes(picked) ? picked : networks[0]!;
   const profile = profiles[platform] ?? { name: "Seu perfil" };
@@ -441,8 +493,17 @@ export function PostPreview({
         )}
       </div>
 
-      {platform === "INSTAGRAM" && format === "FEED" && <InstagramFeed profile={profile} media={igMedia} caption={text} />}
-      {platform === "INSTAGRAM" && format !== "FEED" && <VerticalFrame profile={profile} media={igMedia} caption={text} story={format === "STORY"} />}
+      {platform === "INSTAGRAM" && format === "FEED" && <InstagramFeed profile={profile} media={igMedia} caption={text} guide={gridGuide} />}
+      {platform === "INSTAGRAM" && format !== "FEED" && <VerticalFrame profile={profile} media={igMedia} caption={text} story={format === "STORY"} guide={gridGuide && format === "REEL"} />}
+      {platform === "INSTAGRAM" && format !== "STORY" && igMedia.length > 0 && (
+        <>
+          <label className="flex items-center gap-2 text-[11px] text-[#667085]">
+            <input type="checkbox" checked={gridGuide} onChange={(e) => setGridGuide(e.target.checked)} className="accent-[#FF2B00]" />
+            Mostrar corte da grade do perfil. Textos, logo e rostos da capa devem ficar dentro da área tracejada.
+          </label>
+          <ProfileGridMock item={igMedia[0]} />
+        </>
+      )}
       {platform === "FACEBOOK" && format === "STORY" && <VerticalFrame profile={profile} media={media} caption="" story />}
       {platform === "FACEBOOK" && format !== "STORY" && <FacebookPost profile={profile} media={media} caption={text} whenLabel={whenLabel} />}
       {platform === "GOOGLE_BUSINESS" && <GooglePost profile={profile} media={media.slice(0, 1)} caption={text} />}
