@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -36,7 +37,7 @@ export interface CalendarSocialPost {
   contentItemId: string | null;
   title: string;
   clientName: string;
-  platform: "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "YOUTUBE" | "GOOGLE_BUSINESS";
+  platform: "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "YOUTUBE" | "GOOGLE_BUSINESS" | "TIKTOK";
   /** Feed, Carrossel, Reels, Shorts, Vídeo ou Story. */
   formatLabel: string;
   status: "SCHEDULED" | "PUBLISHING" | "PROCESSING" | "PUBLISHED" | "FAILED" | "CANCELED";
@@ -298,7 +299,7 @@ export function InteractiveContentCalendar({
                               );
                             })}
                             {dayPosts.map((post) => {
-                              const PostIcon = post.platform === "INSTAGRAM" ? Instagram : post.platform === "FACEBOOK" ? Facebook : post.platform === "LINKEDIN" ? Linkedin : post.platform === "YOUTUBE" ? Youtube : MapPin;
+                              const PostIcon = post.platform === "INSTAGRAM" ? Instagram : post.platform === "FACEBOOK" ? Facebook : post.platform === "LINKEDIN" ? Linkedin : post.platform === "YOUTUBE" ? Youtube : post.platform === "TIKTOK" ? TikTokIcon : MapPin;
                               const className = `flex items-center gap-1 truncate rounded border px-1.5 py-1 text-[11px] font-medium ${
                                 post.late ? "border-[#F79009]/40 bg-[#FEF3C7] text-[#92600A]" : POST_STATUS_CLASS[post.status]
                               }`;
@@ -310,7 +311,7 @@ export function InteractiveContentCalendar({
                                   <span className="truncate">{post.title}</span>
                                 </>
                               );
-                              const platformLabel = post.platform === "INSTAGRAM" ? "Instagram" : post.platform === "FACEBOOK" ? "Facebook" : post.platform === "LINKEDIN" ? "LinkedIn" : post.platform === "YOUTUBE" ? "YouTube" : "Google";
+                              const platformLabel = post.platform === "INSTAGRAM" ? "Instagram" : post.platform === "FACEBOOK" ? "Facebook" : post.platform === "LINKEDIN" ? "LinkedIn" : post.platform === "YOUTUBE" ? "YouTube" : post.platform === "TIKTOK" ? "TikTok" : "Google";
                               const title = `${post.time} · ${platformLabel} · ${post.formatLabel} · ${post.title} · ${post.clientName} · ${post.late ? "atrasado — ainda não saiu" : POST_STATUS_LABEL[post.status]}`;
                               return post.contentItemId ? (
                                 <Link key={post.id} href={`/conteudo/${post.contentItemId}`} className={className} title={title}>

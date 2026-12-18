@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, extrasToState, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useRef, useState } from "react";
 import { registerUnsavedGuard } from "@/lib/unsaved-guard";
@@ -77,6 +78,7 @@ const ICON = {
   LINKEDIN: Linkedin,
   YOUTUBE: Youtube,
   GOOGLE_BUSINESS: Send,
+  TIKTOK: TikTokIcon,
 } as const;
 const LABEL: Record<SocialPlatform, string> = {
   INSTAGRAM: "Instagram",
@@ -84,6 +86,7 @@ const LABEL: Record<SocialPlatform, string> = {
   LINKEDIN: "LinkedIn",
   YOUTUBE: "YouTube",
   GOOGLE_BUSINESS: "Google",
+  TIKTOK: "TikTok",
 };
 /** Redes sem Stories. */
 const NO_STORY_PLATFORMS: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];

@@ -12,8 +12,8 @@ import { githubPutFile } from "./github-content";
  *  3. a tela consulta o pedido até ficar pronto e põe o texto nos campos. Nada é publicado sozinho.
  */
 
-export type CaptionGroup = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS";
-export const CAPTION_GROUPS: CaptionGroup[] = ["META", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
+export type CaptionGroup = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS" | "TIKTOK";
+export const CAPTION_GROUPS: CaptionGroup[] = ["META", "TIKTOK", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
 
 export type CaptionInput = {
   clientName: string;
@@ -35,8 +35,8 @@ export type CaptionInput = {
 export type CaptionResult = { captions: Partial<Record<CaptionGroup, string>>; youtubeTitles: string[] };
 
 /** O formulário aceita no máximo 2.200 caracteres por legenda; o Google, 1.500. */
-export const CAPTION_LIMIT: Record<CaptionGroup, number> = { META: 2200, YOUTUBE: 2200, LINKEDIN: 2200, GOOGLE_BUSINESS: 1500 };
-const MAX_HASHTAGS: Record<CaptionGroup, number> = { META: 5, YOUTUBE: 3, LINKEDIN: 5, GOOGLE_BUSINESS: 0 };
+export const CAPTION_LIMIT: Record<CaptionGroup, number> = { META: 2200, TIKTOK: 2200, YOUTUBE: 2200, LINKEDIN: 2200, GOOGLE_BUSINESS: 1500 };
+const MAX_HASHTAGS: Record<CaptionGroup, number> = { META: 5, TIKTOK: 5, YOUTUBE: 3, LINKEDIN: 5, GOOGLE_BUSINESS: 0 };
 const TITLE_MAX = 70;
 const QUEUED_TIMEOUT_MS = 10 * 60_000;
 const WRITING_TIMEOUT_MS = 15 * 60_000;
@@ -65,6 +65,10 @@ GOOGLE_BUSINESS (Google Meu Negócio)
 - Sem hashtag. Sem telefone (o Google reprova). O contato fica no botão de ação.
 - Pode citar bairro ou cidade. Oferta: deixe a condição clara. Evento: não repita data e hora.
 
+TIKTOK
+- Gancho nas primeiras palavras (o TikTok mostra só o começo da legenda sobre o vídeo).
+- Texto curto e direto, linguagem falada. De 3 a 5 hashtags, no fim. Sem link (não é clicável).
+
 YOUTUBE (descrição)
 - As 2 primeiras linhas resumem o vídeo com as palavras que a pessoa buscaria.
 - Depois um resumo um pouco maior e um convite para se inscrever ou visitar o site (se vier no pedido).
@@ -77,8 +81,8 @@ TÍTULOS DO YOUTUBE (3 opções, cada uma com um gatilho diferente)
 - Sem hashtag, sem palavra inteira em maiúsculas (no máximo uma), sem travessão. Shorts: mais curto e direto.
 
 LIMITES CONFERIDOS PELO PORTAL (o envio é recusado se não passar)
-- Tamanho: META, LINKEDIN e YOUTUBE até 2.200 caracteres; GOOGLE_BUSINESS até 1.500.
-- Hashtags: META até 5, LINKEDIN até 5, YOUTUBE até 3, GOOGLE_BUSINESS nenhuma.
+- Tamanho: META, TIKTOK, LINKEDIN e YOUTUBE até 2.200 caracteres; GOOGLE_BUSINESS até 1.500.
+- Hashtags: META até 5, TIKTOK até 5, LINKEDIN até 5, YOUTUBE até 3, GOOGLE_BUSINESS nenhuma.
 - Títulos: exatamente 3, de 10 a ${TITLE_MAX} caracteres.`;
 
 // Limites de palavra que entendem acento (\b do JS não vê "é" como letra).

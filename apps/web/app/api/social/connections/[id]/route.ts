@@ -3,6 +3,7 @@ import { prisma } from "@zenite-mkt/db";
 import { getServerSession, getCurrentMembership } from "@/lib/session";
 import { isClientRole } from "@/lib/rbac";
 import { canSeeClient } from "@/lib/client-access";
+import { revokeTikTokToken } from "@/lib/tiktok-social";
 
 interface RouteParams {
   params: { id: string };
@@ -25,6 +26,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Conexão não encontrada." }, { status: 404 });
   }
 
+  if (connection.platform === "TIKTOK") await revokeTikTokToken(connection.accessTokenEnc);
   await prisma.$transaction([
     prisma.socialConnection.update({
       where: { id: connection.id },

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 
-type Group = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS";
+type Group = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS" | "TIKTOK";
 
 const POLL_MS = 5_000;
 const GIVE_UP_MS = 16 * 60_000;

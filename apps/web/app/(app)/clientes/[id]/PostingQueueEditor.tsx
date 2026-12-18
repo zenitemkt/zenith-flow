@@ -7,7 +7,7 @@ import { formatSlot } from "@/lib/posting-queue-format";
 
 type Queue = { platform: SocialPlatform; weekdays: number[]; times: string[] };
 
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 /** Bloco "Horários da fila" do cliente: dias e horas de cada rede conectada + próximos horários livres. */

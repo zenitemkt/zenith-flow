@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import { redirect } from "next/navigation";
 import { ExternalLink, Facebook, Instagram, Linkedin, Youtube, MapPin } from "lucide-react";
 import { prisma, type SocialPlatform, type SocialPostFormat, type SocialPostStatus } from "@zenite-mkt/db";
@@ -12,8 +13,8 @@ import { PublishNowPanel } from "./PublishNowPanel";
 import { getHiddenClientIds, visibleByClientWhere, visibleClientWhere } from "@/lib/client-access";
 
 const FORMAT_LABEL: Record<SocialPostFormat, string> = { FEED: "Feed", REEL: "Reels / Shorts", STORY: "Story" };
-const ICON: Record<SocialPlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin };
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+const ICON: Record<SocialPlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin, TIKTOK: TikTokIcon as unknown as typeof Instagram };
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
 const STATUS: Record<SocialPostStatus, { label: string; cls: string }> = {
   SCHEDULED: { label: "Agendado", cls: "bg-[#EEF4FF] text-[#3538CD]" },
   PUBLISHING: { label: "Publicando", cls: "bg-[#FEF3C7] text-[#92600A]" },

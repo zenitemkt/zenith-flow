@@ -10,6 +10,8 @@ import { LINKEDIN_OAUTH_PENDING_COOKIE, decodeLinkedInOAuthPending } from "@/lib
 import { DisconnectSocialButton, LinkedInOrganizationPicker, SocialPagePicker, SocialSettingsForm } from "./SocialConnectionsClient";
 import { GoogleBusinessLocationPicker } from "./GoogleBusinessLocationPicker";
 import { googleBusinessConfigured } from "@/lib/google-business";
+import { tiktokConfigured } from "@/lib/tiktok-social";
+import { TikTokIcon } from "@/components/TikTokIcon";
 
 const ERROR_TEXT: Record<string, string> = {
   authorization_denied: "A autorização foi cancelada.",
@@ -17,6 +19,7 @@ const ERROR_TEXT: Record<string, string> = {
   client_not_found: "Cliente não encontrado.",
   meta_api_error: "A Meta recusou a conexão. Confira se o app tem as permissões de Páginas e Instagram e tente de novo.",
   youtube_api_error: "O Google recusou a conexão com o YouTube. Confira se a conta tem canal e se a YouTube Data API está ativada no projeto.",
+  tiktok_api_error: "O TikTok recusou a conexão. Confira se a conta está entre os usuários de teste do app (enquanto o app não for aprovado) e se todas as permissões foram aceitas.",
   linkedin_api_error: "O LinkedIn recusou a conexão. Confira se você é administrador aprovado da Página e tente de novo.",
 };
 
@@ -25,6 +28,7 @@ const PLATFORMS: { id: SocialPlatform; label: string; icon: typeof Facebook }[] 
   { id: "FACEBOOK", label: "Facebook", icon: Facebook },
   { id: "LINKEDIN", label: "LinkedIn", icon: Linkedin },
   { id: "YOUTUBE", label: "YouTube", icon: Youtube },
+  { id: "TIKTOK", label: "TikTok", icon: TikTokIcon as unknown as typeof Facebook },
   { id: "GOOGLE_BUSINESS", label: "Google Meu Negócio", icon: MapPin },
 ];
 
@@ -117,6 +121,14 @@ export async function SocialConnectionsSection({
           >
             {byPlatform.has("YOUTUBE") ? "Reconectar YouTube" : "Conectar YouTube"}
           </a>
+          {tiktokConfigured() && (
+            <a
+              href={`/api/social/tiktok/start?clientId=${clientId}`}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
+            >
+              {byPlatform.has("TIKTOK") ? "Reconectar TikTok" : "Conectar TikTok"}
+            </a>
+          )}
         </div>
       </div>
 

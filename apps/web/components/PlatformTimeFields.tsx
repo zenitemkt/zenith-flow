@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import { Facebook, Instagram, Linkedin, Youtube, Sparkles } from "lucide-react";
 import type { SocialPlatform } from "@zenite-mkt/db";
 import { WEEKDAY_NAMES, bestTimeFor, weekdayOf } from "@/lib/best-times";
 import { PostingTimesHeatmap, type PostingTimesStats } from "@/components/PostingTimesHeatmap";
 
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
-const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: null } as const;
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
+const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: null, TIKTOK: TikTokIcon } as const;
 
 interface AccountData {
   bestHourByWeekday: (number | null)[];

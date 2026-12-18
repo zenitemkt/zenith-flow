@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialogs";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
@@ -51,10 +52,10 @@ interface PendingQuickPost {
   media: PendingMedia[];
 }
 
-const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin } as const;
+const ICON = { INSTAGRAM: Instagram, FACEBOOK: Facebook, LINKEDIN: Linkedin, YOUTUBE: Youtube, GOOGLE_BUSINESS: MapPin, TIKTOK: TikTokIcon } as const;
 const YT_COVER_MAX_BYTES = 2 * 1024 * 1024;
 const addDaysYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
 /** Redes que não publicam Story nem carrossel por este sistema. */
 const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "GOOGLE_BUSINESS"];
 /** O LinkedIn não tem Story; carrossel sai como documento PDF. */
@@ -70,8 +71,8 @@ const FORMAT_CHOICES: Array<{ id: FormatChoice; label: string; format: SocialPos
 const CAPTION_MAX = 2200;
 
 /** Grupos de legenda no modo "legendas individuais": Instagram e Facebook dividem a mesma. */
-type CaptionGroup = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS";
-const CAPTION_GROUP_ORDER: CaptionGroup[] = ["META", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
+type CaptionGroup = "META" | "YOUTUBE" | "LINKEDIN" | "GOOGLE_BUSINESS" | "TIKTOK";
+const CAPTION_GROUP_ORDER: CaptionGroup[] = ["META", "TIKTOK", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
 const captionGroupOf = (p: SocialPlatform): CaptionGroup => (p === "INSTAGRAM" || p === "FACEBOOK" ? "META" : p);
 function captionGroupLabel(group: CaptionGroup, platforms: SocialPlatform[]): string {
   if (group === "META") return platforms.includes("INSTAGRAM") && platforms.includes("FACEBOOK") ? "Instagram e Facebook" : platforms.includes("INSTAGRAM") ? "Instagram" : "Facebook";

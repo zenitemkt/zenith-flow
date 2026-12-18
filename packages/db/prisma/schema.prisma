@@ -3149,6 +3149,7 @@ enum SocialPlatform {
   GOOGLE_BUSINESS
   LINKEDIN
   YOUTUBE
+  TIKTOK
 }
 
 enum SocialConnectionStatus {

@@ -16,6 +16,7 @@ export function platformColor(platform: string): string {
   if (platform === "GOOGLE_BUSINESS") return GROUPS.GOOGLE.color;
   if (platform === "YOUTUBE") return GROUPS.YOUTUBE.color;
   if (platform === "LINKEDIN") return GROUPS.LINKEDIN.color;
+  if (platform === "TIKTOK") return "#FE2C55";
   return "#101828";
 }
 

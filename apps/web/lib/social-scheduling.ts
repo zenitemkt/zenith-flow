@@ -14,6 +14,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   LINKEDIN: "LinkedIn",
   YOUTUBE: "YouTube",
   GOOGLE_BUSINESS: "Google Meu Negócio",
+  TIKTOK: "TikTok",
 };
 
 /** Canal da peça → rede usada no agendamento automático. */
