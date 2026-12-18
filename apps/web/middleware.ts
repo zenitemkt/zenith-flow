@@ -68,6 +68,7 @@ const PUBLIC_PATH_PREFIXES = [
   "/api/admin/blog-drafts",
   // Pedidos de artigo extraordinário: a rotina usa next e fail com a chave do agente; as demais exigem sessão na própria rota.
   "/api/admin/blog-requests",
+  "/api/admin/caption-requests",
   "/api/admin/search-console/queries",
 ];
 
