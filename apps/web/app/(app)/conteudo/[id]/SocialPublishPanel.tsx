@@ -801,7 +801,7 @@ export function SocialPublishPanel({
                 (f === "REEL" && !hasVideo) ||
                 (f === "STORY" && (mediaCount !== 1 || platforms.some((pl) => NO_STORY_PLATFORMS.includes(pl))))
               }
-              title={f === "STORY" && platforms.some((pl) => NO_STORY_PLATFORMS.includes(pl)) ? "LinkedIn, YouTube e Google não têm Stories" : undefined}
+              title={f === "STORY" && platforms.some((pl) => NO_STORY_PLATFORMS.includes(pl)) ? "LinkedIn, YouTube, TikTok e Google não têm Stories" : undefined}
               className={`h-9 flex-1 rounded-lg text-sm font-medium disabled:opacity-40 ${
                 format === f
                   ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]"
@@ -959,7 +959,7 @@ export function SocialPublishPanel({
 
       {platforms.includes("TIKTOK") && (
         <ChannelSection group="TIKTOK">
-          <TikTokPostFields clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
+          <TikTokPostFields photos={media.length > 0 && media.every((m) => !m.isVideo)} clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
         </ChannelSection>
       )}
 

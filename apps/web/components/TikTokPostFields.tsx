@@ -66,7 +66,10 @@ export function TikTokPostFields({
   onChange,
   onInfo,
   videoDurationSec,
+  photos = false,
 }: {
+  /** Post de fotos: o TikTok não tem dueto nem stitch para foto. */
+  photos?: boolean;
   clientId: string | null;
   value: TikTokState;
   onChange: (next: TikTokState) => void;
@@ -147,7 +150,9 @@ export function TikTokPostFields({
               ["allowDuet", "Façam dueto", info.duetDisabled],
               ["allowStitch", "Façam stitch", info.stitchDisabled],
             ] as const
-          ).map(([key, label, disabled]) => (
+          )
+            .filter(([key]) => !photos || key === "allowComment")
+            .map(([key, label, disabled]) => (
             <label key={key} className={`${CHECK} ${disabled ? "opacity-50" : ""}`} title={disabled ? "Desligado nas configurações desta conta do TikTok." : undefined}>
               <input type="checkbox" checked={!disabled && value[key]} disabled={disabled} onChange={(e) => set({ [key]: e.target.checked })} />
               {label}

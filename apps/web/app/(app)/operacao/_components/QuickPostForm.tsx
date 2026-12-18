@@ -58,9 +58,9 @@ const YT_COVER_MAX_BYTES = 2 * 1024 * 1024;
 const addDaysYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
 /** Redes que não publicam Story nem carrossel por este sistema. */
-const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
+const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "GOOGLE_BUSINESS"];
 /** O LinkedIn não tem Story; carrossel sai como documento PDF. */
-const NO_STORY: SocialPlatform[] = ["LINKEDIN", ...NO_STORY_OR_CAROUSEL];
+const NO_STORY: SocialPlatform[] = ["LINKEDIN", "TIKTOK", ...NO_STORY_OR_CAROUSEL];
 /** Botões de formato: "Carrossel" é Feed com 2 a 10 arquivos (a Meta publica como CAROUSEL_ALBUM). */
 type FormatChoice = "POST" | "CAROUSEL" | "REEL" | "STORY";
 const FORMAT_CHOICES: Array<{ id: FormatChoice; label: string; format: SocialPostFormat }> = [
@@ -652,7 +652,7 @@ export function QuickPostForm({
                   setCarousel(choice.id === "CAROUSEL");
                 }}
                 disabled={(choice.id === "STORY" && platforms.some((pl) => NO_STORY.includes(pl))) || (choice.id === "CAROUSEL" && platforms.some((pl) => NO_STORY_OR_CAROUSEL.includes(pl)))}
-                title={choice.id === "STORY" && platforms.some((pl) => NO_STORY.includes(pl)) ? "LinkedIn, YouTube e Google não têm Stories" : choice.id === "CAROUSEL" && platforms.some((pl) => NO_STORY_OR_CAROUSEL.includes(pl)) ? "YouTube e Google não aceitam carrossel" : choice.id === "CAROUSEL" && platforms.includes("LINKEDIN") ? "No LinkedIn o carrossel sai como documento PDF" : undefined}
+                title={choice.id === "STORY" && platforms.some((pl) => NO_STORY.includes(pl)) ? "LinkedIn, YouTube, TikTok e Google não têm Stories" : choice.id === "CAROUSEL" && platforms.some((pl) => NO_STORY_OR_CAROUSEL.includes(pl)) ? "YouTube e Google não aceitam carrossel" : choice.id === "CAROUSEL" && platforms.includes("LINKEDIN") ? "No LinkedIn o carrossel sai como documento PDF" : undefined}
                 aria-pressed={formatChoice === choice.id}
                 className={`h-9 rounded-lg text-sm font-medium ${
                   formatChoice === choice.id ? "bg-[#F2F4F7] font-semibold text-[#101828] ring-1 ring-[#101828]" : "border border-[#E4E7EC] text-[#475467] disabled:cursor-not-allowed disabled:opacity-40"
@@ -965,7 +965,7 @@ export function QuickPostForm({
 
         {platforms.includes("TIKTOK") && (
           <ChannelSection group="TIKTOK">
-            <TikTokPostFields clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
+            <TikTokPostFields photos={mediaCount > 0 && !mediaIsVideo} clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
           </ChannelSection>
         )}
 

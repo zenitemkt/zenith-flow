@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "@zenite-mkt/db";
 import { getAppBaseUrl } from "@/lib/meta-ads";
 import { decryptSecret, encryptSecret } from "@/lib/crypto-secrets";
@@ -255,4 +256,49 @@ export async function uploadTikTokVideo(input: { token: string; videoUrl: string
 
 export function tiktokPermalink(username: string | null, postId: string | null): string | null {
   return username && postId ? `https://www.tiktok.com/@${username}/video/${postId}` : null;
+}
+
+// ---------- Fotos (PULL_FROM_URL: o TikTok baixa de um domínio verificado, hubzenite.com.br) ----------
+
+function mediaSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw new Error("BETTER_AUTH_SECRET não configurada.");
+  return secret;
+}
+const mediaSig = (url: string) => createHmac("sha256", mediaSecret()).update(`tiktok-media:${url}`).digest("base64url");
+
+/** Endereço no portal que repassa a imagem (a URL assinada do R2/Drive não é de domínio verificado). */
+export function tiktokMediaProxyUrl(sourceUrl: string, index: number): string {
+  const u = Buffer.from(sourceUrl).toString("base64url");
+  return `${getAppBaseUrl()}/api/public/tiktok-media/foto-${index + 1}.jpg?u=${u}&s=${mediaSig(sourceUrl)}`;
+}
+
+export function readTikTokMediaProxy(u: string | null, s: string | null): string | null {
+  if (!u || !s) return null;
+  const url = Buffer.from(u, "base64url").toString();
+  const expected = Buffer.from(mediaSig(url));
+  const got = Buffer.from(s);
+  return expected.length === got.length && timingSafeEqual(expected, got) ? url : null;
+}
+
+/** Publica fotos (1 a 35, JPG ou WEBP). Devolve o publish_id; acompanhar com fetchTikTokPublishStatus. */
+export async function publishTikTokPhotos(input: { token: string; imageUrls: string[]; caption: string; settings: TikTokPostSettings }): Promise<string> {
+  const s = input.settings;
+  const init = await tiktokApi<{ publish_id: string }>(input.token, "/post/publish/content/init/", {
+    method: "POST",
+    body: {
+      post_info: {
+        description: input.caption.slice(0, 4000),
+        privacy_level: s.privacy,
+        disable_comment: !s.allowComment,
+        auto_add_music: true,
+        brand_organic_toggle: s.brandOrganic,
+        brand_content_toggle: s.brandContent,
+      },
+      source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: input.imageUrls.map((url, i) => tiktokMediaProxyUrl(url, i)) },
+      post_mode: "DIRECT_POST",
+      media_type: "PHOTO",
+    },
+  });
+  return init.publish_id;
 }

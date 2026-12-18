@@ -28,6 +28,7 @@ const PUBLIC_PATH_PREFIXES = [
   "/api/collect",
   "/api/v1/integrations/site-leads",
   "/api/public/blog-views",
+  "/api/public/tiktok-media",
   // "Sair da lista" dos e-mails de prospecção: quem recebe não tem login.
   "/api/public/prospect-optout",
   // Imagens e anexos dos modelos de prospecção: abrem na caixa de e-mail de quem recebe (chave com UUID).

@@ -121,7 +121,10 @@ export async function scheduleContentPosts(input: {
     throw new ScheduleError("O Facebook não aceita carrossel com vídeo.");
   }
   if (platforms.includes("YOUTUBE") && (media.length !== 1 || !hasVideo)) throw new ScheduleError("O YouTube precisa de exatamente um vídeo.");
-  if (platforms.includes("TIKTOK") && (media.length !== 1 || !hasVideo)) throw new ScheduleError("O TikTok precisa de exatamente um vídeo (fotos chegam depois).");
+  if (platforms.includes("TIKTOK") && hasVideo && media.length !== 1) throw new ScheduleError("O TikTok não mistura vídeo com fotos: envie um vídeo ou só fotos.");
+  if (platforms.includes("TIKTOK") && media.length > 35) throw new ScheduleError("O TikTok aceita no máximo 35 fotos.");
+  if (platforms.includes("TIKTOK") && media.length === 0) throw new ScheduleError("O TikTok precisa de um vídeo ou de fotos.");
+  if (platforms.includes("TIKTOK") && !hasVideo && media.some((m) => !/^image\/(jpeg|webp)$/.test(m.contentType))) throw new ScheduleError("Fotos no TikTok precisam ser JPG ou WEBP (PNG não é aceito).");
   if (platforms.includes("TIKTOK") && input.format === "STORY") throw new ScheduleError("O TikTok não publica Stories pela API. Use Feed ou Reels.");
   const typedTitle = typeof input.youtubeTitle === "string" ? input.youtubeTitle.trim().slice(0, 100) : "";
   // Aprovação no portal agenda sozinha: sem título digitado, usa o da peça (dá pra trocar no cartão).

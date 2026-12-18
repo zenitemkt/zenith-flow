@@ -15,7 +15,7 @@ import {
   type PublishResult,
 } from "@/lib/meta-social";
 import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
-import { TikTokApiError, fetchTikTokCreatorInfo, fetchTikTokPublishStatus, getTikTokAccessToken, tiktokPermalink, uploadTikTokVideo } from "@/lib/tiktok-social";
+import { TikTokApiError, fetchTikTokCreatorInfo, fetchTikTokPublishStatus, getTikTokAccessToken, publishTikTokPhotos, tiktokPermalink, uploadTikTokVideo } from "@/lib/tiktok-social";
 import { YouTubeApiError, addVideoToPlaylist, publishToYouTube, refreshYouTubeAccessToken, setYouTubeThumbnail } from "@/lib/youtube-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
@@ -250,14 +250,17 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       let publishId = full.externalContainerId;
       if (!publishId) {
         const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
-        if (!video) throw new Error("O TikTok precisa de exatamente um vídeo.");
+        const photos = media.length >= 1 && media.length <= 35 && media.every((m) => !m.isVideo) ? media : null;
+        if (!video && !photos) throw new Error("O TikTok aceita um vídeo ou de 1 a 35 fotos.");
         const settings = readExtras(full.extras).tiktok;
         if (!settings) throw new Error("Faltou escolher quem pode ver o vídeo no TikTok. Edite a publicação e escolha.");
         const creator = await fetchTikTokCreatorInfo(token);
         if (!creator.privacyOptions.includes(settings.privacy)) throw new Error("A privacidade escolhida não está mais disponível nesta conta do TikTok. Edite a publicação e escolha de novo.");
-        publishId = await uploadTikTokVideo({
+        publishId = photos
+          ? await publishTikTokPhotos({ token, imageUrls: photos.map((m) => m.url), caption, settings: { ...settings, allowComment: settings.allowComment && !creator.commentDisabled } })
+          : await uploadTikTokVideo({
           token,
-          videoUrl: video.url,
+          videoUrl: video!.url,
           caption,
           settings: {
             ...settings,
