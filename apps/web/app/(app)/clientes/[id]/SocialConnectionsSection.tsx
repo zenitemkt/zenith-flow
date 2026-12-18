@@ -55,7 +55,7 @@ export async function SocialConnectionsSection({
     select: { id: true, platform: true, name: true, pictureUrl: true, status: true, lastError: true },
   });
   const byPlatform = new Map(connections.map((c) => [c.platform, c]));
-  const QUEUE_ORDER: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"];
+  const QUEUE_ORDER: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"];
   const queuePlatforms = QUEUE_ORDER.filter((p) => byPlatform.has(p));
   const [queues, queueNext] = await Promise.all([loadQueues(clientId), nextQueueSlots(clientId, undefined, 5)]);
 

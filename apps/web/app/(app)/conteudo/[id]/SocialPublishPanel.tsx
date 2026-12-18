@@ -90,7 +90,7 @@ const LABEL: Record<SocialPlatform, string> = {
   TIKTOK: "TikTok",
 };
 /** Redes sem Stories. */
-const NO_STORY_PLATFORMS: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];
+const NO_STORY_PLATFORMS: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
 const FORMAT_LABEL: Record<SocialPostFormat, string> = {
   FEED: "Feed",
   REEL: "Reels / Shorts",

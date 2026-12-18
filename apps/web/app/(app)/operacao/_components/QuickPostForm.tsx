@@ -58,7 +58,7 @@ const YT_COVER_MAX_BYTES = 2 * 1024 * 1024;
 const addDaysYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const LABEL: Record<SocialPlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google", TIKTOK: "TikTok" };
 /** Redes que não publicam Story nem carrossel por este sistema. */
-const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "GOOGLE_BUSINESS"];
+const NO_STORY_OR_CAROUSEL: SocialPlatform[] = ["YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
 /** O LinkedIn não tem Story; carrossel sai como documento PDF. */
 const NO_STORY: SocialPlatform[] = ["LINKEDIN", ...NO_STORY_OR_CAROUSEL];
 /** Botões de formato: "Carrossel" é Feed com 2 a 10 arquivos (a Meta publica como CAROUSEL_ALBUM). */

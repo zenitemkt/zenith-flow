@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
   const body = await request.json().catch(() => null);
   const platforms = (Array.isArray(body?.platforms) ? body.platforms : []).filter(
-    (p: unknown): p is SocialPlatform => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN" || p === "YOUTUBE",
+    (p: unknown): p is SocialPlatform => p === "INSTAGRAM" || p === "FACEBOOK" || p === "LINKEDIN" || p === "YOUTUBE" || p === "TIKTOK",
   );
   const format = FORMATS.includes(body?.format) ? (body.format as SocialPostFormat) : "FEED";
   const caption = typeof body?.caption === "string" ? body.caption.trim() : "";
