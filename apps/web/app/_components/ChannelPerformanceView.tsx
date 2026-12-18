@@ -1,4 +1,5 @@
 import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
+import { TikTokIcon } from "@/components/TikTokIcon";
 import { PLATFORM_LABEL, variation, type ChannelPerformance, type PerformanceData, type PerformancePlatform } from "@/lib/channel-metrics";
 
 /**
@@ -34,8 +35,8 @@ const THEMES = {
 
 type Theme = (typeof THEMES)[keyof typeof THEMES];
 
-const ICON: Record<PerformancePlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: MapPin, YOUTUBE: Youtube, LINKEDIN: Linkedin };
-const ICON_COLOR: Record<PerformancePlatform, string> = { INSTAGRAM: "text-[#E1306C]", FACEBOOK: "text-[#1877F2]", GOOGLE_BUSINESS: "text-[#34A853]", YOUTUBE: "text-[#FF0000]", LINKEDIN: "text-[#0A66C2]" };
+const ICON: Record<PerformancePlatform, typeof Instagram> = { INSTAGRAM: Instagram, FACEBOOK: Facebook, GOOGLE_BUSINESS: MapPin, YOUTUBE: Youtube, LINKEDIN: Linkedin, TIKTOK: TikTokIcon as unknown as typeof Instagram };
+const ICON_COLOR: Record<PerformancePlatform, string> = { INSTAGRAM: "text-[#E1306C]", FACEBOOK: "text-[#1877F2]", GOOGLE_BUSINESS: "text-[#34A853]", YOUTUBE: "text-[#FF0000]", LINKEDIN: "text-[#0A66C2]", TIKTOK: "text-[#FE2C55]" };
 
 const fmt = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("pt-BR"));
 

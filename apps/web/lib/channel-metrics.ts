@@ -2,6 +2,7 @@ import { prisma, type SocialPlatform } from "@zenite-mkt/db";
 import { decryptSecret } from "@/lib/crypto-secrets";
 import { withGoogleBusinessToken } from "@/lib/google-business";
 import { refreshYouTubeAccessToken } from "@/lib/youtube-social";
+import { fetchTikTokUser, getTikTokAccessToken, tiktokApi } from "@/lib/tiktok-social";
 
 /**
  * Aba "Desempenho" do cliente: números orgânicos dos canais conectados, sempre
@@ -13,7 +14,7 @@ import { refreshYouTubeAccessToken } from "@/lib/youtube-social";
 const GRAPH = "https://graph.facebook.com/v23.0";
 const TZ = "America/Sao_Paulo";
 
-export const PERFORMANCE_PLATFORMS = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"] as const satisfies readonly SocialPlatform[];
+export const PERFORMANCE_PLATFORMS = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"] as const satisfies readonly SocialPlatform[];
 export type PerformancePlatform = (typeof PERFORMANCE_PLATFORMS)[number];
 
 export interface MetricDef {
@@ -54,6 +55,13 @@ export const CHANNEL_METRICS: Record<PerformancePlatform, MetricDef[]> = {
     { key: "totalViews", label: "Visualizações totais do canal", kind: "stock" },
     { key: "videos", label: "Vídeos no canal", kind: "stock" },
   ],
+  TIKTOK: [
+    { key: "followers", label: "Seguidores", kind: "stock" },
+    { key: "views", label: "Visualizações", kind: "flow", hint: "Crescimento das visualizações dos últimos 100 vídeos de um dia para o outro." },
+    { key: "interactions", label: "Interações", kind: "flow", hint: "Curtidas, comentários e compartilhamentos dos últimos 100 vídeos, de um dia para o outro." },
+    { key: "totalLikes", label: "Curtidas totais do perfil", kind: "stock" },
+    { key: "videos", label: "Vídeos no perfil", kind: "stock" },
+  ],
   LINKEDIN: [
     { key: "followers", label: "Seguidores", kind: "stock" },
     { key: "views", label: "Impressões", kind: "flow", hint: "Diferença do total de impressões da página de um dia para o outro." },
@@ -63,9 +71,9 @@ export const CHANNEL_METRICS: Record<PerformancePlatform, MetricDef[]> = {
 };
 
 /** Social: Instagram/Facebook. O Google Meu Negócio usa a localização vinculada ao cliente. */
-const SOCIAL_PERF = ["INSTAGRAM", "FACEBOOK", "YOUTUBE", "LINKEDIN"] as const;
+const SOCIAL_PERF = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE", "LINKEDIN"] as const;
 
-export const PLATFORM_LABEL: Record<PerformancePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn" };
+export const PLATFORM_LABEL: Record<PerformancePlatform, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn", TIKTOK: "TikTok" };
 
 /** "Contar a partir de" por canal: guardado como meta especial, valor AAAAMMDD. */
 export const SINCE_METRIC = "__since";
@@ -270,6 +278,62 @@ async function youtube(clientId: string, channelId: string, refreshToken: string
   return { out, errors: [] as string[], posts };
 }
 
+// ---------- TikTok ----------
+
+type TikTokVideo = { id: string; title?: string; video_description?: string; create_time?: number; cover_image_url?: string; share_url?: string; view_count?: number; like_count?: number; comment_count?: number; share_count?: number };
+
+/**
+ * Seguidores, curtidas e vídeos do perfil hoje. O TikTok não dá série diária: visualizações e
+ * interações do dia são a diferença da soma dos últimos 100 vídeos para a última foto.
+ */
+async function tiktok(clientId: string, connectionId: string, day: string) {
+  const token = await getTikTokAccessToken(connectionId);
+  const out: DayValues = {};
+  const errors: string[] = [];
+  try {
+    const u = await fetchTikTokUser(token);
+    put(out, day, "followers", u.followers);
+    put(out, day, "totalLikes", u.likes);
+    put(out, day, "videos", u.videos);
+  } catch (error) { errors.push(`perfil: ${error instanceof Error ? error.message : "falha"}`); }
+
+  const videos: TikTokVideo[] = [];
+  try {
+    const fields = "id,title,video_description,create_time,cover_image_url,share_url,view_count,like_count,comment_count,share_count";
+    let cursor: number | undefined;
+    for (let page = 0; page < 5; page++) {
+      const d = await tiktokApi<{ videos?: TikTokVideo[]; cursor?: number; has_more?: boolean }>(token, `/video/list/?fields=${fields}`, { method: "POST", body: { max_count: 20, ...(cursor ? { cursor } : {}) } });
+      videos.push(...(d.videos ?? []));
+      if (!d.has_more || !d.cursor) break;
+      cursor = d.cursor;
+    }
+    const totals: Values = {
+      totalViews: videos.reduce((n, v) => n + (v.view_count ?? 0), 0),
+      totalInteractions: videos.reduce((n, v) => n + (v.like_count ?? 0) + (v.comment_count ?? 0) + (v.share_count ?? 0), 0),
+    };
+    Object.entries(totals).forEach(([k, v]) => put(out, day, k, v));
+    const prev = await prisma.channelMetricDaily.findFirst({ where: { clientId, platform: "TIKTOK", date: { lt: new Date(`${day}T00:00:00Z`) } }, orderBy: { date: "desc" }, select: { metrics: true } });
+    const pm = (prev?.metrics as Values | null) ?? {};
+    ([["totalViews", "views"], ["totalInteractions", "interactions"]] as const).forEach(([total, key]) => {
+      if (typeof pm[total] === "number") put(out, day, key, Math.max(0, totals[total]! - pm[total]!));
+    });
+  } catch (error) { errors.push(`vídeos: ${error instanceof Error ? error.message : "falha"}`); }
+
+  const since = Date.now() - 62 * 86_400_000;
+  const posts: PostRow[] = videos
+    .filter((v) => v.create_time && v.create_time * 1000 >= since)
+    .map((v) => ({
+      externalId: v.id,
+      format: "Vídeo",
+      caption: v.title || v.video_description || null,
+      permalink: v.share_url ?? null,
+      thumbnailUrl: v.cover_image_url ?? null,
+      publishedAt: new Date(v.create_time! * 1000),
+      metrics: { views: v.view_count ?? 0, interactions: (v.like_count ?? 0) + (v.comment_count ?? 0) + (v.share_count ?? 0) },
+    }));
+  return { out, errors, posts };
+}
+
 // ---------- LinkedIn (página da empresa) ----------
 
 /** Seguidores hoje; impressões, interações e cliques são totais acumulados: o dia é a diferença para a última foto. */
@@ -364,10 +428,11 @@ export async function snapshotConnection(connectionId: string): Promise<{ ok: bo
   const day = addDays(brDay(new Date()), -1);
   const has = await prisma.channelMetricDaily.count({ where: { clientId: connection.clientId, platform } });
   const backfillFrom = has === 0 ? addDays(day, -27) : null;
-  const token = decryptSecret(connection.accessTokenEnc);
+  const token = platform === "TIKTOK" ? "" : decryptSecret(connection.accessTokenEnc);
 
   const result =
-    platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom)
+    platform === "TIKTOK" ? await tiktok(connection.clientId, connection.id, day)
+    : platform === "INSTAGRAM" ? await instagram(connection.externalId, token, day, backfillFrom)
     : platform === "LINKEDIN" ? await linkedin(connection.clientId, connection.externalId, token, day)
     : platform === "YOUTUBE" ? await youtube(connection.clientId, connection.externalId, token, day, connection.id)
     : await facebook(connection.externalId, token, day, backfillFrom, connection.id);
@@ -435,7 +500,7 @@ export async function backfillHistory(clientId: string, months = 12) {
         } catch {
           results.push({ platform, detail: `YouTube: ${first.ok ? "reconecte o YouTube no perfil do cliente para liberar o histórico de visualizações" : first.detail}` });
         }
-      } else if (platform === "LINKEDIN") {
+      } else if (platform === "LINKEDIN" || platform === "TIKTOK") {
         // Sem histórico na API: pelo menos faz a primeira leitura agora.
         const first = await snapshotConnection(c.id);
         results.push({ platform, detail: `${PLATFORM_LABEL[platform]}: ${first.ok ? "primeira leitura feita, histórico conta daqui pra frente" : first.detail}` });
@@ -558,7 +623,8 @@ const monthLabel = (key: string) => `${MONTHS[Number(key.slice(5)) - 1]}/${key.s
 export async function getChannelPerformance(clientId: string): Promise<PerformanceData> {
   const social = await prisma.socialConnection.findMany({ where: { clientId, status: "ACTIVE", platform: { in: [...SOCIAL_PERF] } }, select: { platform: true, name: true, username: true }, orderBy: { platform: "desc" } });
   const location = await prisma.googleBusinessLocation.findUnique({ where: { clientId }, select: { name: true } });
-  const connections = [...social, ...(location ? [{ platform: "GOOGLE_BUSINESS" as const, name: location.name, username: null }] : [])];
+  const ORDER: string[] = ["INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "YOUTUBE", "TIKTOK", "LINKEDIN"];
+  const connections = [...social, ...(location ? [{ platform: "GOOGLE_BUSINESS" as const, name: location.name, username: null }] : [])].sort((a, b) => ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform));
   const keys = monthKeys(13);
   const from = new Date(`${keys[0]}-01T00:00:00Z`);
   const platforms = connections.map((c) => c.platform as PerformancePlatform);
