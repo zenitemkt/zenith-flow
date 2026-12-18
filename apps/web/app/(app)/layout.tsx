@@ -4,6 +4,7 @@ import { ROLE_LABELS, isClientRole } from "@/lib/rbac";
 import { Shell } from "../_components/Shell";
 import { getCommercialPendencies } from "@/lib/commercial-pendencies";
 import { SocialPublishTicker } from "@/components/SocialPublishTicker";
+import { OAuthPopupBridge } from "@/components/OAuthPopup";
 import { getDisabledAlertTypes, getSystemAlertSummary } from "@/lib/system-alerts";
 import { getHiddenClientIds } from "@/lib/client-access";
 import { imageUrl } from "@/lib/profile-images";
@@ -55,6 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       notifications={{ count: commercialOff ? 0 : commercialPendencies.summary.total, items: (commercialOff ? [] : commercialPendencies.items).slice(0, 6).map(({ id, title, detail, href, priority }) => ({ id, title, detail, href, priority })), system: systemAlerts }}
     >
       <SocialPublishTicker />
+      <OAuthPopupBridge />
       {children}
     </Shell>
   );

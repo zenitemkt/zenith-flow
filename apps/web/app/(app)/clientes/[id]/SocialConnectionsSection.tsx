@@ -12,6 +12,7 @@ import { GoogleBusinessLocationPicker } from "./GoogleBusinessLocationPicker";
 import { googleBusinessConfigured } from "@/lib/google-business";
 import { tiktokConfigured } from "@/lib/tiktok-social";
 import { TikTokIcon } from "@/components/TikTokIcon";
+import { OAuthPopupLink } from "@/components/OAuthPopup";
 
 const ERROR_TEXT: Record<string, string> = {
   authorization_denied: "A autorização foi cancelada.",
@@ -102,32 +103,32 @@ export async function SocialConnectionsSection({
           <p className="text-xs text-[#667085]">Para agendar e publicar direto pelo sistema.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a
+          <OAuthPopupLink
             href={`/api/social/meta/start?clientId=${clientId}`}
             className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-white"
             style={{ backgroundColor: "#FF2B00" }}
           >
             {hasMeta ? "Reconectar Facebook/Instagram" : "Conectar Facebook/Instagram"}
-          </a>
-          <a
+          </OAuthPopupLink>
+          <OAuthPopupLink
             href={`/api/social/linkedin/start?clientId=${clientId}`}
             className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
           >
             {byPlatform.has("LINKEDIN") ? "Reconectar LinkedIn" : "Conectar LinkedIn"}
-          </a>
-          <a
+          </OAuthPopupLink>
+          <OAuthPopupLink
             href={`/api/social/youtube/start?clientId=${clientId}`}
             className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
           >
             {byPlatform.has("YOUTUBE") ? "Reconectar YouTube" : "Conectar YouTube"}
-          </a>
+          </OAuthPopupLink>
           {tiktokConfigured() && (
-            <a
+            <OAuthPopupLink
               href={`/api/social/tiktok/start?clientId=${clientId}`}
               className="flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] px-3 text-sm font-semibold text-[#101828] hover:border-[#101828]"
             >
               {byPlatform.has("TIKTOK") ? "Reconectar TikTok" : "Conectar TikTok"}
-            </a>
+            </OAuthPopupLink>
           )}
         </div>
       </div>

@@ -38,7 +38,7 @@ export function SocialPagePicker({ clientId, pages }: { clientId: string; pages:
       setError(body?.error ?? "Não foi possível conectar.");
       return;
     }
-    router.replace(`/clientes/${clientId}#redes`);
+    router.replace(`/clientes/${clientId}?social=connected#redes`);
     router.refresh();
   }
 
@@ -119,7 +119,7 @@ export function LinkedInOrganizationPicker({ clientId, organizations }: { client
       setError(body?.error ?? "Não foi possível conectar.");
       return;
     }
-    router.replace(`/clientes/${clientId}#redes`);
+    router.replace(`/clientes/${clientId}?social=connected#redes`);
     router.refresh();
   }
 
