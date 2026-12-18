@@ -129,12 +129,21 @@ export function AiCaptionWriter({
       {titles.length > 0 && (
         <div className="mt-2 flex flex-col gap-1.5">
           <span className="text-xs font-medium text-[#344054]">Títulos sugeridos para o YouTube</span>
-          {titles.map((t) => (
-            <button key={t} type="button" onClick={() => handlers.current.onTitle(t)} className="flex items-center justify-between gap-2 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-left text-sm text-[#101828] hover:border-[#FF0000]">
-              <span className="min-w-0">{t}</span>
-              <span className="shrink-0 text-xs font-semibold text-[#FF0000]">Usar</span>
-            </button>
-          ))}
+          {titles.map((t) => {
+            const inUse = (youtubeTitle ?? "").trim() === t.slice(0, 100).trim();
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={inUse}
+                onClick={() => handlers.current.onTitle(t)}
+                className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm ${inUse ? "border-[#FF0000] bg-[#FF0000] text-white" : "border-[#D0D5DD] bg-white text-[#101828] hover:border-[#FF0000]"}`}
+              >
+                <span className="min-w-0">{t}</span>
+                <span className={`shrink-0 text-xs font-semibold ${inUse ? "text-white" : "text-[#FF0000]"}`}>{inUse ? "✓ Em uso" : "Usar"}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
