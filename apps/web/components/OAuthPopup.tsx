@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 /**
  * Conexão de contas (Meta, LinkedIn, YouTube, TikTok, Google) numa janela separada.
@@ -15,6 +15,7 @@ const COOKIE = "zf_oauth_popup";
 const CHANNEL = "zf-oauth";
 const RESULT_PARAMS = ["social", "meta", "googleBusiness"];
 const STEPS = new Set(["choose", "choose_account"]); // ainda falta escolher a conta: segue na janela
+let completing = false; // esta janela é a de conexão terminando: não reage ao próprio aviso
 
 export function OAuthPopupLink({ href, className, style, children }: { href: string; className?: string; style?: CSSProperties; children: ReactNode }) {
   return (
@@ -41,7 +42,6 @@ export function OAuthPopupLink({ href, className, style, children }: { href: str
 }
 
 function Bridge() {
-  const router = useRouter();
   const params = useSearchParams();
   const [done, setDone] = useState(false);
 
@@ -50,15 +50,13 @@ function Bridge() {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(CHANNEL);
     channel.onmessage = (event: MessageEvent<{ path?: string }>) => {
+      if (completing) return;
       const path = event.data?.path;
-      if (typeof path === "string" && path.startsWith("/")) {
-        window.focus();
-        router.push(path);
-        router.refresh();
-      }
+      // Recarrega a página inteira com o resultado (mesmo caminho do fluxo sem janela).
+      if (typeof path === "string" && path.startsWith("/") && !path.startsWith("//")) window.location.assign(path);
     };
     return () => channel.close();
-  }, [router]);
+  }, []);
 
   // Janela de conexão: chegou ao resultado, avisa e fecha.
   useEffect(() => {
@@ -66,13 +64,18 @@ function Bridge() {
     const result = RESULT_PARAMS.map((p) => params.get(p)).find(Boolean);
     if (!result || STEPS.has(result)) return;
     document.cookie = `${COOKIE}=; path=/; max-age=0`;
+    completing = true;
     const path = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (typeof BroadcastChannel !== "undefined") {
-      const channel = new BroadcastChannel(CHANNEL);
-      channel.postMessage({ path });
-      channel.close();
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel(CHANNEL);
+        channel.postMessage({ path });
+        channel.close();
+      }
+      window.close();
+    } catch {
+      // sem aviso: a pessoa fecha e atualiza a tela
     }
-    window.close();
     const t = setTimeout(() => setDone(true), 400); // o navegador não deixou fechar
     return () => clearTimeout(t);
   }, [params]);
