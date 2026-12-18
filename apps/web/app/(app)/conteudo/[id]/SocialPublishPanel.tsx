@@ -42,6 +42,7 @@ import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
+import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -227,6 +228,14 @@ export function SocialPublishPanel({
     for (const p of scheduled) if (p.extras && typeof p.extras === "object") Object.assign(merged, p.extras);
     return Object.keys(merged).length ? extrasToState(merged) : EMPTY_EXTRAS;
   });
+  const [tiktok, setTiktok] = useState<TikTokState>(() => {
+    const saved = scheduled.find((p) => p.platform === "TIKTOK")?.extras as { tiktok?: Partial<TikTokState> & { privacy?: string } } | null | undefined;
+    const t = saved?.tiktok;
+    return t ? { ...EMPTY_TIKTOK, ...t, privacy: (t.privacy ?? "") as TikTokState["privacy"], disclose: !!(t.brandOrganic || t.brandContent) } : EMPTY_TIKTOK;
+  });
+  const [tiktokInfo, setTiktokInfo] = useState<{ maxDurationSec: number } | null>(null);
+  const tiktokError = () => (platforms.includes("TIKTOK") ? tiktokFormError(tiktok, tiktokInfo, null) : null);
+  const allExtras = () => ({ ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}) });
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");
@@ -298,6 +307,10 @@ export function SocialPublishPanel({
       setMessage({ kind: "error", text: "Dê um título para o vídeo do YouTube." });
       return false;
     }
+    if (tiktokError()) {
+      setMessage({ kind: "error", text: tiktokError()! });
+      return false;
+    }
     const targets = scheduled.filter((p) => platforms.includes(p.platform));
     // Rede marcada agora que ainda não tinha agendamento: cria junto ao salvar.
     const added = platforms.filter((pl) => !scheduled.some((p) => p.platform === pl));
@@ -349,7 +362,7 @@ export function SocialPublishPanel({
           aiGenerated: aiLabel,
           firstComment: firstCommentMetaAvailable ? firstComment : "",
           firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
-          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
+          extras: allExtras(),
           ...(p.platform === "YOUTUBE" ? { title: youtubeTitle.trim() } : {}),
         }),
       });
@@ -384,7 +397,7 @@ export function SocialPublishPanel({
           aiGenerated: aiLabel,
           firstComment: firstCommentMetaAvailable ? firstComment : "",
           firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
-          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
+          extras: allExtras(),
         }),
       });
       if (!res.ok) {
@@ -446,6 +459,7 @@ export function SocialPublishPanel({
   async function submit(now: boolean, queue?: Record<string, Date>) {
     if (busy) return;
     setMessage(null);
+    if (tiktokError()) return setMessage({ kind: "error", text: tiktokError()! });
     const instants = queue ?? (Object.fromEntries(
       platforms.map((p) => [p, new Date(`${date}T${timeOf(p)}:00-03:00`)]),
     ) as Record<string, Date>);
@@ -534,7 +548,7 @@ export function SocialPublishPanel({
         aiGenerated: aiLabel,
         firstComment: firstCommentMetaAvailable ? firstComment : "",
         firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
-        extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
+        extras: allExtras(),
       }),
     });
     const body = await res.json().catch(() => null);
@@ -940,6 +954,12 @@ export function SocialPublishPanel({
             onChange={setExtras}
             onOptions={setExtraOptions}
           />
+        </ChannelSection>
+      )}
+
+      {platforms.includes("TIKTOK") && (
+        <ChannelSection group="TIKTOK">
+          <TikTokPostFields clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
         </ChannelSection>
       )}
 

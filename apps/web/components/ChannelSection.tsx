@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
+import { TikTokIcon } from "@/components/TikTokIcon";
 
-export type ChannelGroup = "META" | "GOOGLE" | "YOUTUBE" | "LINKEDIN";
+export type ChannelGroup = "META" | "GOOGLE" | "YOUTUBE" | "LINKEDIN" | "TIKTOK";
 
 const GROUPS: Record<ChannelGroup, { label: string; color: string; icons: typeof Instagram[] }> = {
   META: { label: "Instagram e Facebook", color: "#E1306C", icons: [Instagram, Facebook] },
   GOOGLE: { label: "Google Meu Negócio", color: "#34A853", icons: [MapPin] },
   YOUTUBE: { label: "YouTube", color: "#FF0000", icons: [Youtube] },
   LINKEDIN: { label: "LinkedIn", color: "#0A66C2", icons: [Linkedin] },
+  TIKTOK: { label: "TikTok", color: "#FE2C55", icons: [TikTokIcon as unknown as typeof Instagram] },
 };
 
 /** Cor de cada rede: a mesma da seção dela no formulário e do botão de marcar a rede. */
@@ -16,7 +18,7 @@ export function platformColor(platform: string): string {
   if (platform === "GOOGLE_BUSINESS") return GROUPS.GOOGLE.color;
   if (platform === "YOUTUBE") return GROUPS.YOUTUBE.color;
   if (platform === "LINKEDIN") return GROUPS.LINKEDIN.color;
-  if (platform === "TIKTOK") return "#FE2C55";
+  if (platform === "TIKTOK") return GROUPS.TIKTOK.color;
   return "#101828";
 }
 

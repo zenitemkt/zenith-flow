@@ -37,7 +37,18 @@ export interface YouTubeExtras {
   playlistId?: string;
   playlistName?: string;
 }
+export const TIKTOK_PRIVACY_VALUES = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
+export interface TikTokExtras {
+  /** Escolhida pela pessoa no formulário (o TikTok proíbe valor padrão). */
+  privacy: (typeof TIKTOK_PRIVACY_VALUES)[number];
+  allowComment: boolean;
+  allowDuet: boolean;
+  allowStitch: boolean;
+  brandOrganic: boolean;
+  brandContent: boolean;
+}
 export interface PostExtras {
+  tiktok?: TikTokExtras;
   instagram?: IgExtras;
   google?: GoogleExtras;
   linkedin?: LinkedInExtras;
@@ -112,10 +123,25 @@ export function parseExtras(raw: unknown): PostExtras {
     const playlistId = str(yt.playlistId, 64);
     if (/^[A-Za-z0-9_-]{10,64}$/.test(playlistId)) out.youtube = { playlistId, playlistName: str(yt.playlistName, 150) || undefined };
   }
+  const tt = body.tiktok;
+  if (tt) {
+    const privacy = String(tt.privacy ?? "");
+    if (!(TIKTOK_PRIVACY_VALUES as readonly string[]).includes(privacy)) throw new ExtrasError("Escolha quem pode ver o vídeo no TikTok.");
+    const brandContent = tt.brandContent === true;
+    if (brandContent && privacy === "SELF_ONLY") throw new ExtrasError("No TikTok, conteúdo de marca não pode ser privado (só eu).");
+    out.tiktok = {
+      privacy: privacy as TikTokExtras["privacy"],
+      allowComment: tt.allowComment === true,
+      allowDuet: tt.allowDuet === true,
+      allowStitch: tt.allowStitch === true,
+      brandOrganic: tt.brandOrganic === true,
+      brandContent,
+    };
+  }
   return out;
 }
 
-const KEY_OF = { INSTAGRAM: "instagram", GOOGLE_BUSINESS: "google", LINKEDIN: "linkedin", YOUTUBE: "youtube" } as const;
+const KEY_OF = { INSTAGRAM: "instagram", GOOGLE_BUSINESS: "google", LINKEDIN: "linkedin", YOUTUBE: "youtube", TIKTOK: "tiktok" } as const;
 
 /** Parte dos extras de uma rede (null se não houver). */
 export function extrasFor(platform: string, extras: PostExtras): Prisma.InputJsonValue | null {

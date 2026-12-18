@@ -10,7 +10,7 @@ import { cleanQueue, loadQueues, nextQueueSlots } from "@/lib/posting-queue";
  * GET ?platforms=INSTAGRAM,FACEBOOK&count=1 → { queues, next: { [rede]: ISO[] } } (só redes com fila cadastrada)
  * PUT { queues: [{ platform, weekdays, times }] } → salva; rede sem dia ou sem hora some da fila.
  */
-const PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];
+const PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
 
 async function guard(clientId: string) {
   const session = await getServerSession();

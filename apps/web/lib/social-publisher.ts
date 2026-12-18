@@ -15,6 +15,7 @@ import {
   type PublishResult,
 } from "@/lib/meta-social";
 import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
+import { TikTokApiError, fetchTikTokCreatorInfo, fetchTikTokPublishStatus, getTikTokAccessToken, tiktokPermalink, uploadTikTokVideo } from "@/lib/tiktok-social";
 import { YouTubeApiError, addVideoToPlaylist, publishToYouTube, refreshYouTubeAccessToken, setYouTubeThumbnail } from "@/lib/youtube-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
@@ -81,6 +82,7 @@ async function markContentPublishedIfDone(contentItemId: string | null) {
 function friendlyError(error: unknown): string {
   if (error instanceof MetaApiError) return `Meta: ${error.message}`;
   if (error instanceof LinkedInApiError) return `LinkedIn: ${error.message}`;
+  if (error instanceof TikTokApiError) return `TikTok: ${error.message}`;
   if (error instanceof Error) return error.message;
   return "Erro desconhecido.";
 }
@@ -174,7 +176,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       throw new Error("A conta foi desconectada. Conecte de novo no perfil do cliente.");
     }
     // Arquivo no Drive: cópia temporária no R2 só para a Meta baixar (apagada depois de publicar ou falhar).
-    const finishingContainer = (full.platform === "INSTAGRAM" || full.platform === "LINKEDIN") && Boolean(full.externalContainerId);
+    const finishingContainer = (full.platform === "INSTAGRAM" || full.platform === "LINKEDIN" || full.platform === "TIKTOK") && Boolean(full.externalContainerId);
     const media = finishingContainer
       ? []
       : await Promise.all(
@@ -242,6 +244,44 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
           await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: videoUrn } });
         },
       });
+    } else if (full.platform === "TIKTOK") {
+      const connection = full.connection!;
+      const token = await getTikTokAccessToken(connection.id);
+      let publishId = full.externalContainerId;
+      if (!publishId) {
+        const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
+        if (!video) throw new Error("O TikTok precisa de exatamente um vídeo.");
+        const settings = readExtras(full.extras).tiktok;
+        if (!settings) throw new Error("Faltou escolher quem pode ver o vídeo no TikTok. Edite a publicação e escolha.");
+        const creator = await fetchTikTokCreatorInfo(token);
+        if (!creator.privacyOptions.includes(settings.privacy)) throw new Error("A privacidade escolhida não está mais disponível nesta conta do TikTok. Edite a publicação e escolha de novo.");
+        publishId = await uploadTikTokVideo({
+          token,
+          videoUrl: video.url,
+          caption,
+          settings: {
+            ...settings,
+            allowComment: settings.allowComment && !creator.commentDisabled,
+            allowDuet: settings.allowDuet && !creator.duetDisabled,
+            allowStitch: settings.allowStitch && !creator.stitchDisabled,
+          },
+          coverOffsetMs: full.coverOffsetMs,
+        });
+        await prisma.socialPost.update({ where: { id: full.id }, data: { externalContainerId: publishId } });
+      }
+      // O TikTok processa o vídeo depois do envio: confere até o fim do tempo e, se não acabou, volta no próximo ciclo.
+      const deadline = Date.now() + Math.max(5_000, budgetMs - 20_000);
+      for (;;) {
+        const st = await fetchTikTokPublishStatus(token, publishId);
+        if (st.status === "PUBLISH_COMPLETE") {
+          const postId = st.publicaly_available_post_id?.[0] != null ? String(st.publicaly_available_post_id[0]) : null;
+          result = { externalPostId: postId ?? publishId, permalink: tiktokPermalink(connection.username, postId) };
+          break;
+        }
+        if (st.status === "FAILED") throw new TikTokApiError(`o TikTok recusou o vídeo (${st.fail_reason ?? "sem motivo informado"}).`);
+        if (Date.now() > deadline) throw new RetryableSocialError("O TikTok ainda está processando o vídeo.", publishId);
+        await new Promise((r) => setTimeout(r, 5_000));
+      }
     } else if (full.platform === "YOUTUBE") {
       const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
       if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
@@ -438,7 +478,7 @@ export async function publishDueSocialPosts(
   }
   for (const stale of stalePosts) {
     const remaining = budgetMs - (Date.now() - started);
-    if ((stale.platform === "INSTAGRAM" || stale.platform === "LINKEDIN") && stale.externalContainerId && remaining > 15_000) {
+    if ((stale.platform === "INSTAGRAM" || stale.platform === "LINKEDIN" || stale.platform === "TIKTOK") && stale.externalContainerId && remaining > 15_000) {
       // Trava otimista (mesmo espírito de `claim()`): só quem conseguir tocar o updatedAt tenta.
       const claimed = await prisma.socialPost.updateMany({ where: { id: stale.id, status: "PUBLISHING", updatedAt: stale.updatedAt }, data: { updatedAt: new Date() } });
       if (claimed.count === 1) {

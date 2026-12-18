@@ -139,3 +139,114 @@ export async function getTikTokAccessToken(connectionId: string): Promise<string
     throw error;
   }
 }
+
+// ---------- Publicação (Content Posting API, Direct Post) ----------
+
+export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
+export type TikTokPrivacy = (typeof TIKTOK_PRIVACY)[number];
+
+export type TikTokCreatorInfo = {
+  nickname: string;
+  username: string;
+  avatarUrl: string | null;
+  privacyOptions: TikTokPrivacy[];
+  commentDisabled: boolean;
+  duetDisabled: boolean;
+  stitchDisabled: boolean;
+  maxDurationSec: number;
+};
+
+/** Dados que o TikTok exige mostrar antes de postar (nome, opções de privacidade, interações liberadas). */
+export async function fetchTikTokCreatorInfo(token: string): Promise<TikTokCreatorInfo> {
+  const d = await tiktokApi<{
+    creator_avatar_url?: string;
+    creator_username?: string;
+    creator_nickname?: string;
+    privacy_level_options?: string[];
+    comment_disabled?: boolean;
+    duet_disabled?: boolean;
+    stitch_disabled?: boolean;
+    max_video_post_duration_sec?: number;
+  }>(token, "/post/publish/creator_info/query/", { method: "POST", body: {} });
+  return {
+    nickname: d.creator_nickname || d.creator_username || "TikTok",
+    username: d.creator_username ?? "",
+    avatarUrl: d.creator_avatar_url ?? null,
+    privacyOptions: (d.privacy_level_options ?? []).filter((p): p is TikTokPrivacy => (TIKTOK_PRIVACY as readonly string[]).includes(p)),
+    commentDisabled: !!d.comment_disabled,
+    duetDisabled: !!d.duet_disabled,
+    stitchDisabled: !!d.stitch_disabled,
+    maxDurationSec: d.max_video_post_duration_sec ?? 600,
+  };
+}
+
+export type TikTokPostSettings = {
+  privacy: TikTokPrivacy;
+  allowComment: boolean;
+  allowDuet: boolean;
+  allowStitch: boolean;
+  /** Divulgação comercial: "Sua marca" (conteúdo promocional próprio). */
+  brandOrganic: boolean;
+  /** Divulgação comercial: "Conteúdo de marca" (parceria paga com terceiro). Não pode ser privado. */
+  brandContent: boolean;
+};
+
+const MB = 1024 * 1024;
+/** Partes de 10 MB; abaixo disso vai inteiro. A última parte absorve o resto (até 20 MB, o TikTok aceita até 128). */
+export function tiktokChunks(size: number): { chunkSize: number; count: number; ranges: [number, number][] } {
+  const chunkSize = size <= 10 * MB ? size : 10 * MB;
+  const count = Math.max(1, Math.floor(size / chunkSize));
+  const ranges: [number, number][] = [];
+  for (let i = 0; i < count; i++) ranges.push([i * chunkSize, i === count - 1 ? size - 1 : (i + 1) * chunkSize - 1]);
+  return { chunkSize, count, ranges };
+}
+
+/** Status do envio: PUBLISH_COMPLETE devolve o id do vídeo (só quando o post é público). */
+export async function fetchTikTokPublishStatus(token: string, publishId: string) {
+  return tiktokApi<{ status: string; fail_reason?: string; publicaly_available_post_id?: (string | number)[] }>(token, "/post/publish/status/fetch/", {
+    method: "POST",
+    body: { publish_id: publishId },
+  });
+}
+
+/**
+ * Envia o vídeo (FILE_UPLOAD em partes) e devolve o publish_id. O TikTok processa depois:
+ * acompanhar com fetchTikTokPublishStatus.
+ */
+export async function uploadTikTokVideo(input: { token: string; videoUrl: string; caption: string; settings: TikTokPostSettings; coverOffsetMs: number | null }): Promise<string> {
+  const source = await fetch(input.videoUrl, { signal: AbortSignal.timeout(120_000) });
+  if (!source.ok) throw new Error(`Não foi possível baixar o vídeo (${source.status}).`);
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  const { chunkSize, count, ranges } = tiktokChunks(bytes.length);
+  const s = input.settings;
+  const init = await tiktokApi<{ publish_id: string; upload_url: string }>(input.token, "/post/publish/video/init/", {
+    method: "POST",
+    body: {
+      post_info: {
+        title: input.caption.slice(0, 2200),
+        privacy_level: s.privacy,
+        disable_comment: !s.allowComment,
+        disable_duet: !s.allowDuet,
+        disable_stitch: !s.allowStitch,
+        ...(input.coverOffsetMs != null ? { video_cover_timestamp_ms: input.coverOffsetMs } : {}),
+        brand_organic_toggle: s.brandOrganic,
+        brand_content_toggle: s.brandContent,
+      },
+      source_info: { source: "FILE_UPLOAD", video_size: bytes.length, chunk_size: chunkSize, total_chunk_count: count },
+    },
+  });
+  for (const [first, last] of ranges) {
+    const put = await fetch(init.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "video/mp4", "Content-Range": `bytes ${first}-${last}/${bytes.length}` },
+      body: bytes.slice(first, last + 1),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!put.ok) throw new TikTokApiError(`O envio do vídeo falhou (parte ${first}-${last}, ${put.status}).`);
+  }
+  return init.publish_id;
+}
+
+export function tiktokPermalink(username: string | null, postId: string | null): string | null {
+  return username && postId ? `https://www.tiktok.com/@${username}/video/${postId}` : null;
+}

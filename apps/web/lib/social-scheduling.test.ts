@@ -10,11 +10,11 @@ describe("agendador — horário por rede", () => {
     const parsed = parsePublishAtByPlatform({
       INSTAGRAM: "2026-10-29T16:00:00.000Z",
       FACEBOOK: "2026-10-29T12:00:00.000Z",
-      GOOGLE_BUSINESS: "2026-10-29T12:00:00.000Z",
+      TWITTER: "2026-10-29T12:00:00.000Z",
     });
     expect(parsed.INSTAGRAM?.toISOString()).toBe("2026-10-29T16:00:00.000Z");
     expect(parsed.FACEBOOK?.toISOString()).toBe("2026-10-29T12:00:00.000Z");
-    expect(parsed.GOOGLE_BUSINESS).toBeUndefined();
+    expect((parsed as Record<string, unknown>).TWITTER).toBeUndefined();
     expect(parsePublishAtByPlatform({ INSTAGRAM: "nada" })).toEqual({});
     expect(parsePublishAtByPlatform(null)).toEqual({});
   });

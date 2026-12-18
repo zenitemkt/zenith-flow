@@ -14,6 +14,7 @@ import { CONTENT_MEDIA_MAX_FILES, isVideoType, validateContentMediaFile } from "
 import { uploadSocialMedia, type UploadedMedia } from "@/lib/content-media-upload";
 import { formatBytes } from "@/lib/media";
 import { quickPostMediaError } from "@/lib/social-quick-post";
+import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 import { PlatformTimeFields } from "@/components/PlatformTimeFields";
 import { PostPreview, type PreviewProfile } from "@/components/PostPreview";
 import { useCoverPreview } from "@/components/VideoCoverPicker";
@@ -192,6 +193,8 @@ export function QuickPostForm({
   const [extras, setExtras] = useState<ExtrasState>(EMPTY_EXTRAS);
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const [videoDuration, setVideoDuration] = useState(0);
+  const [tiktok, setTiktok] = useState<TikTokState>(EMPTY_TIKTOK);
+  const [tiktokInfo, setTiktokInfo] = useState<{ maxDurationSec: number } | null>(null);
   const [busy, setBusy] = useState<"schedule" | "now" | "queue" | null>(null);
   const guardSubmit = useSubmitGuard();
   const [progress, setProgress] = useState<string | null>(null);
@@ -358,6 +361,10 @@ export function QuickPostForm({
     const mediaError = quickPostMediaError({ platforms, format, files: resuming ? resuming.media.map((m) => ({ type: m.contentType })) : files });
     if (mediaError) return setError(mediaError);
     if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
+    if (platforms.includes("TIKTOK")) {
+      const ttError = tiktokFormError(tiktok, tiktokInfo, videoDuration || null);
+      if (ttError) return setError(ttError);
+    }
     if (platforms.includes("YOUTUBE") && coverAvailable && coverMode === "image" && coverFile && coverFile.size > YT_COVER_MAX_BYTES) return setError("A capa passa de 2 MB, o limite do YouTube. Escolha uma imagem menor.");
     if (format !== "STORY" && caption.length > CAPTION_MAX) return setError(`A legenda passa de ${CAPTION_MAX} caracteres.`);
     if (individualCaptions) {
@@ -452,7 +459,7 @@ export function QuickPostForm({
           aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
           firstComment: firstCommentMetaAvailable ? firstComment : "",
           firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
-          extras: extrasPayload(extras, { platforms, format, ...extraOptions }),
+          extras: { ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}) },
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
                 enabled: true,
@@ -953,6 +960,12 @@ export function QuickPostForm({
               onChange={setExtras}
               onOptions={setExtraOptions}
             />
+          </ChannelSection>
+        )}
+
+        {platforms.includes("TIKTOK") && (
+          <ChannelSection group="TIKTOK">
+            <TikTokPostFields clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
           </ChannelSection>
         )}
 

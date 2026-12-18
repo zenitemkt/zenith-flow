@@ -5,7 +5,7 @@ import { prisma, type SocialPlatform, type SocialPostFormat } from "@zenite-mkt/
  * cartão (Agendar / Publicar agora) e pelo agendamento automático quando o
  * cliente aprova no portal.
  */
-export const SCHEDULABLE_PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "GOOGLE_BUSINESS"];
+export const SCHEDULABLE_PLATFORMS: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
 export const CAPTION_MAX = 2200;
 
 export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
@@ -121,6 +121,8 @@ export async function scheduleContentPosts(input: {
     throw new ScheduleError("O Facebook não aceita carrossel com vídeo.");
   }
   if (platforms.includes("YOUTUBE") && (media.length !== 1 || !hasVideo)) throw new ScheduleError("O YouTube precisa de exatamente um vídeo.");
+  if (platforms.includes("TIKTOK") && (media.length !== 1 || !hasVideo)) throw new ScheduleError("O TikTok precisa de exatamente um vídeo (fotos chegam depois).");
+  if (platforms.includes("TIKTOK") && input.format === "STORY") throw new ScheduleError("O TikTok não publica Stories pela API. Use Feed ou Reels.");
   const typedTitle = typeof input.youtubeTitle === "string" ? input.youtubeTitle.trim().slice(0, 100) : "";
   // Aprovação no portal agenda sozinha: sem título digitado, usa o da peça (dá pra trocar no cartão).
   const youtubeTitle = typedTitle || (input.autoScheduled ? item.title.slice(0, 100) : "");

@@ -51,6 +51,8 @@ export function quickPostMediaError(input: {
   if (input.platforms.includes("FACEBOOK") && count > 1 && hasVideo) return "O Facebook não aceita carrossel com vídeo.";
   if (input.platforms.includes("YOUTUBE") && (count !== 1 || !hasVideo)) return "O YouTube precisa de exatamente um vídeo.";
   if (input.platforms.includes("YOUTUBE") && input.format === "STORY") return "O YouTube não tem Stories. Use Feed (vídeo horizontal) ou Reels (Shorts).";
+  if (input.platforms.includes("TIKTOK") && (count !== 1 || !hasVideo)) return "O TikTok precisa de exatamente um vídeo (fotos chegam depois).";
+  if (input.platforms.includes("TIKTOK") && input.format === "STORY") return "O TikTok não publica Stories pela API. Use Feed ou Reels.";
   if (input.platforms.includes("LINKEDIN") && input.format === "STORY") return "O LinkedIn não tem Stories. Desmarque o LinkedIn ou use Post.";
   if (input.platforms.includes("LINKEDIN") && count > 1 && hasVideo) return "O carrossel do LinkedIn vira um PDF e só aceita imagens (JPG ou PNG), sem vídeo.";
   if (input.platforms.includes("LINKEDIN") && count > 1 && input.files.some((f) => !/^image\/(jpeg|png)$/.test(f.type))) return "O carrossel do LinkedIn aceita só imagens JPG ou PNG.";
