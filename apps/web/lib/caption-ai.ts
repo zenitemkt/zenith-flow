@@ -140,8 +140,29 @@ export function parseCaptionResult(body: unknown): CaptionResult {
   return { captions, youtubeTitles };
 }
 
-/** Avisa a rotina: grava um arquivo pequeno no repositório do site (o push dispara a rotina; o site não é reconstruído). */
+const ROUTINE_FIRE_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_01SYQsWKieT4717QBy36q2zR/fire";
+
+/**
+ * Avisa a rotina pelo gatilho de API dela (token em CAPTION_ROUTINE_TOKEN, roda na assinatura, sem custo de API).
+ * Sem token, cai no aviso antigo pelo repositório do site (push em caption-requests/).
+ */
 export async function notifyCaptionRoutine(request: Pick<CaptionRequest, "id" | "agencyId">): Promise<void> {
+  const token = process.env.CAPTION_ROUTINE_TOKEN?.trim();
+  if (token) {
+    const res = await fetch(ROUTINE_FIRE_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "anthropic-version": "2023-06-01",
+        "anthropic-beta": "experimental-cc-routine-2026-04-01",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ text: `Pedido novo: ${request.id}` }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`gatilho da rotina respondeu ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+    return;
+  }
   const ref = await loadGithubRef(request.agencyId);
   await githubPutFile(
     ref,
