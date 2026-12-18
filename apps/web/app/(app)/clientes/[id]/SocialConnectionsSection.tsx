@@ -133,6 +133,9 @@ export async function SocialConnectionsSection({
         </div>
       </div>
 
+      {socialParam === "connected" && (
+        <p className="mb-3 rounded-lg bg-[#D1FADF] px-3 py-2 text-sm font-medium text-[#067647]">Conexão realizada. A conta já aparece abaixo como conectada.</p>
+      )}
       {socialParam === "error" && (
         <p className="mb-3 rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm text-[#B42318]">
           {ERROR_TEXT[reasonParam ?? ""] ?? "Não foi possível conectar."}
