@@ -4675,3 +4675,21 @@ model PostingQueue {
   @@unique([clientId, platform])
   @@map("posting_queue")
 }
+
+/// Pedido de legendas por rede + títulos do YouTube escritos pela rotina da assinatura do Claude (sem custo de API).
+/// queued -> writing -> done | failed. `input` = o que a tela mandou; `result` = { captions, youtubeTitles }.
+model CaptionRequest {
+  id          String   @id @default(cuid())
+  agencyId    String
+  clientId    String
+  status      String   @default("queued")
+  input       Json
+  result      Json?
+  error       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([agencyId, status, createdAt])
+  @@map("caption_request")
+}

@@ -19,6 +19,7 @@ import { useCoverPreview } from "@/components/VideoCoverPicker";
 import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicker";
 import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { formatSlot } from "@/lib/posting-queue-format";
+import { AiCaptionWriter } from "@/components/AiCaptionWriter";
 
 /** Cliente com Instagram/Facebook conectado — só esses aparecem na publicação direta. */
 export interface QuickPostClient {
@@ -752,6 +753,23 @@ export function QuickPostForm({
             </div>
           );
         })}
+
+        {client && format !== "STORY" && ((individualCaptions && captionGroups.length > 1) || platforms.includes("YOUTUBE")) && (
+          <AiCaptionWriter
+            clientId={client.id}
+            mainGroup={captionGroups[0] ?? "META"}
+            mainCaption={caption}
+            targets={individualCaptions ? captionGroups.slice(1) : []}
+            youtubeTitles={platforms.includes("YOUTUBE")}
+            format={format}
+            youtubeTitle={youtubeTitle}
+            googleType={platforms.includes("GOOGLE_BUSINESS") ? extras.googleType : undefined}
+            googleCallToAction={platforms.includes("GOOGLE_BUSINESS") ? googleCallToAction : undefined}
+            firstComment={firstComment}
+            onCaptions={(captions) => setGroupCaptions((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(captions).filter(([g]) => g !== captionGroups[0])) }))}
+            onTitle={(t) => setYoutubeTitle(t.slice(0, 100))}
+          />
+        )}
 
         {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && (
           <ChannelSection group="META">

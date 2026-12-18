@@ -40,6 +40,7 @@ import { TrialReelPicker, type TrialStrategy } from "@/components/TrialReelPicke
 import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
+import { AiCaptionWriter } from "@/components/AiCaptionWriter";
 
 export interface PanelConnection {
   platform: SocialPlatform;
@@ -937,6 +938,17 @@ export function SocialPublishPanel({
 
       {platforms.includes("YOUTUBE") && (
         <ChannelSection group="YOUTUBE">
+          <AiCaptionWriter
+            clientId={clientId}
+            mainGroup={igOn || platforms.includes("FACEBOOK") ? "META" : "YOUTUBE"}
+            mainCaption={caption}
+            targets={[]}
+            youtubeTitles
+            format={format}
+            youtubeTitle={youtubeTitle}
+            onCaptions={() => {}}
+            onTitle={(t) => setYoutubeTitle(t.slice(0, 100))}
+          />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="social-yt-title" className="flex justify-between text-xs font-medium text-[#667085]">
               Título no YouTube (obrigatório)
