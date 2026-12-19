@@ -70,6 +70,7 @@ export interface PanelPost {
   aiGenerated: boolean;
   firstComment: string | null;
   firstCommentError: string | null;
+  firstCommentSent?: boolean;
   extras: unknown;
 }
 
@@ -750,7 +751,21 @@ export function SocialPublishPanel({
           <p className="mt-0.5 whitespace-pre-wrap text-sm text-[#101828]">{focused.caption || "Sem legenda."}</p>
         </div>
         {focused.firstComment && (
-          <p className="text-sm text-[#344054]"><span className="font-medium text-[#667085]">Primeiro comentário: </span>{focused.firstComment}</p>
+          <div className="text-sm text-[#344054]">
+            <p>
+              <span className="font-medium text-[#667085]">Primeiro comentário configurado: </span>
+              {focused.firstComment}
+            </p>
+            {focused.status === "PUBLISHED" && (
+              <p className={`mt-0.5 text-xs font-medium ${focused.firstCommentSent ? "text-[#067647]" : "text-[#B42318]"}`}>
+                {focused.firstCommentSent
+                  ? "Comentário enviado."
+                  : focused.firstCommentError
+                    ? `O comentário não saiu: ${focused.firstCommentError}`
+                    : "O comentário não saiu."}
+              </p>
+            )}
+          </div>
         )}
         {focused.collaborators.length > 0 && (
           <p className="text-sm text-[#344054]"><span className="font-medium text-[#667085]">Collab: </span>{focused.collaborators.map((c) => `@${c}`).join(", ")}</p>

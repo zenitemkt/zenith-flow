@@ -357,6 +357,7 @@ export async function ContentDetailView({ id, showBack = true }: { id: string; s
                 aiGenerated: p.aiGenerated,
                 firstComment: p.firstComment,
                 firstCommentError: p.firstCommentError,
+                firstCommentSent: Boolean(p.firstCommentId),
                 extras: p.extras,
               }))}
               media={latestMedia.map((m) => ({ url: `/api/content-media/${m.id}`, isVideo: m.contentType.startsWith("video/") }))}
