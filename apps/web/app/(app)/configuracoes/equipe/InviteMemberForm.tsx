@@ -183,11 +183,11 @@ export function InviteMemberForm() {
               type="password"
               name="member-password"
               required
-              minLength={8}
+              minLength={10}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mínimo 8 caracteres"
+              placeholder="Mínimo 10 caracteres"
             />
           )}
           <div className="flex flex-col gap-1.5">

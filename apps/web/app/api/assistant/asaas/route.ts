@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@zenite-mkt/db";
 import { loadAssistant } from "@/lib/assistant/agent";
@@ -13,10 +14,16 @@ export const dynamic = "force-dynamic";
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
+/** Compara em tempo constante (hash dos dois lados, então tamanhos diferentes não vazam nada). */
+function sameSecret(given: string | null, expected: string) {
+  if (!given) return false;
+  return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(expected).digest());
+}
+
 /** Webhook do Asaas: pagamento confirmado/recebido ou vencido das cobranças geradas pela Milena. */
 export async function POST(request: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
-  if (!token || request.headers.get("asaas-access-token") !== token) return new Response("forbidden", { status: 403 });
+  if (!token || !sameSecret(request.headers.get("asaas-access-token"), token)) return new Response("forbidden", { status: 403 });
   const body = (await request.json().catch(() => null)) as { event?: string; subscription?: { id?: string }; payment?: { id?: string; installment?: string | null; subscription?: string | null; dueDate?: string; invoiceUrl?: string; value?: number; netValue?: number; paymentDate?: string | null; clientPaymentDate?: string | null } } | null;
   const event = body?.event ?? "";
   const payment = body?.payment;

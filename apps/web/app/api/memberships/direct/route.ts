@@ -44,8 +44,8 @@ export async function POST(request: Request) {
   if (!email || !email.includes("@")) {
     return NextResponse.json({ error: "Informe um e-mail válido." }, { status: 400 });
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: "A senha precisa ter pelo menos 8 caracteres." }, { status: 400 });
+  if (password.length < 10) {
+    return NextResponse.json({ error: "A senha precisa ter pelo menos 10 caracteres." }, { status: 400 });
   }
   if (!role || !INVITABLE_ROLES.includes(role)) {
     return NextResponse.json({ error: "Papel inválido." }, { status: 400 });

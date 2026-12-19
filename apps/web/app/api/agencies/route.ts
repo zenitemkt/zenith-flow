@@ -10,6 +10,11 @@ export async function POST(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
+  // Criar agência nova pela internet ficou fechado: dava o sistema inteiro (e as chaves pagas da Zenite)
+  // a qualquer pessoa. Só reabre com ALLOW_AGENCY_SIGNUP=true na Vercel.
+  if (process.env.ALLOW_AGENCY_SIGNUP !== "true") {
+    return NextResponse.json({ error: "Cadastro de agência fechado. Entre por convite." }, { status: 403 });
+  }
 
   const body = await request.json().catch(() => null);
   const agencyName = typeof body?.agencyName === "string" ? body.agencyName.trim() : "";

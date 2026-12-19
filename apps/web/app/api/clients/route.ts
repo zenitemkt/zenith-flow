@@ -54,9 +54,9 @@ export async function POST(request: Request) {
     if (!portalEmail.includes("@")) {
       return NextResponse.json({ error: "Informe um e-mail de acesso válido." }, { status: 400 });
     }
-    if (portalPassword.length < 8) {
+    if (portalPassword.length < 10) {
       return NextResponse.json(
-        { error: "A senha de acesso do cliente precisa ter pelo menos 8 caracteres." },
+        { error: "A senha de acesso do cliente precisa ter pelo menos 10 caracteres." },
         { status: 400 },
       );
     }

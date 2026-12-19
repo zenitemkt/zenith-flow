@@ -1,4 +1,5 @@
 import { prisma } from "@zenite-mkt/db";
+import { publicFetch } from "./public-url";
 
 export interface SeoCheck {
   id: string;
@@ -10,7 +11,8 @@ export interface SeoCheck {
 /** Busca com tempo limite curto; usado para a página, o robots.txt e o sitemap. */
 async function safeFetch(url: string, init?: RequestInit) {
   try {
-    return await fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(12_000), headers: { "User-Agent": "ZeniteFlowBot/1.0 (+https://hubzenite.com.br)" } });
+    // O endereço vem do cadastro do concorrente: cada redirecionamento é conferido para não cair na rede interna.
+    return await publicFetch(url, { ...init, signal: AbortSignal.timeout(12_000), headers: { "User-Agent": "ZeniteFlowBot/1.0 (+https://hubzenite.com.br)" } });
   } catch {
     return null;
   }

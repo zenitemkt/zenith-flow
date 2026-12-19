@@ -78,7 +78,7 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
         name="password"
         autoComplete="new-password"
         required
-        minLength={8}
+        minLength={10}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />

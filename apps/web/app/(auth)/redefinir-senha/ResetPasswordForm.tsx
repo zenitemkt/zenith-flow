@@ -89,7 +89,7 @@ export function ResetPasswordForm() {
           name="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
@@ -99,7 +99,7 @@ export function ResetPasswordForm() {
           name="confirmPassword"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
         />

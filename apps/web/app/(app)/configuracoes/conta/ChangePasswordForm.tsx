@@ -16,8 +16,8 @@ export function ChangePasswordForm() {
     event.preventDefault();
     setError(null);
 
-    if (newPassword.length < 8) {
-      setError("A nova senha precisa ter pelo menos 8 caracteres.");
+    if (newPassword.length < 10) {
+      setError("A nova senha precisa ter pelo menos 10 caracteres.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -77,7 +77,7 @@ export function ChangePasswordForm() {
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           className="h-10 rounded-lg border border-[#D0D5DD] px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00] dark:border-[#343747] dark:bg-[#0F1016] dark:text-white"
@@ -89,7 +89,7 @@ export function ChangePasswordForm() {
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={10}
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           className="h-10 rounded-lg border border-[#D0D5DD] px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00] dark:border-[#343747] dark:bg-[#0F1016] dark:text-white"

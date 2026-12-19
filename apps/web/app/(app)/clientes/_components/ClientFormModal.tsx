@@ -684,11 +684,11 @@ export function ClientFormModal({
                     type="text"
                     name="portal-password"
                     required={portalEnabled}
-                    minLength={8}
+                    minLength={10}
                     autoComplete="new-password"
                     value={portalPassword}
                     onChange={(e) => setPortalPassword(e.target.value)}
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder="Mínimo 10 caracteres"
                   />
                   <div className="flex flex-col gap-1.5">
                     <label
