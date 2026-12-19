@@ -260,7 +260,20 @@ export function SocialPublishPanel({
     g === "META" ? platforms.filter((p) => p === "INSTAGRAM" || p === "FACEBOOK").map((p) => LABEL[p]).join(" e ") || "Instagram e Facebook" : LABEL[g];
   const collabAvailable = igOn && format !== "STORY";
   const coverAvailable =
-    (igOn || platforms.includes("YOUTUBE")) && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
+    (igOn || platforms.includes("YOUTUBE") || platforms.includes("TIKTOK")) && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
+  // Uma capa só para as redes de vídeo; o seletor fica na primeira seção presente.
+  const coverNetworks = (["INSTAGRAM", "YOUTUBE", "TIKTOK"] as SocialPlatform[]).filter((p) => platforms.includes(p));
+  const coverHost = coverNetworks[0] ?? null;
+  const coverPicker = coverAvailable ? (
+    <VideoCoverPicker
+      videoUrl={media[0]!.url}
+      value={cover}
+      onChange={setCover}
+      networks={coverNetworks.map((p) => LABEL[p]).join(", ").replace(/, ([^,]*)$/, " e $1")}
+      allowImage={igOn || platforms.includes("YOUTUBE")}
+      tiktokNote={platforms.includes("TIKTOK")}
+    />
+  ) : null;
   const [extras, setExtras] = useState<ExtrasState>(() => {
     // Junta os extras já salvos de cada rede num estado só.
     const merged: Record<string, unknown> = {};
@@ -1085,13 +1098,7 @@ export function SocialPublishPanel({
           )}
           {trialAvailable && <TrialReelPicker value={trial} onChange={setTrial} />}
           {(igOn || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
-          {igOn && coverAvailable && (
-            <VideoCoverPicker
-              videoUrl={media[0]!.url}
-              value={cover}
-              onChange={setCover}
-            />
-          )}
+          {coverHost === "INSTAGRAM" && coverPicker}
         </ChannelSection>
       )}
 
@@ -1113,12 +1120,16 @@ export function SocialPublishPanel({
 
       {platforms.includes("TIKTOK") && (
         <ChannelSection group="TIKTOK">
-          <TikTokPostFields photos={media.length > 0 && media.every((m) => !m.isVideo)} photoCount={media.length} clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
+          {coverHost === "TIKTOK" && coverPicker}
+          {coverAvailable && coverHost !== "TIKTOK" && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção {coverHost === "INSTAGRAM" ? "Instagram e Facebook" : "YouTube"}.</p>}
+          <TikTokPostFields photos={media.length > 0 && media.every((m) => !m.isVideo)} clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
         </ChannelSection>
       )}
 
       {platforms.includes("YOUTUBE") && (
         <ChannelSection group="YOUTUBE" accounts={accountsFor(["YOUTUBE"])}>
+          {coverHost === "YOUTUBE" && coverPicker}
+          {coverAvailable && coverHost === "INSTAGRAM" && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook.</p>}
           <AiCaptionWriter
             clientId={clientId}
             mainGroup={igOn || platforms.includes("FACEBOOK") ? "META" : "YOUTUBE"}

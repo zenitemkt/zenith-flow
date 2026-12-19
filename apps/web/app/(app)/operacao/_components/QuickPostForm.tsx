@@ -190,7 +190,12 @@ export function QuickPostForm({
   const mediaCount = resuming ? resuming.media.length : files.length;
   const mediaIsVideo = resuming ? resuming.media.length === 1 && isVideoType(resuming.media[0]!.contentType) : files.length === 1 && isVideoType(files[0]!.type);
   // Capa: Instagram, vídeo único (Reels ou vídeo no feed).
-  const coverAvailable = (miniChatAvailable || platforms.includes("YOUTUBE")) && format !== "STORY" && mediaCount === 1 && mediaIsVideo;
+  const coverAvailable = (miniChatAvailable || platforms.includes("YOUTUBE") || platforms.includes("TIKTOK")) && format !== "STORY" && mediaCount === 1 && mediaIsVideo;
+  // Uma capa só para as redes de vídeo; o seletor fica na primeira seção presente.
+  const coverNetworks = (["INSTAGRAM", "YOUTUBE", "TIKTOK"] as SocialPlatform[]).filter((p) => platforms.includes(p));
+  const coverHost = coverAvailable ? coverNetworks[0] ?? null : null;
+  const coverNetworkLabel = coverNetworks.map((p) => LABEL[p]).join(", ").replace(/, ([^,]*)$/, " e $1");
+  const coverImageAllowed = platforms.includes("INSTAGRAM") || platforms.includes("YOUTUBE");
   const [extras, setExtras] = useState<ExtrasState>(EMPTY_EXTRAS);
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const [videoDuration, setVideoDuration] = useState(0);
@@ -577,6 +582,47 @@ export function QuickPostForm({
       : [date];
   const repeating = repeatDates.length > 1;
 
+  const coverBlock = (
+              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+                <p className="text-sm font-medium text-[#101828]">Capa do vídeo ({coverNetworkLabel})</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).filter(([value]) => coverImageAllowed || value !== "image").map(([value, label]) => (
+                    <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {coverMode === "frame" && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    {previewMedia[0]?.isVideo && (
+                      // eslint-disable-next-line jsx-a11y/media-has-caption
+                      <video
+                        src={previewMedia[0].url}
+                        muted
+                        className="max-h-48 rounded-lg bg-black"
+                        ref={(el) => {
+                          if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
+                        }}
+                        onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
+                      />
+                    )}
+                    <label className="flex items-center gap-2 text-xs text-[#344054]">
+                      <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
+                      <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
+                    </label>
+                  </div>
+                )}
+                {coverMode === "image" && (
+                  <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCoverFile(e.currentTarget)} className="text-xs" />
+                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
+                  </label>
+                )}
+                {coverMode === "auto" && <p className="mt-2 text-xs text-[#667085]">Cada rede escolhe a capa.</p>}
+                {coverMode === "image" && platforms.includes("TIKTOK") && <p className="mt-2 text-xs text-[#667085]">O TikTok não aceita capa por imagem: lá ele escolhe um quadro do vídeo.</p>}
+              </div>
+  );
+
   return (
     <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
       <fieldset disabled={busy !== null} className="flex min-w-0 flex-col gap-4 border-0 p-0">
@@ -875,44 +921,7 @@ export function QuickPostForm({
             )}
             {platforms.includes("INSTAGRAM") && format === "REEL" && <TrialReelPicker value={trial} onChange={setTrial} />}
             {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && <AiLabelToggle value={aiLabel} onChange={setAiLabel} />}
-            {platforms.includes("INSTAGRAM") && coverAvailable && (
-              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([value, label]) => (
-                    <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${coverMode === value ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {coverMode === "frame" && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    {previewMedia[0]?.isVideo && (
-                      // eslint-disable-next-line jsx-a11y/media-has-caption
-                      <video
-                        src={previewMedia[0].url}
-                        muted
-                        className="max-h-48 rounded-lg bg-black"
-                        ref={(el) => {
-                          if (el && Number.isFinite(Number(coverSeconds))) el.currentTime = Number(coverSeconds) || 0;
-                        }}
-                        onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
-                      />
-                    )}
-                    <label className="flex items-center gap-2 text-xs text-[#344054]">
-                      <input type="range" min={0} max={Math.max(1, Math.floor(videoDuration * 10) / 10)} step={0.1} value={Number(coverSeconds) || 0} onChange={(e) => setCoverSeconds(e.target.value)} className="flex-1 accent-[#FF2B00]" />
-                      <span className="w-16 text-right">{(Number(coverSeconds) || 0).toFixed(1)} s</span>
-                    </label>
-                  </div>
-                )}
-                {coverMode === "image" && (
-                  <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCoverFile(e.currentTarget)} className="text-xs" />
-                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes — escolha um arquivo só se quiser trocar." : "Imagem vertical 9:16 (1080×1920) fica melhor. Vira JPEG antes de enviar."}
-                  </label>
-                )}
-              </div>
-            )}
+            {coverHost === "INSTAGRAM" && coverBlock}
             {miniChatAvailable && (
               <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
                 <label className="flex cursor-pointer items-start gap-2">
@@ -983,7 +992,9 @@ export function QuickPostForm({
 
         {platforms.includes("TIKTOK") && (
           <ChannelSection group="TIKTOK">
-            <TikTokPostFields photos={mediaCount > 0 && !mediaIsVideo} photoCount={mediaCount} clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
+            {coverHost === "TIKTOK" && coverBlock}
+            {coverHost && coverHost !== "TIKTOK" && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção {coverHost === "INSTAGRAM" ? "Instagram e Facebook" : "YouTube"}.</p>}
+            <TikTokPostFields photos={mediaCount > 0 && !mediaIsVideo} clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
           </ChannelSection>
         )}
 
@@ -993,31 +1004,9 @@ export function QuickPostForm({
               <span className={`flex justify-between ${FIELD_LABEL}`}>Título no YouTube (obrigatório)<span className="text-xs font-normal text-[#98A2B3]">{youtubeTitle.length}/100</span></span>
               <input value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className={INPUT} />
             </label>
-            {!platforms.includes("INSTAGRAM") && coverAvailable && (
-              <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-                <p className="text-sm font-medium text-[#101828]">Capa do vídeo (YouTube)</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {([["auto", "Automática"], ["image", "Enviar imagem"]] as const).map(([value, label]) => {
-                    const on = value === "image" ? coverMode === "image" : coverMode !== "image";
-                    return (
-                      <button key={value} type="button" onClick={() => setCoverMode(value)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${on ? "bg-[#101828] text-white" : "border border-[#D0D5DD] bg-white text-[#344054]"}`}>
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {coverMode === "image" ? (
-                  <label className="mt-2 flex flex-col gap-1 text-xs text-[#667085]">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pickCoverFile(e.currentTarget)} className="text-xs" />
-                    {resuming?.coverKey && !coverFile ? "Já tem uma capa enviada antes. Escolha um arquivo só se quiser trocar." : "Vídeo horizontal: imagem 16:9 (1280×720). Shorts: 9:16 (1080×1920). Até 2 MB (arquivo maior é recusado aqui). Exige canal verificado por telefone."}
-                  </label>
-                ) : (
-                  <p className="mt-2 text-xs text-[#667085]">O YouTube escolhe um quadro do vídeo.</p>
-                )}
-              </div>
-            )}
+            {coverHost === "YOUTUBE" && coverBlock}
             {!coverAvailable && format !== "STORY" && !(mediaCount === 1 && mediaIsVideo) && <p className="text-xs text-[#667085]">A escolha da capa aparece aqui depois de anexar o vídeo.</p>}
-            {platforms.includes("INSTAGRAM") && coverAvailable && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook (no YouTube só vale a capa por imagem).</p>}
+            {coverHost === "INSTAGRAM" && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook.</p>}
             <PublishExtrasFields
           only="YOUTUBE"
               clientId={clientId || null}

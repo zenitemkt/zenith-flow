@@ -84,10 +84,7 @@ export function TikTokPostFields({
   onInfo,
   videoDurationSec,
   photos = false,
-  photoCount = 0,
 }: {
-  /** Quantas fotos o post tem (para escolher a capa). */
-  photoCount?: number;
   /** Post de fotos: o TikTok não tem dueto nem stitch para foto. */
   photos?: boolean;
   clientId: string | null;
@@ -158,28 +155,13 @@ export function TikTokPostFields({
       </div>
 
       {!photos && (
-        <div className={BOX}>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-semibold text-[#101828]">Capa do vídeo</span>
-              <span className="flex items-center gap-2 text-sm text-[#344054]">
-                No segundo
-                <input
-                  value={value.coverSeconds}
-                  onChange={(e) => set({ coverSeconds: e.target.value.replace(/[^0-9.,]/g, "") })}
-                  inputMode="decimal"
-                  placeholder="auto"
-                  className="h-9 w-20 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
-                />
-              </span>
-            </label>
-            <p className="pb-2 text-xs text-[#667085]">{value.draft ? "No rascunho, a capa é escolhida no app do TikTok." : "Vazio: o TikTok escolhe."}</p>
-          </div>
-          <label className={`${CHECK} mt-3`}>
-            <input type="checkbox" checked={value.aigc} onChange={(e) => set({ aigc: e.target.checked })} />
-            Conteúdo gerado por IA (aparece o rótulo do TikTok)
-          </label>
-        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
+          <input type="checkbox" checked={value.aigc} onChange={(e) => set({ aigc: e.target.checked })} className="mt-1" />
+          <span>
+            <span className="block text-sm font-medium text-[#101828]">Adicionar rótulo de IA</span>
+            <span className="block text-xs text-[#667085]">Para vídeos realistas criados ou alterados com IA. Aparece no post do TikTok.</span>
+          </span>
+        </label>
       )}
 
       {photos && (
@@ -195,20 +177,6 @@ export function TikTokPostFields({
               className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
             />
           </label>
-          {photoCount > 1 && (
-            <label className="flex items-center gap-2 text-sm text-[#344054]">
-              Foto de capa
-              <select
-                value={Math.min(value.photoCoverIndex, photoCount - 1)}
-                onChange={(e) => set({ photoCoverIndex: Number(e.target.value) })}
-                className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
-              >
-                {Array.from({ length: photoCount }, (_, i) => (
-                  <option key={i} value={i}>Foto {i + 1}</option>
-                ))}
-              </select>
-            </label>
-          )}
           {!value.draft && (
             <label className={CHECK}>
               <input type="checkbox" checked={value.autoMusic} onChange={(e) => set({ autoMusic: e.target.checked })} />

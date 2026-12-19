@@ -84,6 +84,8 @@ export async function POST(request: Request, { params }: RouteParams) {
   await applyFirstComment(ids, body?.firstComment, body?.firstCommentLinkedIn);
   // Capa enviada como imagem também vale para o YouTube (capa personalizada).
   if (coverKey) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "YOUTUBE" }, data: { coverKey } });
+  // TikTok só aceita capa por momento do vídeo.
+  if (coverOffsetMs !== null) await prisma.socialPost.updateMany({ where: { id: { in: ids }, platform: "TIKTOK" }, data: { coverOffsetMs } });
   try {
     await applyExtras(ids, body?.extras);
   } catch (error) {

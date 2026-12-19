@@ -15,8 +15,11 @@ export interface CoverValue {
 
 export const emptyCover: CoverValue = { mode: "auto", seconds: 0, file: null };
 
-/** Capa do vídeo no Instagram: automática, um momento do vídeo ou uma imagem enviada. */
-export function VideoCoverPicker({ videoUrl, value, onChange }: { videoUrl: string | null; value: CoverValue; onChange: (v: CoverValue) => void }) {
+/**
+ * Capa do vídeo, uma só para todas as redes de vídeo marcadas (Instagram, YouTube, TikTok):
+ * automática, um momento do vídeo ou uma imagem enviada. O TikTok não aceita imagem.
+ */
+export function VideoCoverPicker({ videoUrl, value, onChange, networks = "Instagram", allowImage = true, tiktokNote = false }: { videoUrl: string | null; value: CoverValue; onChange: (v: CoverValue) => void; networks?: string; allowImage?: boolean; tiktokNote?: boolean }) {
   const [duration, setDuration] = useState(0);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
 
@@ -32,9 +35,9 @@ export function VideoCoverPicker({ videoUrl, value, onChange }: { videoUrl: stri
 
   return (
     <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3">
-      <p className="text-sm font-medium text-[#101828]">Capa do vídeo (Instagram)</p>
+      <p className="text-sm font-medium text-[#101828]">Capa do vídeo ({networks})</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).map(([mode, label]) => (
+        {([["auto", "Automática"], ["frame", "Momento do vídeo"], ["image", "Enviar imagem"]] as const).filter(([mode]) => allowImage || mode !== "image").map(([mode, label]) => (
           <button
             key={mode}
             type="button"
@@ -45,7 +48,8 @@ export function VideoCoverPicker({ videoUrl, value, onChange }: { videoUrl: stri
           </button>
         ))}
       </div>
-      {value.mode === "auto" && <p className="mt-2 text-xs text-[#667085]">O Instagram escolhe a capa.</p>}
+      {value.mode === "auto" && <p className="mt-2 text-xs text-[#667085]">Cada rede escolhe a capa.</p>}
+      {tiktokNote && value.mode === "image" && <p className="mt-2 text-xs text-[#667085]">O TikTok não aceita capa por imagem: lá ele escolhe um quadro do vídeo.</p>}
       {value.mode === "frame" && videoUrl && (
         <div className="mt-2 flex flex-col gap-2">
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
