@@ -1,2 +1,2 @@
--- YouTube channel default category
-ALTER TABLE "SocialConnection" ADD COLUMN "youtubeCategoryId" TEXT;
+-- AlterTable
+ALTER TABLE "social_connection" ADD COLUMN "youtubeCategoryId" TEXT;
