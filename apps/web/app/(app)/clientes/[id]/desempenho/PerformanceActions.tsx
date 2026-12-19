@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { History, RefreshCw, Target } from "lucide-react";
+import { History, RefreshCw, Target, X } from "lucide-react";
 
 const NAMES: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", GOOGLE_BUSINESS: "Google Meu Negócio", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn" };
 const METRIC_NAMES: Record<string, string> = { reach: "alcance", views: "visualizações", interactions: "interações", profileViews: "visitas ao perfil", linkClicks: "cliques no link", posts: "publicações", followers: "seguidores", gbp: "números (ative a Business Profile Performance API no Google Cloud)" };
@@ -49,17 +49,32 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
     router.refresh();
   }
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [open]);
+
   if (channels.length === 0) return null;
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex gap-2">
-        <button type="button" onClick={() => setOpen((o) => !o)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054]"><Target size={14} />Metas</button>
+        <button type="button" onClick={() => setOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054]"><Target size={14} />Metas</button>
         <button type="button" disabled={busy} onClick={() => void refresh(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054] disabled:opacity-60"><History size={14} />Buscar meses anteriores</button>
         <button type="button" disabled={busy} onClick={() => void refresh()} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#FF2B00] px-3 text-sm font-semibold text-white disabled:opacity-60"><RefreshCw size={14} className={busy ? "animate-spin" : ""} />{busy ? "Atualizando..." : "Atualizar agora"}</button>
       </div>
       {message && <p className="max-w-md text-right text-xs text-[#475467]">{message}</p>}
       {open && (
-        <div className="w-full max-w-xl rounded-xl border border-[#E4E7EC] bg-white p-4 shadow-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div role="dialog" aria-modal="true" aria-label="Metas mensais" className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[#E4E7EC] bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b border-[#E4E7EC] px-5 py-3">
+            <p className="text-base font-semibold text-[#101828]">Metas mensais</p>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="rounded-md p-1 text-[#667085] hover:bg-[#F2F4F7]"><X size={18} /></button>
+          </div>
+          <div className="overflow-y-auto px-5 py-4">
           <p className="mb-3 text-xs text-[#667085]">Meta mensal de cada número. Para seguidores, é o total que se quer atingir. Deixe vazio para não ter meta. A opção Contar a partir de ignora os números antes da data escolhida.</p>
           {channels.map((c) => (
             <div key={c.platform} className="mb-3">
@@ -81,7 +96,12 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
               </div>
             </div>
           ))}
-          <button type="button" disabled={busy} onClick={() => void saveGoals()} className="h-9 rounded-lg bg-[#101828] px-3 text-sm font-semibold text-white disabled:opacity-60">Salvar metas</button>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-[#E4E7EC] px-5 py-3">
+            <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm font-semibold text-[#344054]">Cancelar</button>
+            <button type="button" disabled={busy} onClick={() => void saveGoals()} className="h-9 rounded-lg bg-[#FF2B00] px-3 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Salvando..." : "Salvar metas"}</button>
+          </div>
+        </div>
         </div>
       )}
     </div>
