@@ -257,7 +257,13 @@ export function SocialPublishPanel({
   const captionOfGroup = (g: CapGroup) => (g === mainGroup ? caption : groupCaptions[g] ?? caption);
   const captionFor = (pl: SocialPlatform) => (individualCaptions ? captionOfGroup(capGroupOf(pl)) : caption);
   const groupLabel = (g: CapGroup) =>
-    g === "META" ? platforms.filter((p) => p === "INSTAGRAM" || p === "FACEBOOK").map((p) => LABEL[p]).join(" e ") || "Instagram e Facebook" : LABEL[g];
+    g === "META"
+      ? platforms.filter((p) => p === "INSTAGRAM" || p === "FACEBOOK").map((p) => LABEL[p]).join(" e ") || "Instagram e Facebook"
+      : g === "YOUTUBE"
+        ? "YouTube (descrição)"
+        : g === "GOOGLE_BUSINESS"
+          ? "Google Meu Negócio"
+          : LABEL[g];
   const collabAvailable = igOn && format !== "STORY";
   const coverAvailable =
     (igOn || platforms.includes("YOUTUBE") || platforms.includes("TIKTOK")) && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
@@ -1197,11 +1203,13 @@ export function SocialPublishPanel({
       )}
 
       <PostPreview
+        tiktokTitle={tiktok.title}
         igCover={coverAvailable ? coverPreview : null}
         platforms={platforms}
         format={format}
         media={media}
         caption={caption}
+        captionByPlatform={individualCaptions ? Object.fromEntries(platforms.map((p) => [p, captionFor(p)])) : undefined}
         firstComment={firstCommentMetaAvailable ? firstComment : firstCommentLinkedInAvailable ? firstCommentLinkedIn : ""}
         youtubeTitle={youtubeTitle}
         profiles={Object.fromEntries(

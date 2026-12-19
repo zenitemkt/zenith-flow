@@ -24,6 +24,7 @@ interface PageProps {
 /** Formato da publicação no Calendário (nome aproximado por rede, só para dar noção). */
 function postFormatLabel(platform: string, format: string, mediaCount: number): string {
   if (format === "STORY") return "Story";
+  if (platform === "TIKTOK") return format === "REEL" ? "Vídeo" : mediaCount > 1 ? "Fotos" : "Foto";
   if (format === "REEL") return platform === "YOUTUBE" ? "Shorts" : "Reels";
   if (platform === "YOUTUBE") return "Vídeo";
   return mediaCount > 1 ? "Carrossel" : "Feed";

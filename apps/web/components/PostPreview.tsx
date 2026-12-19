@@ -19,9 +19,9 @@ export interface PreviewProfile {
   avatarUrl?: string | null;
 }
 
-const NETWORK_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", GOOGLE_BUSINESS: "Google" };
+const NETWORK_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", LINKEDIN: "LinkedIn", YOUTUBE: "YouTube", TIKTOK: "TikTok", GOOGLE_BUSINESS: "Google" };
 /** Limite de caracteres da legenda em cada rede. */
-const CAPTION_LIMIT: Partial<Record<SocialPlatform, number>> = { INSTAGRAM: 2200, FACEBOOK: 63206, LINKEDIN: 3000, YOUTUBE: 5000, GOOGLE_BUSINESS: 1500 };
+const CAPTION_LIMIT: Partial<Record<SocialPlatform, number>> = { INSTAGRAM: 2200, FACEBOOK: 63206, LINKEDIN: 3000, YOUTUBE: 5000, TIKTOK: 2200, GOOGLE_BUSINESS: 1500 };
 const LI_CUT = 210;
 /** O Instagram mostra ~125 caracteres da legenda antes do "mais". */
 const IG_CUT = 125;
@@ -251,6 +251,41 @@ function VerticalFrame({ profile, media, caption, story, guide }: { profile: Pre
   );
 }
 
+function TikTokFrame({ profile, media, caption, title }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; title?: string }) {
+  const handle = profile.username || profile.name;
+  const first = media[0];
+  const photos = media.length > 1 && media.every((m) => !m.isVideo);
+  return (
+    <div className="relative mx-auto w-full max-w-[230px] overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: "9 / 16" }}>
+      {first ? <Media item={first} className="h-full w-full object-cover" /> : <Empty text="Anexe a arte para ver como fica" />}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/60" />
+      <div className="absolute inset-x-0 top-2.5 flex justify-center gap-3 text-[11px] font-semibold text-white/70">
+        <span>Seguindo</span>
+        <span className="text-white">Para você</span>
+      </div>
+      {photos && (
+        <div className="absolute inset-x-0 bottom-[88px] flex justify-center gap-1">
+          {media.slice(0, 12).map((_, i) => (
+            <span key={i} className={`h-1 w-1 rounded-full ${i === 0 ? "bg-white" : "bg-white/40"}`} />
+          ))}
+        </div>
+      )}
+      <div className="absolute inset-x-3 bottom-4 flex min-w-0 flex-col gap-1 pr-12 text-white">
+        <span className="truncate text-xs font-semibold">@{handle}</span>
+        {title && <p className="truncate text-[11px] font-semibold">{title}</p>}
+        {caption && <p className="line-clamp-2 break-words text-[11px] leading-[15px]">{caption}</p>}
+      </div>
+      <div className="absolute bottom-20 right-2.5 flex flex-col items-center gap-4 text-white">
+        <Avatar profile={profile} size={30} />
+        <Heart size={20} aria-hidden />
+        <MessageCircle size={20} aria-hidden />
+        <Bookmark size={20} aria-hidden />
+        <Share2 size={20} aria-hidden />
+      </div>
+    </div>
+  );
+}
+
 function FacebookPost({ profile, media, caption, whenLabel }: { profile: PreviewProfile; media: PreviewMedia[]; caption: string; whenLabel: string }) {
   const first = media[0];
   return (
@@ -419,6 +454,8 @@ export function previewWarnings(input: { platform: SocialPlatform; format: Socia
   if (platform === "YOUTUBE" && !input.title?.trim()) out.push("Falta o título do vídeo no YouTube.");
   if (platform === "FACEBOOK" && format === "REEL") out.push("Reels do Facebook: vídeo vertical de 3 a 90 segundos. Fora disso o Facebook recusa.");
   if (platform === "GOOGLE_BUSINESS" && media.some((m) => m.isVideo)) out.push("O Google Meu Negócio não publica vídeo pelo portal: só a imagem vai.");
+  if (platform === "TIKTOK" && media.length > 1 && media.some((m) => m.isVideo)) out.push("O TikTok aceita um vídeo ou só fotos, sem misturar.");
+  if (platform === "TIKTOK" && media.length > 35) out.push("O TikTok aceita até 35 fotos por post.");
   return out;
 }
 
@@ -443,7 +480,10 @@ export function PostPreview({
   captionByPlatform,
   firstComment,
   youtubeTitle,
+  tiktokTitle,
 }: {
+  /** Título do post de fotos do TikTok. */
+  tiktokTitle?: string;
   platforms: SocialPlatform[];
   format: SocialPostFormat;
   media: PreviewMedia[];
@@ -451,7 +491,7 @@ export function PostPreview({
   profiles: Partial<Record<SocialPlatform, PreviewProfile>>;
   /** Ex.: "Agendado para 29/10 às 13:00". */
   whenLabel: string;
-  /** Capa escolhida para o vídeo único (só Instagram). */
+  /** Capa escolhida para o vídeo único (Instagram, YouTube e TikTok). */
   igCover?: { imageUrl: string | null; seconds: number | null } | null;
   /** Legenda própria de cada rede (quando o post usa legendas separadas). */
   captionByPlatform?: Partial<Record<SocialPlatform, string>>;
@@ -468,8 +508,10 @@ export function PostPreview({
   const text = format === "STORY" ? "" : captionByPlatform?.[platform] ?? caption;
   const comment = format !== "STORY" && (platform === "INSTAGRAM" || platform === "FACEBOOK" || platform === "LINKEDIN") ? firstComment?.trim() || "" : "";
   const warnings = previewWarnings({ platform, format, caption: text, media, title: youtubeTitle });
-  // No YouTube só vale a capa por imagem (o quadro do vídeo o YouTube escolhe sozinho).
-  const ytMedia = media.length >= 1 && media[0]!.isVideo && igCover?.imageUrl ? [{ ...media[0]!, poster: igCover.imageUrl }] : media.slice(0, 1);
+  // Capa no YouTube: imagem enviada ou o quadro escolhido (o portal tira a foto do momento).
+  const ytMedia = media.length >= 1 && media[0]!.isVideo && igCover && (igCover.imageUrl || igCover.seconds != null) ? [{ ...media[0]!, poster: igCover.imageUrl, startAt: igCover.seconds }] : media.slice(0, 1);
+  // TikTok: capa só por momento do vídeo (imagem enviada não vale lá).
+  const ttMedia = media.length === 1 && media[0]!.isVideo && igCover?.seconds != null ? [{ ...media[0]!, startAt: igCover.seconds }] : media;
   const igMedia = igCover && format !== "STORY" && media.length === 1 && media[0]!.isVideo ? [{ ...media[0]!, poster: igCover.imageUrl, startAt: igCover.seconds }] : media;
 
   return (
@@ -508,6 +550,7 @@ export function PostPreview({
       {platform === "FACEBOOK" && format !== "STORY" && <FacebookPost profile={profile} media={media} caption={text} whenLabel={whenLabel} />}
       {platform === "GOOGLE_BUSINESS" && <GooglePost profile={profile} media={media.slice(0, 1)} caption={text} />}
       {platform === "LINKEDIN" && <LinkedInPost profile={profile} media={media} caption={text} whenLabel={whenLabel} comment={comment} />}
+      {platform === "TIKTOK" && <TikTokFrame profile={profile} media={ttMedia} caption={text} title={media.some((m) => m.isVideo) ? undefined : tiktokTitle} />}
       {platform === "YOUTUBE" && <YouTubeCard profile={profile} media={ytMedia} title={youtubeTitle ?? ""} caption={text} format={format} />}
       {comment && (platform === "INSTAGRAM" || platform === "FACEBOOK") && format !== "STORY" && (
         <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">

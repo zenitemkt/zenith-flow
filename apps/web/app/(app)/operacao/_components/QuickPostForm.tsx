@@ -78,7 +78,7 @@ const CAPTION_GROUP_ORDER: CaptionGroup[] = ["META", "TIKTOK", "YOUTUBE", "LINKE
 const captionGroupOf = (p: SocialPlatform): CaptionGroup => (p === "INSTAGRAM" || p === "FACEBOOK" ? "META" : p);
 function captionGroupLabel(group: CaptionGroup, platforms: SocialPlatform[]): string {
   if (group === "META") return platforms.includes("INSTAGRAM") && platforms.includes("FACEBOOK") ? "Instagram e Facebook" : platforms.includes("INSTAGRAM") ? "Instagram" : "Facebook";
-  return group === "YOUTUBE" ? "YouTube (descrição)" : group === "LINKEDIN" ? "LinkedIn" : "Google Meu Negócio";
+  return group === "YOUTUBE" ? "YouTube (descrição)" : group === "LINKEDIN" ? "LinkedIn" : group === "TIKTOK" ? "TikTok" : "Google Meu Negócio";
 }
 
 const INPUT = "h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none focus:border-[#FF2B00]";
@@ -1181,6 +1181,7 @@ export function QuickPostForm({
       </fieldset>
       <aside className="min-w-0 md:sticky md:top-0 md:self-start">
         <PostPreview
+          tiktokTitle={tiktok.title}
           igCover={coverAvailable ? coverPreview : null}
           platforms={platforms}
           format={format}
