@@ -1,2 +1,2 @@
--- Categoria padrão do canal do YouTube
+-- YouTube channel default category
 ALTER TABLE "SocialConnection" ADD COLUMN "youtubeCategoryId" TEXT;
