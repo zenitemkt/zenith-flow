@@ -174,6 +174,10 @@ export function SocialPublishPanel({
   const [format, setFormat] = useState<SocialPostFormat>(
     firstScheduled?.format ?? defaultFormat,
   );
+  const accountsFor = (list: SocialPlatform[]) =>
+    active
+      .filter((c) => list.includes(c.platform) && platforms.includes(c.platform))
+      .map((c) => ({ platform: c.platform, name: c.name, username: c.username, pictureUrl: c.avatarUrl }));
   const [caption, setCaption] = useState(
     (igScheduled ?? firstScheduled)?.caption || defaultCaption,
   );
@@ -885,7 +889,7 @@ export function SocialPublishPanel({
       </div>
 
       {(igOn || platforms.includes("FACEBOOK")) && (
-        <ChannelSection group="META">
+        <ChannelSection group="META" accounts={accountsFor(["INSTAGRAM", "FACEBOOK"])}>
           <PublishExtrasFields
         only="META"
             clientId={clientId}
@@ -942,7 +946,7 @@ export function SocialPublishPanel({
       )}
 
       {platforms.includes("GOOGLE_BUSINESS") && format !== "STORY" && (
-        <ChannelSection group="GOOGLE">
+        <ChannelSection group="GOOGLE" accounts={accountsFor(["GOOGLE_BUSINESS"])}>
           <PublishExtrasFields
         only="GOOGLE"
             clientId={clientId}
@@ -964,7 +968,7 @@ export function SocialPublishPanel({
       )}
 
       {platforms.includes("YOUTUBE") && (
-        <ChannelSection group="YOUTUBE">
+        <ChannelSection group="YOUTUBE" accounts={accountsFor(["YOUTUBE"])}>
           <AiCaptionWriter
             clientId={clientId}
             mainGroup={igOn || platforms.includes("FACEBOOK") ? "META" : "YOUTUBE"}
@@ -999,7 +1003,7 @@ export function SocialPublishPanel({
       )}
 
       {platforms.includes("LINKEDIN") && (
-        <ChannelSection group="LINKEDIN">
+        <ChannelSection group="LINKEDIN" accounts={accountsFor(["LINKEDIN"])}>
           <PublishExtrasFields
         only="LINKEDIN"
             clientId={clientId}

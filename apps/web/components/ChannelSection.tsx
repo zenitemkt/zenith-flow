@@ -26,7 +26,32 @@ export function platformColor(platform: string): string {
  * Seção com tudo que é próprio de um canal no formulário de publicação. Cor e ícone identificam
  * a rede; quem chama só renderiza a seção quando a rede está marcada (desmarcou, some inteira).
  */
-export function ChannelSection({ group, children }: { group: ChannelGroup; children: ReactNode }) {
+export interface ChannelAccount {
+  platform: string;
+  name: string;
+  username?: string | null;
+  pictureUrl?: string | null;
+}
+
+const PLATFORM_NAME: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook" };
+
+/** "Publicando como" no topo da seção, no mesmo padrão que o TikTok exige. */
+function AccountLine({ account, prefix }: { account: ChannelAccount; prefix: boolean }) {
+  const handle = account.username?.replace(/^@/, "");
+  return (
+    <div className="flex items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {account.pictureUrl && <img src={account.pictureUrl} alt="" className="h-8 w-8 rounded-full object-cover" />}
+      <p className="text-sm text-[#344054]">
+        {prefix && PLATFORM_NAME[account.platform] ? `${PLATFORM_NAME[account.platform]}: p` : "P"}ublicando como{" "}
+        <span className="font-semibold text-[#101828]">{account.name}</span>
+        {handle && handle !== account.name && <span className="text-[#667085]"> (@{handle})</span>}
+      </p>
+    </div>
+  );
+}
+
+export function ChannelSection({ group, accounts, children }: { group: ChannelGroup; accounts?: ChannelAccount[]; children: ReactNode }) {
   const g = GROUPS[group];
   return (
     <section className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white" style={{ borderLeft: `4px solid ${g.color}` }} aria-label={g.label}>
@@ -38,7 +63,16 @@ export function ChannelSection({ group, children }: { group: ChannelGroup; child
         </span>
         <span className="text-sm font-semibold text-[#101828]">{g.label}</span>
       </header>
-      <div className="flex flex-col gap-3 p-3">{children}</div>
+      <div className="flex flex-col gap-3 p-3">
+        {accounts && accounts.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {accounts.map((a) => (
+              <AccountLine key={a.platform} account={a} prefix={accounts.length > 1} />
+            ))}
+          </div>
+        )}
+        {children}
+      </div>
     </section>
   );
 }

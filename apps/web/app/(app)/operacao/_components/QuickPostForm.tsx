@@ -202,6 +202,8 @@ export function QuickPostForm({
   const [done, setDone] = useState<{ text: string; contentId: string } | null>(null);
 
   const client = clients.find((c) => c.id === clientId);
+  const accountsFor = (list: SocialPlatform[]) =>
+    (client?.connections ?? []).filter((c) => c.active && list.includes(c.platform) && platforms.includes(c.platform));
 
   useEffect(() => {
     onBusyChange?.(busy !== null);
@@ -809,7 +811,7 @@ export function QuickPostForm({
         )}
 
         {(platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")) && (
-          <ChannelSection group="META">
+          <ChannelSection group="META" accounts={accountsFor(["INSTAGRAM", "FACEBOOK"])}>
             <PublishExtrasFields
           only="META"
               clientId={clientId || null}
@@ -947,7 +949,7 @@ export function QuickPostForm({
         )}
 
         {platforms.includes("GOOGLE_BUSINESS") && (
-          <ChannelSection group="GOOGLE">
+          <ChannelSection group="GOOGLE" accounts={accountsFor(["GOOGLE_BUSINESS"])}>
             <div className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3"><div className="flex items-center gap-2"><MapPin size={16} className="text-[#FF2B00]" /><p className="text-sm font-semibold text-[#101828]">Botão no Google (opcional)</p></div><div className="mt-3 grid gap-2 sm:grid-cols-2"><select value={googleCallToAction} onChange={(event) => setGoogleCallToAction(event.target.value)} className={INPUT}><option value="">Sem botão</option><option value="LEARN_MORE">Saiba mais</option><option value="SIGN_UP">Inscrever-se</option><option value="BOOK">Reservar</option><option value="ORDER">Pedir</option><option value="SHOP">Comprar</option><option value="CALL">Ligar</option></select>{googleCallToAction && googleCallToAction !== "CALL" && <input value={googleCallToActionUrl} onChange={(event) => setGoogleCallToActionUrl(event.target.value)} placeholder="https://seusite.com.br/pagina" className={INPUT} />}</div><p className="mt-2 text-xs text-[#667085]">O Google exibirá o texto, até uma foto ou vídeo (máx. 30s, ~75MB) e este botão no perfil da empresa.</p></div>
             <PublishExtrasFields
           only="GOOGLE"
@@ -970,7 +972,7 @@ export function QuickPostForm({
         )}
 
         {platforms.includes("YOUTUBE") && (
-          <ChannelSection group="YOUTUBE">
+          <ChannelSection group="YOUTUBE" accounts={accountsFor(["YOUTUBE"])}>
             <label className="flex flex-col gap-1.5">
               <span className={`flex justify-between ${FIELD_LABEL}`}>Título no YouTube (obrigatório)<span className="text-xs font-normal text-[#98A2B3]">{youtubeTitle.length}/100</span></span>
               <input value={youtubeTitle} onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))} placeholder="Título do vídeo no YouTube" className={INPUT} />
@@ -1015,7 +1017,7 @@ export function QuickPostForm({
         )}
 
         {platforms.includes("LINKEDIN") && (
-          <ChannelSection group="LINKEDIN">
+          <ChannelSection group="LINKEDIN" accounts={accountsFor(["LINKEDIN"])}>
             <PublishExtrasFields
           only="LINKEDIN"
               clientId={clientId || null}
