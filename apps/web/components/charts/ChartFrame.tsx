@@ -82,6 +82,8 @@ function Expanded({ title, onClose, children }: { title: string; onClose: () => 
   const px = (p: [number, number]) => [p[0] * size.width, p[1] * size.height] as const;
 
   function down(e: React.PointerEvent) {
+    // Sem isso o clique tira o foco da caixa de comentário logo que ela abre (e o marcador sumia).
+    e.preventDefault();
     if (tool === "pen") { (e.target as Element).setPointerCapture?.(e.pointerId); setDrawing({ kind: "stroke", color, points: [rel(e)] }); }
     if (tool === "pin") {
       const [x, y] = rel(e);
@@ -92,8 +94,9 @@ function Expanded({ title, onClose, children }: { title: string; onClose: () => 
   const move = (e: React.PointerEvent) => { if (drawing) setDrawing({ ...drawing, points: [...drawing.points, rel(e)] }); };
   const up = () => { if (drawing && drawing.points.length > 1) setMarks((m) => [...m, drawing]); setDrawing(null); };
 
-  function setPinText(index: number, text: string) {
-    setMarks((m) => (text.trim() ? m.map((mark, i) => (i === index && mark.kind === "pin" ? { ...mark, text: text.trim() } : mark)) : m.filter((_, i) => i !== index)));
+  /** Salva o comentário (vazio = marcador só com o número). `remove` apaga o marcador (Esc). */
+  function setPinText(index: number, text: string, remove = false) {
+    setMarks((m) => (remove ? m.filter((_, i) => i !== index) : m.map((mark, i) => (i === index && mark.kind === "pin" ? { ...mark, text: text.trim() } : mark))));
     setEditing(null);
   }
 
@@ -182,7 +185,7 @@ function Expanded({ title, onClose, children }: { title: string; onClose: () => 
             })}
           </svg>
           {editing !== null && marks[editing]?.kind === "pin" ? (
-            <PinInput x={(marks[editing] as Pin).x * size.width} y={(marks[editing] as Pin).y * size.height} onDone={(text) => setPinText(editing, text)} />
+            <PinInput x={(marks[editing] as Pin).x * size.width} y={(marks[editing] as Pin).y * size.height} onDone={(text, remove) => setPinText(editing, text, remove)} />
           ) : null}
         </div>
         <p className="px-4 pb-3 text-[11px] text-[#98A2B3]">Passe o mouse para ver os valores. Caneta e marcadores ficam até você fechar; use &quot;Baixar imagem&quot; para guardar.</p>
@@ -191,18 +194,23 @@ function Expanded({ title, onClose, children }: { title: string; onClose: () => 
   );
 }
 
-function PinInput({ x, y, onDone }: { x: number; y: number; onDone: (text: string) => void }) {
+function PinInput({ x, y, onDone }: { x: number; y: number; onDone: (text: string, remove?: boolean) => void }) {
   const [text, setText] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { const t = setTimeout(() => ref.current?.focus(), 0); return () => clearTimeout(t); }, []);
+  const finish = (value: string, remove = false) => { if (done.current) return; done.current = true; onDone(value, remove); };
   return (
     <input
-      autoFocus
+      ref={ref}
+      onPointerDown={(e) => e.stopPropagation()}
       value={text}
       maxLength={120}
-      placeholder="Comentário (Enter para salvar)"
+      placeholder="Comentário (Enter salva, Esc apaga)"
       onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => { if (e.key === "Enter") onDone(text); if (e.key === "Escape") onDone(""); }}
-      onBlur={() => onDone(text)}
-      className="absolute h-8 w-64 rounded-lg border border-[#FF2B00] bg-white px-2 text-xs text-[#101828] shadow-lg outline-none"
+      onKeyDown={(e) => { if (e.key === "Enter") finish(text); if (e.key === "Escape") finish("", true); }}
+      onBlur={() => finish(text)}
+      className="absolute z-20 h-8 w-64 rounded-lg border border-[#FF2B00] bg-white px-2 text-xs text-[#101828] shadow-lg outline-none"
       style={{ left: Math.max(0, x + 14), top: y - 16 }}
     />
   );
