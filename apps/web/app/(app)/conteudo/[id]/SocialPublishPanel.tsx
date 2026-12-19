@@ -53,6 +53,7 @@ export interface PanelConnection {
   username?: string | null;
   avatarUrl?: string | null;
   status: "ACTIVE" | "ERROR";
+  youtubeCategoryId?: string | null;
 }
 
 export interface PanelPost {
@@ -1186,6 +1187,7 @@ export function SocialPublishPanel({
           </div>
           <PublishExtrasFields
         only="YOUTUBE"
+        ytChannelCategoryId={connections.find((c) => c.platform === "YOUTUBE")?.youtubeCategoryId ?? null}
             clientId={clientId}
             platforms={platforms}
             format={format}

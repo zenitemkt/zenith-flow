@@ -117,7 +117,7 @@ export async function ContentDetailView({ id, showBack = true }: { id: string; s
     // Tarefa comum não publica nas redes: não precisa das conexões.
     !design ? Promise.resolve([]) : prisma.socialConnection.findMany({
       where: { AND: [visibleByClientWhere(hidden)], clientId: item.client.id, platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "TIKTOK"] }, status: { not: "REVOKED" } },
-      select: { platform: true, name: true, username: true, pictureUrl: true, status: true },
+      select: { platform: true, name: true, username: true, pictureUrl: true, status: true, youtubeCategoryId: true },
       orderBy: { platform: "desc" },
     }),
   ]);
@@ -338,6 +338,7 @@ export async function ContentDetailView({ id, showBack = true }: { id: string; s
                 username: c.username,
                 avatarUrl: item.client.avatarKey ? `/api/clients/${item.client.id}/image/avatar` : c.pictureUrl,
                 status: c.status === "ACTIVE" ? "ACTIVE" : "ERROR",
+                youtubeCategoryId: c.youtubeCategoryId,
               }))}
               posts={item.socialPosts.map((p) => ({
                 id: p.id,

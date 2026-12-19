@@ -3177,6 +3177,8 @@ model SocialConnection {
   status            SocialConnectionStatus @default(ACTIVE)
   lastError         String?
   connectedByUserId String?
+  /// YouTube: categoria do canal, usada por padrão nos vídeos (null = Educação).
+  youtubeCategoryId String?
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { YT_CATEGORIES, youtubeCategoryName } from "@/lib/youtube-categories";
 import { useEffect, useState } from "react";
 import type { SocialPlatform, SocialPostFormat } from "@zenite-mkt/db";
 
@@ -46,29 +47,13 @@ export const EMPTY_EXTRAS: ExtrasState = {
   ytPlaylistId: "",
   ytPrivacy: "public",
   ytSynthetic: false,
-  ytCategory: "22",
+  ytCategory: "",
   ytTags: "",
   ytNotify: true,
   liDocTitle: "",
 };
 
-/** Categorias do YouTube que o canal pode escolher no Brasil. */
-export const YT_CATEGORIES: [string, string][] = [
-  ["22", "Pessoas e blogs"],
-  ["27", "Educação"],
-  ["28", "Ciência e tecnologia"],
-  ["26", "Guias e estilo"],
-  ["24", "Entretenimento"],
-  ["25", "Notícias e política"],
-  ["23", "Comédia"],
-  ["17", "Esportes"],
-  ["10", "Música"],
-  ["1", "Filmes e animação"],
-  ["2", "Autos e veículos"],
-  ["15", "Animais"],
-  ["19", "Viagens e eventos"],
-  ["20", "Jogos"],
-];
+
 
 type Loc = { id: string; name: string };
 type Playlist = { id: string; title: string };
@@ -101,7 +86,7 @@ export function extrasToState(raw: unknown): ExtrasState {
     ytPlaylistId: typeof e.youtube?.playlistId === "string" ? (e.youtube.playlistId as string) : "",
     ytPrivacy: e.youtube?.privacy === "unlisted" || e.youtube?.privacy === "private" ? e.youtube.privacy : "public",
     ytSynthetic: e.youtube?.synthetic === true,
-    ytCategory: typeof e.youtube?.categoryId === "string" ? (e.youtube.categoryId as string) : "22",
+    ytCategory: typeof e.youtube?.categoryId === "string" ? (e.youtube.categoryId as string) : "",
     ytTags: Array.isArray(e.youtube?.tags) ? (e.youtube.tags as string[]).join(", ") : "",
     ytNotify: e.youtube?.notify !== false,
     liDocTitle: typeof e.linkedin?.documentTitle === "string" ? (e.linkedin.documentTitle as string) : "",
@@ -128,7 +113,7 @@ export function extrasPayload(s: ExtrasState, ctx: { platforms: SocialPlatform[]
       ...(s.ytPlaylistId ? { playlistId: s.ytPlaylistId, playlistName: ctx.playlists.find((p) => p.id === s.ytPlaylistId)?.title } : {}),
       privacy: s.ytPrivacy,
       synthetic: s.ytSynthetic,
-      categoryId: s.ytCategory,
+      ...(s.ytCategory ? { categoryId: s.ytCategory } : {}),
       tags: s.ytTags.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean),
       notify: s.ytNotify,
     };
@@ -151,6 +136,7 @@ export function PublishExtrasFields({
   format,
   mediaCount,
   mediaHasVideo = false,
+  ytChannelCategoryId = null,
   firstImageUrl,
   value,
   onChange,
@@ -163,6 +149,8 @@ export function PublishExtrasFields({
   mediaCount: number;
   /** Algum arquivo é vídeo (o carrossel em PDF do LinkedIn é só de imagens). */
   mediaHasVideo?: boolean;
+  /** Categoria escolhida para o canal do YouTube do cliente (null = Educação). */
+  ytChannelCategoryId?: string | null;
   /** Primeira imagem (para marcar a posição das pessoas). */
   firstImageUrl: string | null;
   value: ExtrasState;
@@ -483,6 +471,7 @@ export function PublishExtrasFields({
             <label className={LBL}>
               <span className="text-sm font-semibold text-[#101828]">Categoria</span>
               <select value={value.ytCategory} onChange={(e) => set({ ytCategory: e.target.value })} className={IN}>
+                <option value="">Padrão do canal ({youtubeCategoryName(ytChannelCategoryId)})</option>
                 {YT_CATEGORIES.map(([id, name]) => (
                   <option key={id} value={id}>{name}</option>
                 ))}
@@ -494,8 +483,8 @@ export function PublishExtrasFields({
               Tags (opcional)
               <span className="text-xs font-normal text-[#98A2B3]">{value.ytTags.length}/500</span>
             </span>
-            <input value={value.ytTags} onChange={(e) => set({ ytTags: e.target.value.slice(0, 500) })} placeholder="marketing digital, google ads, tráfego pago" className={IN} />
-            <span className="font-normal">Separe por vírgula. Ajudam a busca do YouTube a entender o tema.</span>
+            <input value={value.ytTags} onChange={(e) => set({ ytTags: e.target.value.slice(0, 500) })} placeholder="Vazio: usa as hashtags da legenda" className={IN} />
+            <span className="font-normal">Separe por vírgula. Vazio: usa as hashtags da legenda do YouTube.</span>
           </label>
           <label className="flex cursor-pointer items-start gap-2 text-sm text-[#344054]">
             <input type="checkbox" checked={value.ytNotify} onChange={(e) => set({ ytNotify: e.target.checked })} className="mt-1" />

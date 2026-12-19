@@ -7,7 +7,7 @@ import { fetchMetaPages, type MetaPageOption } from "@/lib/meta-social";
 import { fetchLinkedInOrganizations } from "@/lib/linkedin-social";
 import { SOCIAL_OAUTH_PENDING_COOKIE, decodeSocialOAuthPending } from "@/lib/social-oauth-pending";
 import { LINKEDIN_OAUTH_PENDING_COOKIE, decodeLinkedInOAuthPending } from "@/lib/linkedin-oauth-pending";
-import { DisconnectSocialButton, LinkedInOrganizationPicker, SocialPagePicker, SocialSettingsForm } from "./SocialConnectionsClient";
+import { DisconnectSocialButton, LinkedInOrganizationPicker, SocialPagePicker, SocialSettingsForm, YouTubeCategoryPicker } from "./SocialConnectionsClient";
 import { GoogleBusinessLocationPicker } from "./GoogleBusinessLocationPicker";
 import { googleBusinessConfigured } from "@/lib/google-business";
 import { tiktokConfigured } from "@/lib/tiktok-social";
@@ -53,7 +53,7 @@ export async function SocialConnectionsSection({
 }) {
   const connections = await prisma.socialConnection.findMany({
     where: { clientId, status: { not: "REVOKED" } },
-    select: { id: true, platform: true, name: true, pictureUrl: true, status: true, lastError: true },
+    select: { id: true, platform: true, name: true, pictureUrl: true, status: true, lastError: true, youtubeCategoryId: true },
   });
   const byPlatform = new Map(connections.map((c) => [c.platform, c]));
   const QUEUE_ORDER: SocialPlatform[] = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "GOOGLE_BUSINESS", "YOUTUBE", "LINKEDIN"];
@@ -181,6 +181,9 @@ export async function SocialConnectionsSection({
                         ? "A Página escolhida não tem Instagram profissional vinculado"
                         : "Não conectado"}
                 </p>
+                {id === "YOUTUBE" && connection && connection.status === "ACTIVE" && (
+                  <YouTubeCategoryPicker connectionId={connection.id} initial={connection.youtubeCategoryId} />
+                )}
               </div>
               {id === "GOOGLE_BUSINESS"
                 ? googleBusinessConfigured() && <GoogleBusinessLocationPicker clientId={clientId} linked={googleLocation} />

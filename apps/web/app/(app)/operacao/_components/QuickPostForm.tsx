@@ -32,7 +32,7 @@ export interface QuickPostClient {
   name: string;
   defaultPublishTime: string;
   hasAvatar: boolean;
-  connections: { platform: SocialPlatform; name: string; username?: string | null; pictureUrl?: string | null; active: boolean }[];
+  connections: { platform: SocialPlatform; name: string; username?: string | null; pictureUrl?: string | null; active: boolean; youtubeCategoryId?: string | null }[];
   /** Perfis já usados em collab deste cliente (sem @), para sugerir de novo. */
   collabHandles: string[];
 }
@@ -1123,6 +1123,7 @@ export function QuickPostForm({
             {coverHost === "INSTAGRAM" && <p className="text-xs text-[#667085]">A capa do vídeo é a mesma escolhida na seção Instagram e Facebook.</p>}
             <PublishExtrasFields
           only="YOUTUBE"
+          ytChannelCategoryId={client?.connections.find((c) => c.platform === "YOUTUBE")?.youtubeCategoryId ?? null}
               clientId={clientId || null}
               platforms={platforms}
               format={format}

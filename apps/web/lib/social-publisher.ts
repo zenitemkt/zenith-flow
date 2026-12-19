@@ -16,6 +16,7 @@ import {
 } from "@/lib/meta-social";
 import { LinkedInApiError, publishToLinkedInOrganization } from "@/lib/linkedin-social";
 import { TikTokApiError, fetchTikTokCreatorInfo, fetchTikTokPublishStatus, getTikTokAccessToken, publishTikTokPhotos, tiktokPermalink, uploadTikTokVideo } from "@/lib/tiktok-social";
+import { YT_DEFAULT_CATEGORY, tagsFromHashtags } from "@/lib/youtube-categories";
 import { YouTubeApiError, addVideoToPlaylist, publishToYouTube, refreshYouTubeAccessToken, setYouTubeThumbnail } from "@/lib/youtube-social";
 import { signContentMediaRead } from "@/lib/content-media-server";
 import { withAgencyDrive } from "@/lib/drive-auth";
@@ -303,8 +304,8 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         short: full.format === "REEL",
         privacy: ytExtras?.privacy,
         synthetic: ytExtras?.synthetic,
-        categoryId: ytExtras?.categoryId,
-        tags: ytExtras?.tags,
+        categoryId: ytExtras?.categoryId ?? full.connection?.youtubeCategoryId ?? YT_DEFAULT_CATEGORY,
+        tags: ytExtras?.tags?.length ? ytExtras.tags : tagsFromHashtags(caption),
         notify: ytExtras?.notify,
       });
       // Capa e playlist depois do envio: se falharem, o vídeo continua no ar e abre um alerta.

@@ -2,6 +2,7 @@
 
 import { confirmDialog } from "@/lib/dialogs";
 import { useState } from "react";
+import { YT_CATEGORIES } from "@/lib/youtube-categories";
 import { useRouter } from "next/navigation";
 import { Check, Instagram } from "lucide-react";
 
@@ -248,3 +249,44 @@ export function SocialSettingsForm({
     </div>
   );
 }
+
+/**
+ * Categoria do canal do YouTube: perguntada logo depois de conectar (fica em destaque até
+ * ser escolhida) e usada por padrão em todos os vídeos desse cliente.
+ */
+export function YouTubeCategoryPicker({ connectionId, initial }: { connectionId: string; initial: string | null }) {
+  const [value, setValue] = useState(initial ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  async function save(next: string) {
+    setValue(next);
+    if (!next) return;
+    setState("saving");
+    const res = await fetch(`/api/social/connections/${connectionId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ youtubeCategoryId: next }),
+    }).catch(() => null);
+    setState(res?.ok ? "saved" : "error");
+  }
+  const pending = !value;
+  return (
+    <div className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-2.5 py-2 text-xs ${pending ? "border border-[#FEDF89] bg-[#FFFAEB] text-[#7A2E0E]" : "text-[#667085]"}`}>
+      <span className="font-medium">{pending ? "Qual a categoria deste canal?" : "Categoria do canal:"}</span>
+      <select
+        value={value}
+        onChange={(e) => void save(e.target.value)}
+        disabled={state === "saving"}
+        className="h-8 rounded-lg border border-[#D0D5DD] bg-white px-2 text-xs text-[#101828] outline-none focus:border-[#FF2B00]"
+      >
+        {pending && <option value="">Escolha...</option>}
+        {YT_CATEGORIES.map(([id, name]) => (
+          <option key={id} value={id}>{name}</option>
+        ))}
+      </select>
+      {pending && <span>Vale para todos os vídeos deste cliente. Enquanto não escolher, usa Educação.</span>}
+      {state === "saved" && <span className="text-[#067647]">Salvo.</span>}
+      {state === "error" && <span className="text-[#B42318]">Não salvou. Tente de novo.</span>}
+    </div>
+  );
+}
+

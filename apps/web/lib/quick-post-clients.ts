@@ -24,7 +24,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
       collabHandles: true,
       socialConnections: {
         where: { platform: { in: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "YOUTUBE", "TIKTOK"] }, status: { not: "REVOKED" } },
-        select: { platform: true, name: true, username: true, pictureUrl: true, status: true },
+        select: { platform: true, name: true, username: true, pictureUrl: true, status: true, youtubeCategoryId: true },
         orderBy: { platform: "desc" },
       },
       googleBusinessLocations: {
@@ -43,7 +43,7 @@ export async function loadQuickPostClients(agencyId: string, activeClientId?: st
     hasAvatar: Boolean(c.avatarKey),
     collabHandles: c.collabHandles,
     connections: [
-      ...c.socialConnections.map((conn) => ({ platform: conn.platform, name: conn.name, username: conn.username, pictureUrl: conn.pictureUrl, active: conn.status === "ACTIVE" })),
+      ...c.socialConnections.map((conn) => ({ platform: conn.platform, name: conn.name, username: conn.username, pictureUrl: conn.pictureUrl, active: conn.status === "ACTIVE", youtubeCategoryId: conn.youtubeCategoryId })),
       ...c.googleBusinessLocations.map((location) => ({ platform: "GOOGLE_BUSINESS" as const, name: location.name, username: null, pictureUrl: null, active: location.verified !== false })),
     ],
   }));
