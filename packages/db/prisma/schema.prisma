@@ -4405,6 +4405,22 @@ model CompetitorReport {
 /// Desempenho orgânico dos canais do cliente (aba Desempenho). Uma linha por
 /// canal por dia, gravada pela rotina diária: seguidores só existem "como estão
 /// hoje" nas APIs, então a evolução nasce destas fotos. metrics = { chave: número }.
+/// Dados do canal que não são série diária: público, horários online, buscas do Google (por mês).
+model ChannelInsight {
+  id        String         @id @default(cuid())
+  agencyId  String
+  clientId  String
+  platform  SocialPlatform
+  kind      String
+  data      Json
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([clientId, platform, kind])
+  @@index([agencyId])
+  @@map("channel_insight")
+}
+
 model ChannelMetricDaily {
   id        String         @id @default(cuid())
   agencyId  String

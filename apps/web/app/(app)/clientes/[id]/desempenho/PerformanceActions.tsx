@@ -34,7 +34,7 @@ export function PerformanceActions({ clientId, channels }: { clientId: string; c
     const body = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) return setMessage(body.error ?? "Não foi possível atualizar.");
-    if (history) setMessage(`${(body.history ?? []).map((r: { detail: string }) => r.detail).join(" · ") || "Nada a recuperar."}. Seguidores não têm histórico na Meta: contam a partir da primeira leitura.`);
+    if (history) setMessage(`${(body.history ?? []).map((r: { detail: string }) => r.detail).join(" · ") || "Nada a recuperar."}. O total de seguidores conta a partir da primeira leitura; novos seguidores voltam até 30 dias.`);
     else setMessage(friendly(body.results ?? []));
     router.refresh();
   }
