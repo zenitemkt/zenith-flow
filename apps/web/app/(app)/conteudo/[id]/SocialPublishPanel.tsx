@@ -43,6 +43,7 @@ import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
 import { captureVideoFrame } from "@/lib/video-frame";
+import type { CaptionGroup } from "@/lib/caption-ai";
 import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 
 export interface PanelConnection {
@@ -91,6 +92,9 @@ const LABEL: Record<SocialPlatform, string> = {
   GOOGLE_BUSINESS: "Google",
   TIKTOK: "TikTok",
 };
+type CapGroup = CaptionGroup;
+const CAP_GROUP_ORDER: CapGroup[] = ["META", "TIKTOK", "YOUTUBE", "LINKEDIN", "GOOGLE_BUSINESS"];
+const capGroupOf = (p: SocialPlatform): CapGroup => (p === "INSTAGRAM" || p === "FACEBOOK" ? "META" : p);
 /** Redes sem Stories. */
 const NO_STORY_PLATFORMS: SocialPlatform[] = ["LINKEDIN", "YOUTUBE", "TIKTOK", "GOOGLE_BUSINESS"];
 const FORMAT_LABEL: Record<SocialPostFormat, string> = {
@@ -191,20 +195,20 @@ export function SocialPublishPanel({
   const [caption, setCaption] = useState(
     (igScheduled ?? firstScheduled)?.caption || defaultCaption,
   );
-  // Legenda própria de cada rede (ex.: escrita pela IA no agendamento). O campo principal
-  // é a do Instagram/Facebook; as outras redes guardam a sua e não podem ser sobrescritas.
-  const mainCaptionGroup = (pl: SocialPlatform) => pl === "INSTAGRAM" || pl === "FACEBOOK" || (!igScheduled && pl === firstScheduled?.platform);
-  const [otherCaptions, setOtherCaptions] = useState<Partial<Record<SocialPlatform, string>>>(() => {
+  // Legenda própria de cada rede (ex.: escrita pela IA). Mesmo modelo do formulário de
+  // criação: um campo principal (o primeiro grupo de redes) e um por grupo nas demais.
+  const [groupCaptions, setGroupCaptions] = useState<Partial<Record<CapGroup, string>>>(() => {
     const main = ((igScheduled ?? firstScheduled)?.caption ?? "").trim();
-    const out: Partial<Record<SocialPlatform, string>> = {};
+    const out: Partial<Record<CapGroup, string>> = {};
     for (const p of scheduled) {
-      if (mainCaptionGroup(p.platform)) continue;
+      const g = capGroupOf(p.platform);
+      if (g === "META") continue;
       const text = (p.caption ?? "").trim();
-      if (text && text !== main) out[p.platform] = p.caption ?? "";
+      if (text && text !== main) out[g] = p.caption ?? "";
     }
     return out;
   });
-  const captionFor = (pl: SocialPlatform) => (mainCaptionGroup(pl) ? caption : otherCaptions[pl] ?? caption);
+  const [captionMode, setCaptionMode] = useState<"shared" | "individual">(() => (Object.keys(groupCaptions).length ? "individual" : "shared"));
   const [youtubeTitle, setYoutubeTitle] = useState(scheduled.find((p) => p.platform === "YOUTUBE")?.title ?? "");
   const [date, setDate] = useState(() => {
     if (firstScheduled) return spParts(firstScheduled.publishAtISO).date;
@@ -247,6 +251,13 @@ export function SocialPublishPanel({
     return emptyCover;
   });
   const igOn = platforms.includes("INSTAGRAM");
+  const captionGroups = CAP_GROUP_ORDER.filter((g) => platforms.some((p) => capGroupOf(p) === g));
+  const mainGroup: CapGroup = captionGroups[0] ?? "META";
+  const individualCaptions = captionMode === "individual" && captionGroups.length > 1 && format !== "STORY";
+  const captionOfGroup = (g: CapGroup) => (g === mainGroup ? caption : groupCaptions[g] ?? caption);
+  const captionFor = (pl: SocialPlatform) => (individualCaptions ? captionOfGroup(capGroupOf(pl)) : caption);
+  const groupLabel = (g: CapGroup) =>
+    g === "META" ? platforms.filter((p) => p === "INSTAGRAM" || p === "FACEBOOK").map((p) => LABEL[p]).join(" e ") || "Instagram e Facebook" : LABEL[g];
   const collabAvailable = igOn && format !== "STORY";
   const coverAvailable =
     (igOn || platforms.includes("YOUTUBE")) && format !== "STORY" && media.length === 1 && media[0]!.isVideo;
@@ -284,7 +295,8 @@ export function SocialPublishPanel({
       platforms: [...platforms].sort(),
       format,
       caption,
-      otherCaptions,
+      groupCaptions,
+      captionMode,
       youtubeTitle,
       date,
       times: platforms.map((p) => timeOf(p)),
@@ -912,12 +924,25 @@ export function SocialPublishPanel({
         )}
       </div>
 
+      {captionGroups.length > 1 && format !== "STORY" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-[#667085]">Legendas</span>
+          <div className="inline-flex rounded-lg border border-[#D0D5DD] p-0.5">
+            {([["shared", "Mesma em todas as redes"], ["individual", "Uma por rede"]] as const).map(([mode, label]) => (
+              <button key={mode} type="button" onClick={() => setCaptionMode(mode)} aria-pressed={captionMode === mode} className={`h-8 rounded-md px-3 text-xs font-semibold ${captionMode === mode ? "bg-[#FF2B00] text-white" : "text-[#344054] hover:bg-[#F2F4F7]"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor="social-caption"
           className="flex justify-between text-xs font-medium text-[#667085]"
         >
-          {Object.keys(otherCaptions).length > 0 ? "Legenda: Instagram e Facebook" : "Legenda"}
+          {individualCaptions ? `Legenda: ${groupLabel(mainGroup)}` : "Legenda"}
           <span
             className={caption.length > CAPTION_MAX ? "text-[#B42318]" : ""}
           >
@@ -939,27 +964,41 @@ export function SocialPublishPanel({
         />
       </div>
 
-      {format !== "STORY" &&
-        (Object.keys(otherCaptions) as SocialPlatform[])
-          .filter((pl) => platforms.includes(pl))
-          .map((pl) => {
-            const text = otherCaptions[pl] ?? "";
-            return (
-              <div key={pl} className="flex flex-col gap-1.5">
-                <label htmlFor={`social-caption-${pl}`} className="flex justify-between text-xs font-medium text-[#667085]">
-                  Legenda: {LABEL[pl]}
-                  <span className={text.length > CAPTION_MAX ? "text-[#B42318]" : ""}>{text.length}/{CAPTION_MAX}</span>
-                </label>
-                <textarea
-                  id={`social-caption-${pl}`}
-                  value={text}
-                  onChange={(e) => setOtherCaptions((prev) => ({ ...prev, [pl]: e.target.value }))}
-                  rows={4}
-                  className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00]"
-                />
-              </div>
-            );
-          })}
+      {individualCaptions &&
+        captionGroups.slice(1).map((g) => {
+          const text = captionOfGroup(g);
+          return (
+            <div key={g} className="flex flex-col gap-1.5">
+              <label htmlFor={`social-caption-${g}`} className="flex justify-between text-xs font-medium text-[#667085]">
+                Legenda: {groupLabel(g)}
+                <span className={text.length > CAPTION_MAX ? "text-[#B42318]" : ""}>{text.length}/{CAPTION_MAX}</span>
+              </label>
+              <textarea
+                id={`social-caption-${g}`}
+                value={text}
+                onChange={(e) => setGroupCaptions((prev) => ({ ...prev, [g]: e.target.value }))}
+                rows={4}
+                placeholder="Legenda desta rede..."
+                className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00]"
+              />
+            </div>
+          );
+        })}
+
+      {individualCaptions && (
+        <AiCaptionWriter
+          clientId={clientId}
+          mainGroup={mainGroup}
+          mainCaption={caption}
+          targets={captionGroups.slice(1)}
+          youtubeTitles={false}
+          format={format}
+          onCaptions={(captions) =>
+            setGroupCaptions((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(captions).filter(([g]) => g !== mainGroup)) }))
+          }
+          onTitle={() => {}}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#667085]">
