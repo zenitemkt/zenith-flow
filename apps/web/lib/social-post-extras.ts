@@ -67,7 +67,12 @@ export interface TikTokExtras {
   /** Rascunho: vai para as notificações do app do TikTok, a pessoa termina e publica lá. */
   draft?: boolean;
 }
+export interface FacebookExtras {
+  /** Reels com mais de 90 s: publica como vídeo normal da Página. */
+  asVideo?: boolean;
+}
 export interface PostExtras {
+  facebook?: FacebookExtras;
   tiktok?: TikTokExtras;
   instagram?: IgExtras;
   google?: GoogleExtras;
@@ -124,6 +129,8 @@ export function parseExtras(raw: unknown): PostExtras {
       ...(type === "OFFER" ? { couponCode: str(g.couponCode, 58) || undefined, redeemUrl: httpUrl(g.redeemUrl), terms: str(g.terms, 5000) || undefined } : {}),
     };
   }
+
+  if (body.facebook?.asVideo === true) out.facebook = { asVideo: true };
 
   const li = body.linkedin;
   if (li?.poll && typeof li.poll === "object") {
@@ -188,7 +195,7 @@ export function parseExtras(raw: unknown): PostExtras {
   return out;
 }
 
-const KEY_OF = { INSTAGRAM: "instagram", GOOGLE_BUSINESS: "google", LINKEDIN: "linkedin", YOUTUBE: "youtube", TIKTOK: "tiktok" } as const;
+const KEY_OF = { FACEBOOK: "facebook", INSTAGRAM: "instagram", GOOGLE_BUSINESS: "google", LINKEDIN: "linkedin", YOUTUBE: "youtube", TIKTOK: "tiktok" } as const;
 
 /** Parte dos extras de uma rede (null se não houver). */
 export function extrasFor(platform: string, extras: PostExtras): Prisma.InputJsonValue | null {

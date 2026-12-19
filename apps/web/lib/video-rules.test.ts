@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { videoIssues } from "./video-rules";
+import { videoIssues, facebookReelTooLong } from "./video-rules";
 
 const v = (duration: number, width = 1080, height = 1920) => ({ duration, width, height });
 
 describe("videoIssues", () => {
-  it("bloqueia Reels do Facebook acima de 90 s", () => {
+  it("Reels do Facebook acima de 90 s vira aviso (sai como vídeo normal)", () => {
     const out = videoIssues(v(120), { platforms: ["FACEBOOK"], format: "REEL" });
-    expect(out.some((i) => i.level === "error" && i.text.startsWith("Facebook"))).toBe(true);
+    expect(out).toEqual([expect.objectContaining({ level: "warn" })]);
+    expect(facebookReelTooLong(v(120), "REEL")).toBe(true);
+    expect(facebookReelTooLong(v(60), "REEL")).toBe(false);
   });
   it("avisa Shorts acima de 3 min sem bloquear", () => {
     const out = videoIssues(v(200), { platforms: ["YOUTUBE"], format: "REEL" });

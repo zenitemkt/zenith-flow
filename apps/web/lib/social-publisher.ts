@@ -226,7 +226,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       result =
         full.format === "STORY"
           ? await publishFacebookStory({ pageId: connection.externalId, token, media })
-          : full.format === "REEL"
+          : full.format === "REEL" && !readExtras(full.extras).facebook?.asVideo
             ? await publishFacebookReel({ pageId: connection.externalId, token, caption, media })
             : await publishToFacebookPage({ pageId: connection.externalId, token, caption, media, aiGenerated: full.aiGenerated });
     } else if (full.platform === "LINKEDIN") {

@@ -43,7 +43,7 @@ import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
 import { captureVideoFrame } from "@/lib/video-frame";
-import { probeVideo, videoIssues, type VideoMeta } from "@/lib/video-rules";
+import { probeVideo, videoIssues, facebookReelTooLong, type VideoMeta } from "@/lib/video-rules";
 import type { CaptionGroup } from "@/lib/caption-ai";
 import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 
@@ -308,7 +308,7 @@ export function SocialPublishPanel({
   const videoProblems = videoMeta ? videoIssues(videoMeta, { platforms, format, tiktokMaxSec: tiktokInfo?.maxDurationSec ?? null }) : [];
   const videoBlock = videoProblems.find((i) => i.level === "error")?.text ?? null;
   const tiktokError = () => (platforms.includes("TIKTOK") ? tiktokFormError(tiktok, tiktokInfo, null) : null);
-  const allExtras = () => ({ ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}) });
+  const allExtras = () => ({ ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}), ...(platforms.includes("FACEBOOK") && facebookReelTooLong(videoMeta, format) ? { facebook: { asVideo: true } } : {}) });
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
   const coverPreview = useCoverPreview(cover);
   const [trial, setTrial] = useState<TrialStrategy>((igScheduled?.trialStrategy as TrialStrategy) ?? "");

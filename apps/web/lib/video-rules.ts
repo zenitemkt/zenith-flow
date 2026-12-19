@@ -2,6 +2,9 @@
  * Checagem do vídeo na hora de anexar: duração e formato contra o limite de cada rede,
  * para avisar antes de agendar em vez de descobrir quando a publicação falha.
  */
+/** Facebook: vídeo longo demais para Reels sai como vídeo normal da Página. */
+export const facebookReelTooLong = (meta: VideoMeta | null, format: string) => format === "REEL" && !!meta && meta.duration > 90;
+
 export interface VideoMeta {
   duration: number;
   width: number;
@@ -56,7 +59,8 @@ export function videoIssues(
     if (ctx.format !== "STORY" && d > 15 * 60) out.push({ level: "error", text: `Instagram: Reels vai até 15 min, e este tem ${fmt(d)}.` });
   }
   if (has("FACEBOOK")) {
-    if (ctx.format === "REEL" && (d < 3 || d > 90)) out.push({ level: "error", text: `Facebook: Reels precisa ter de 3 a 90 s, e este tem ${fmt(d)}. Mude o formato para Feed ou desmarque o Facebook.` });
+    if (ctx.format === "REEL" && d < 3) out.push({ level: "error", text: `Facebook: Reels precisa ter pelo menos 3 s, e este tem ${fmt(d)}.` });
+    if (ctx.format === "REEL" && d > 90) out.push({ level: "warn", text: `Facebook: Reels vai até 90 s, e este tem ${fmt(d)}. No Facebook ele sai como vídeo normal no feed da Página.` });
     if (ctx.format === "STORY" && d > 60) out.push({ level: "error", text: `Facebook: Story de vídeo vai até 60 s, e este tem ${fmt(d)}.` });
   }
   if (has("YOUTUBE") && ctx.format === "REEL") {

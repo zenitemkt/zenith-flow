@@ -4,7 +4,7 @@ import { confirmDialog } from "@/lib/dialogs";
 import { TikTokIcon } from "@/components/TikTokIcon";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { captureVideoFrame } from "@/lib/video-frame";
-import { probeVideo, videoIssues, type VideoMeta } from "@/lib/video-rules";
+import { probeVideo, videoIssues, facebookReelTooLong, type VideoMeta } from "@/lib/video-rules";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
@@ -570,7 +570,7 @@ export function QuickPostForm({
           aiGenerated: aiLabel && (platforms.includes("INSTAGRAM") || platforms.includes("FACEBOOK")),
           firstComment: firstCommentMetaAvailable ? firstComment : "",
           firstCommentLinkedIn: firstCommentLinkedInAvailable ? firstCommentLinkedIn : "",
-          extras: { ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}) },
+          extras: { ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}), ...(platforms.includes("FACEBOOK") && facebookReelTooLong(videoMeta, format) ? { facebook: { asVideo: true } } : {}) },
           miniChat: miniChatAvailable && miniChat.enabled
             ? {
                 enabled: true,
