@@ -32,7 +32,7 @@ export type CaptionInput = {
   firstComment: string | null;
 };
 
-export type CaptionResult = { captions: Partial<Record<CaptionGroup, string>>; youtubeTitles: string[] };
+export type CaptionResult = { captions: Partial<Record<CaptionGroup, string>>; youtubeTitles: string[]; youtubeTags: string[] };
 
 /** O formulário aceita no máximo 2.200 caracteres por legenda; o Google, 1.500. */
 export const CAPTION_LIMIT: Record<CaptionGroup, number> = { META: 2200, TIKTOK: 2200, YOUTUBE: 2200, LINKEDIN: 2200, GOOGLE_BUSINESS: 1500 };
@@ -80,10 +80,20 @@ TÍTULOS DO YOUTUBE (3 opções, cada uma com um gatilho diferente)
 - A promessa precisa ser cumprida pelo vídeo: curiosidade sim, mentira não.
 - Sem hashtag, sem palavra inteira em maiúsculas (no máximo uma), sem travessão. Shorts: mais curto e direto.
 
+TAGS DO YOUTUBE (sempre que input.youtubeTitles for true)
+- Entregue também "youtubeTags" no JSON: lista de 8 a 15 tags, das mais específicas para as mais amplas.
+- São as palavras que alguém digitaria na busca do YouTube para achar este vídeo: tema principal, variações, sinônimos, termos relacionados ao nicho do cliente e, se fizer sentido, a cidade.
+- Sem #, sem emoji, minúsculas (exceto nome próprio e sigla), cada tag com até 30 caracteres, soma de todas até 450 caracteres.
+- Não repita a mesma tag e não use tag sem relação com o vídeo (o YouTube trata como spam).
+
 LIMITES CONFERIDOS PELO PORTAL (o envio é recusado se não passar)
 - Tamanho: META, TIKTOK, LINKEDIN e YOUTUBE até 2.200 caracteres; GOOGLE_BUSINESS até 1.500.
 - Hashtags: META até 5, TIKTOK até 5, LINKEDIN até 5, YOUTUBE até 3, GOOGLE_BUSINESS nenhuma.
-- Títulos: exatamente 3, de 10 a ${TITLE_MAX} caracteres.`;
+- Títulos: exatamente 3, de 10 a ${TITLE_MAX} caracteres.
+- Tags do YouTube: de 8 a 15, cada uma até 30 caracteres, soma até 450, sem #.
+
+FORMATO DA ENTREGA
+{"captions": {...}, "youtubeTitles": ["...", "...", "..."], "youtubeTags": ["...", "..."]} (youtubeTitles e youtubeTags só quando input.youtubeTitles for true).`;
 
 // Limites de palavra que entendem acento (\b do JS não vê "é" como letra).
 const W0 = "(?<![\\p{L}\\p{N}])";
@@ -121,6 +131,12 @@ export function checkCaptionResult(input: Pick<CaptionInput, "targets" | "youtub
   if (input.youtubeTitles) {
     const titles = result.youtubeTitles.map((t) => t.trim()).filter(Boolean);
     if (titles.length !== 3) issues.push(`Títulos do YouTube: mande exatamente 3 (vieram ${titles.length}).`);
+    const tags = result.youtubeTags.map((t) => t.trim()).filter(Boolean);
+    if (tags.length < 8 || tags.length > 15) issues.push(`Tags do YouTube: mande de 8 a 15 em "youtubeTags" (vieram ${tags.length}).`);
+    if (tags.some((t) => t.startsWith("#"))) issues.push("Tags do YouTube: sem #.");
+    if (tags.some((t) => t.length > 30)) issues.push("Tags do YouTube: cada uma com até 30 caracteres.");
+    if (tags.join(",").length > 450) issues.push("Tags do YouTube: a soma passa de 450 caracteres.");
+    if (new Set(tags.map((t) => t.toLowerCase())).size !== tags.length) issues.push("Tags do YouTube: há tags repetidas.");
     titles.forEach((t, i) => {
       const n = i + 1;
       if (t.length < 10 || t.length > TITLE_MAX) issues.push(`Título ${n}: ${t.length} caracteres (de 10 a ${TITLE_MAX}).`);
@@ -134,14 +150,15 @@ export function checkCaptionResult(input: Pick<CaptionInput, "targets" | "youtub
 
 /** Normaliza o corpo enviado pela rotina. */
 export function parseCaptionResult(body: unknown): CaptionResult {
-  const b = (body ?? {}) as { captions?: Record<string, unknown>; youtubeTitles?: unknown };
+  const b = (body ?? {}) as { captions?: Record<string, unknown>; youtubeTitles?: unknown; youtubeTags?: unknown };
   const captions: CaptionResult["captions"] = {};
   for (const g of CAPTION_GROUPS) {
     const v = b.captions?.[g];
     if (typeof v === "string") captions[g] = v.trim();
   }
   const youtubeTitles = Array.isArray(b.youtubeTitles) ? b.youtubeTitles.filter((t): t is string => typeof t === "string").map((t) => t.trim()) : [];
-  return { captions, youtubeTitles };
+  const youtubeTags = Array.isArray(b.youtubeTags) ? b.youtubeTags.filter((t): t is string => typeof t === "string").map((t) => t.trim()) : [];
+  return { captions, youtubeTitles, youtubeTags };
 }
 
 const ROUTINE_FIRE_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_01SYQsWKieT4717QBy36q2zR/fire";

@@ -26,6 +26,7 @@ export function AiCaptionWriter({
   firstComment,
   onCaptions,
   onTitle,
+  onTags,
 }: {
   clientId: string;
   mainGroup: Group;
@@ -39,14 +40,16 @@ export function AiCaptionWriter({
   firstComment?: string;
   onCaptions: (captions: Partial<Record<Group, string>>) => void;
   onTitle: (title: string) => void;
+  /** Tags do YouTube sugeridas junto com os títulos. */
+  onTags?: (tags: string[]) => void;
 }) {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titles, setTitles] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const startedAt = useRef(0);
-  const handlers = useRef({ onCaptions, onTitle });
-  handlers.current = { onCaptions, onTitle };
+  const handlers = useRef({ onCaptions, onTitle, onTags });
+  handlers.current = { onCaptions, onTitle, onTags };
 
   useEffect(() => {
     if (!requestId) return;
@@ -55,11 +58,12 @@ export function AiCaptionWriter({
     const poll = async () => {
       try {
         const res = await fetch(`/api/social/caption-requests/${requestId}`, { cache: "no-store" });
-        const data = (await res.json().catch(() => null)) as { status?: string; result?: { captions?: Partial<Record<Group, string>>; youtubeTitles?: string[] }; error?: string } | null;
+        const data = (await res.json().catch(() => null)) as { status?: string; result?: { captions?: Partial<Record<Group, string>>; youtubeTitles?: string[]; youtubeTags?: string[] }; error?: string } | null;
         if (stopped) return;
         if (data?.status === "done") {
           handlers.current.onCaptions(data.result?.captions ?? {});
           setTitles(data.result?.youtubeTitles ?? []);
+          if (data.result?.youtubeTags?.length) handlers.current.onTags?.(data.result.youtubeTags);
           setDone(true);
           setRequestId(null);
           return;
@@ -101,7 +105,7 @@ export function AiCaptionWriter({
     setRequestId(data.id);
   }
 
-  const what = [targets.length ? "legendas das outras redes" : "", youtubeTitles ? "títulos do YouTube" : ""].filter(Boolean).join(" e ");
+  const what = [targets.length ? "legendas das outras redes" : "", youtubeTitles ? "títulos e tags do YouTube" : ""].filter(Boolean).join(" e ");
   const busy = !!requestId;
 
   return (

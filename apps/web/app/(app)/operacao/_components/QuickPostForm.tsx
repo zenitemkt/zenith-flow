@@ -983,6 +983,7 @@ export function QuickPostForm({
             firstComment={firstComment}
             onCaptions={(captions) => setGroupCaptions((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(captions).filter(([g]) => g !== captionGroups[0])) }))}
             onTitle={(t) => setYoutubeTitle(t.slice(0, 100))}
+            onTags={(tags) => setExtras((prev) => (prev.ytTags.trim() ? prev : { ...prev, ytTags: tags.join(", ").slice(0, 500) }))}
           />
         )}
 

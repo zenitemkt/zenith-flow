@@ -1176,6 +1176,7 @@ export function SocialPublishPanel({
             youtubeTitle={youtubeTitle}
             onCaptions={() => {}}
             onTitle={(t) => setYoutubeTitle(t.slice(0, 100))}
+            onTags={(tags) => setExtras((prev) => (prev.ytTags.trim() ? prev : { ...prev, ytTags: tags.join(", ").slice(0, 500) }))}
           />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="social-yt-title" className="flex justify-between text-xs font-medium text-[#667085]">

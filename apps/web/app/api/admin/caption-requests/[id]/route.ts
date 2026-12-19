@@ -6,7 +6,7 @@ import { checkCaptionResult, parseCaptionResult, type CaptionInput } from "@/lib
 export const dynamic = "force-dynamic";
 
 /**
- * Rotina entrega o texto: POST { captions: { LINKEDIN?, GOOGLE_BUSINESS?, YOUTUBE?, META? }, youtubeTitles: string[] }.
+ * Rotina entrega o texto: POST { captions: { LINKEDIN?, GOOGLE_BUSINESS?, YOUTUBE?, META? }, youtubeTitles: string[], youtubeTags: string[] }.
  * Se não passar nas regras → 422 { issues } (o pedido continua "escrevendo": corrija e mande de novo).
  * Desistir: POST { error: "motivo" }.
  */
@@ -28,7 +28,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     await prisma.captionRequest.update({ where: { id: found.id }, data: { updatedAt: new Date() } });
     return NextResponse.json({ ok: false, issues }, { status: 422 });
   }
-  const clean = { captions: Object.fromEntries(input.targets.map((g) => [g, result.captions[g]!.trim()])), youtubeTitles: input.youtubeTitles ? result.youtubeTitles.slice(0, 3) : [] };
+  const clean = { captions: Object.fromEntries(input.targets.map((g) => [g, result.captions[g]!.trim()])), youtubeTitles: input.youtubeTitles ? result.youtubeTitles.slice(0, 3) : [], youtubeTags: input.youtubeTitles ? result.youtubeTags.slice(0, 15) : [] };
   await prisma.captionRequest.update({ where: { id: found.id }, data: { status: "done", result: clean, error: null } });
   return NextResponse.json({ ok: true });
 }
