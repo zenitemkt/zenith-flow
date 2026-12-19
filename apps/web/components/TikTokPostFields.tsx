@@ -22,8 +22,8 @@ export interface TikTokState {
   /** Enviar como rascunho para o app do TikTok. */
   draft: boolean;
 }
-// Padrão "Todo mundo" por decisão da agência (a diretriz do TikTok pede campo sem padrão).
-export const EMPTY_TIKTOK: TikTokState = { privacy: "PUBLIC_TO_EVERYONE", allowComment: false, allowDuet: false, allowStitch: false, disclose: false, brandOrganic: false, brandContent: false, aigc: false, coverSeconds: "", title: "", photoCoverIndex: 0, autoMusic: true, draft: false };
+// Padrão "Todo mundo" e interações marcadas por decisão da agência (a diretriz do TikTok pede sem padrão e desmarcadas).
+export const EMPTY_TIKTOK: TikTokState = { privacy: "PUBLIC_TO_EVERYONE", allowComment: true, allowDuet: true, allowStitch: true, disclose: false, brandOrganic: false, brandContent: false, aigc: false, coverSeconds: "", title: "", photoCoverIndex: 0, autoMusic: true, draft: false };
 
 type CreatorInfo = {
   nickname: string;
