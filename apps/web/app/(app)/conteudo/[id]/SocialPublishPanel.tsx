@@ -42,6 +42,7 @@ import { AiLabelToggle } from "@/components/AiLabelToggle";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
+import { captureVideoFrame } from "@/lib/video-frame";
 import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 
 export interface PanelConnection {
@@ -190,6 +191,20 @@ export function SocialPublishPanel({
   const [caption, setCaption] = useState(
     (igScheduled ?? firstScheduled)?.caption || defaultCaption,
   );
+  // Legenda própria de cada rede (ex.: escrita pela IA no agendamento). O campo principal
+  // é a do Instagram/Facebook; as outras redes guardam a sua e não podem ser sobrescritas.
+  const mainCaptionGroup = (pl: SocialPlatform) => pl === "INSTAGRAM" || pl === "FACEBOOK" || (!igScheduled && pl === firstScheduled?.platform);
+  const [otherCaptions, setOtherCaptions] = useState<Partial<Record<SocialPlatform, string>>>(() => {
+    const main = ((igScheduled ?? firstScheduled)?.caption ?? "").trim();
+    const out: Partial<Record<SocialPlatform, string>> = {};
+    for (const p of scheduled) {
+      if (mainCaptionGroup(p.platform)) continue;
+      const text = (p.caption ?? "").trim();
+      if (text && text !== main) out[p.platform] = p.caption ?? "";
+    }
+    return out;
+  });
+  const captionFor = (pl: SocialPlatform) => (mainCaptionGroup(pl) ? caption : otherCaptions[pl] ?? caption);
   const [youtubeTitle, setYoutubeTitle] = useState(scheduled.find((p) => p.platform === "YOUTUBE")?.title ?? "");
   const [date, setDate] = useState(() => {
     if (firstScheduled) return spParts(firstScheduled.publishAtISO).date;
@@ -269,6 +284,7 @@ export function SocialPublishPanel({
       platforms: [...platforms].sort(),
       format,
       caption,
+      otherCaptions,
       youtubeTitle,
       date,
       times: platforms.map((p) => timeOf(p)),
@@ -354,6 +370,15 @@ export function SocialPublishPanel({
         return false;
       }
     }
+    // Capa por momento do vídeo: o YouTube só aceita imagem, então tira o quadro aqui.
+    if (coverAvailable && cover.mode === "frame" && platforms.includes("YOUTUBE") && media[0]?.isVideo) {
+      try {
+        const frame = await captureVideoFrame(media[0].url, cover.seconds);
+        coverKey = (await uploadSocialMedia(contentId, frame)).key;
+      } catch (error) {
+        console.warn("youtube_frame_cover_failed", error);
+      }
+    }
     for (const p of targets) {
       const res = await fetch(`/api/social-posts/${p.id}`, {
         method: "PATCH",
@@ -364,7 +389,7 @@ export function SocialPublishPanel({
             `${date}T${timeOf(p.platform)}:00-03:00`,
           ).toISOString(),
           format,
-          caption: format === "STORY" ? "" : caption,
+          caption: format === "STORY" ? "" : captionFor(p.platform),
           collaborators: collabAvailable ? collaborators : [],
           coverOffsetMs:
             coverAvailable && cover.mode === "frame"
@@ -892,7 +917,7 @@ export function SocialPublishPanel({
           htmlFor="social-caption"
           className="flex justify-between text-xs font-medium text-[#667085]"
         >
-          Legenda
+          {Object.keys(otherCaptions).length > 0 ? "Legenda: Instagram e Facebook" : "Legenda"}
           <span
             className={caption.length > CAPTION_MAX ? "text-[#B42318]" : ""}
           >
@@ -913,6 +938,28 @@ export function SocialPublishPanel({
           className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00] disabled:bg-[#F9FAFB]"
         />
       </div>
+
+      {format !== "STORY" &&
+        (Object.keys(otherCaptions) as SocialPlatform[])
+          .filter((pl) => platforms.includes(pl))
+          .map((pl) => {
+            const text = otherCaptions[pl] ?? "";
+            return (
+              <div key={pl} className="flex flex-col gap-1.5">
+                <label htmlFor={`social-caption-${pl}`} className="flex justify-between text-xs font-medium text-[#667085]">
+                  Legenda: {LABEL[pl]}
+                  <span className={text.length > CAPTION_MAX ? "text-[#B42318]" : ""}>{text.length}/{CAPTION_MAX}</span>
+                </label>
+                <textarea
+                  id={`social-caption-${pl}`}
+                  value={text}
+                  onChange={(e) => setOtherCaptions((prev) => ({ ...prev, [pl]: e.target.value }))}
+                  rows={4}
+                  className="w-full min-w-0 resize-y rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm outline-none focus:border-[#FF2B00]"
+                />
+              </div>
+            );
+          })}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#667085]">

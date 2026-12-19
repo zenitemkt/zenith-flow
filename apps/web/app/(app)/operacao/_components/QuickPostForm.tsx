@@ -3,6 +3,7 @@
 import { confirmDialog } from "@/lib/dialogs";
 import { TikTokIcon } from "@/components/TikTokIcon";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
+import { captureVideoFrame } from "@/lib/video-frame";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
@@ -446,6 +447,21 @@ export function QuickPostForm({
         coverKey = (await uploadSocialMedia(contentId, coverFile, "approved")).key;
         // Guarda já — se o passo final falhar, a capa não fica órfã no bucket sem registro.
         await fetch(`/api/content/${contentId}/cover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: coverKey }) }).catch(() => null);
+      }
+      // Capa por momento do vídeo: o YouTube só aceita imagem, então tira o quadro aqui.
+      if (coverAvailable && coverMode === "frame" && platforms.includes("YOUTUBE")) {
+        const source = files.length === 1 ? files[0]! : resuming?.media[0] ? `/api/content-media/${resuming.media[0].id}` : null;
+        if (source) {
+          setProgress("Preparando a capa do YouTube...");
+          try {
+            const frame = await captureVideoFrame(source, Number(coverSeconds.replace(",", ".")) || 0);
+            coverKey = (await uploadSocialMedia(contentId, frame, "approved")).key;
+            await fetch(`/api/content/${contentId}/cover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: coverKey }) }).catch(() => null);
+          } catch (error) {
+            // Sem a capa o post sai igual; o YouTube escolhe um quadro sozinho.
+            console.warn("youtube_frame_cover_failed", error);
+          }
+        }
       }
       setProgress(now ? "Publicando..." : "Agendando...");
       const res = await fetch(`/api/social/quick-post/${contentId}`, {
