@@ -275,7 +275,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
             </section>
           )}
 
-          <GoogleReviewsComparison days={days} profiles={competitiveProfiles.map((profile) => ({ id: profile.id, username: profile.igUsername, isOwn: profile.isOwn, linked: profile.googlePlaceId !== null, rating: profile.googleRating, reviewCount: profile.googleReviewCount, firstReviewCount: profile.googleSnapshots.find((snapshot) => snapshot.reviewCount !== null)?.reviewCount ?? null }))} />
+          <GoogleReviewsComparison days={days} profiles={competitiveProfiles.map((profile) => ({ id: profile.id, username: profile.igUsername, isOwn: profile.isOwn, linked: profile.googlePlaceId !== null, rating: profile.googleRating, reviewCount: profile.googleReviewCount, firstReviewCount: profile.googleSnapshots.filter((snapshot) => snapshot.reviewCount !== null).length >= 2 ? profile.googleSnapshots.find((snapshot) => snapshot.reviewCount !== null)?.reviewCount ?? null : null }))} />
 
           <CompetitorWebsiteScores profiles={competitiveProfiles.map((profile) => ({ id: profile.id, username: profile.igUsername, isOwn: profile.isOwn, website: profile.websiteOverride ?? profile.website, score: profile.websiteScore, measuredAt: profile.websiteScoreAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) ?? null, error: profile.websiteScoreError }))} />
         </>
@@ -516,6 +516,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
             <>
               <div className="flex justify-end"><CompetitorBulkSyncButton clientId={clientId} kind="google" label="Atualizar Google de todos os diretos" /></div>
               <GoogleReviewsPanel key={current.p.id} competitorId={current.p.id} initialQuery={`${current.p.displayName || current.p.igUsername}`} place={{ id: current.p.googlePlaceId, name: current.p.googlePlaceName, address: current.p.googlePlaceAddress, rating: current.p.googleRating, reviewCount: current.p.googleReviewCount, syncedAt: current.p.googleLastSyncAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) ?? null, error: current.p.googleLastError }} />
+              <PositionLine items={[{ label: "Nota no Google", value: (p) => (p.googlePlaceId ? p.googleRating : null) }, { label: "Avaliações", value: (p) => (p.googlePlaceId ? p.googleReviewCount : null) }]} current={current.p} profiles={competitiveProfiles} />
               <GoogleProfileCard googleLinked={Boolean(current.p.googlePlaceId)} googleProfileChecks={current.p.googleProfileChecks as never} />
             </>
           )}
@@ -537,6 +538,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
                 <Stat label="Velocidade (mobile)" value={current.p.websiteScore !== null ? `${current.p.websiteScore}/100` : "Ainda não medido"} hint={current.p.websiteScoreAt ? `Medido em ${current.p.websiteScoreAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}` : current.p.websiteScoreError ?? undefined} />
                 <Stat label="SEO (PageSpeed)" value={current.p.websiteSeoScore !== null ? `${current.p.websiteSeoScore}/100` : "Ainda não medido"} />
               </div>
+              <PositionLine items={[{ label: "Velocidade", value: (p) => p.websiteScore }, { label: "SEO", value: (p) => p.websiteSeoScore }]} current={current.p} profiles={competitiveProfiles} />
               <WebsiteSeoCard website={current.p.websiteOverride ?? current.p.website} seoScore={current.p.websiteSeoScore} seoChecks={current.p.seoChecks as never} seoCheckedAt={current.p.seoCheckedAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) ?? null} seoError={current.p.seoError} />
             </>
           )}
@@ -550,4 +552,16 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
       {tab !== "geral" && tab !== "relatorios" && !current &&<p className={`${CARD} text-sm text-[#667085]`}>Adicione um perfil acima para ver esta aba.</p>}
     </div>
   );
+}
+
+/** "2º de 5" do perfil aberto frente ao cliente e aos concorrentes diretos, em cada número. */
+function PositionLine<T extends { id: string }>({ items, current, profiles }: { items: { label: string; value: (p: T) => number | null }[]; current: T; profiles: T[] }) {
+  const parts = items.map((item) => {
+    const own = item.value(current);
+    const values = profiles.map(item.value).filter((v): v is number => v !== null);
+    if (own === null || values.length < 2) return null;
+    return `${item.label}: ${1 + values.filter((v) => v > own).length}º de ${values.length}`;
+  }).filter(Boolean);
+  if (!parts.length) return null;
+  return <p className="rounded-lg border border-[#EAECF0] bg-[#F9FAFB] px-3 py-2 text-xs text-[#475467]">Posição entre o cliente e os concorrentes diretos · <b className="text-[#101828]">{parts.join(" · ")}</b></p>;
 }

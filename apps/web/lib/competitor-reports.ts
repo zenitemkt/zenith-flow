@@ -81,8 +81,10 @@ function firstLine(value: string | null) {
   return (value ?? "").split(/\r?\n/).map((line) => line.trim()).find(Boolean)?.slice(0, 240) ?? null;
 }
 
-async function reportSource(clientId: string, agencyId: string, month: Date) {
-  const end = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1));
+async function reportSource(clientId: string, agencyId: string, monthUtc: Date) {
+  // Mês no horário de Brasília (meia-noite = 03:00 UTC): post do dia 31 às 22h fica no mês certo.
+  const month = new Date(monthUtc.getTime() + 3 * 3600_000);
+  const end = new Date(Date.UTC(monthUtc.getUTCFullYear(), monthUtc.getUTCMonth() + 1, 1, 3));
   const days = Math.round((end.getTime() - month.getTime()) / 86_400_000);
   const client = await prisma.client.findFirst({
     where: { id: clientId, agencyId },
@@ -94,7 +96,7 @@ async function reportSource(clientId: string, agencyId: string, month: Date) {
         select: {
           id: true, igUsername: true, isOwn: true, category: true, followers: true,
           posts: { where: { timestamp: { gte: month, lt: end } }, orderBy: { timestamp: "asc" } },
-          snapshots: { where: { day: { gte: month, lt: end } }, orderBy: { day: "asc" }, select: { day: true, followers: true } },
+          snapshots: { where: { day: { gte: monthUtc, lt: new Date(Date.UTC(monthUtc.getUTCFullYear(), monthUtc.getUTCMonth() + 1, 1)) } }, orderBy: { day: "asc" }, select: { day: true, followers: true } },
           ads: { where: { OR: [{ createdAt: { gte: month, lt: end } }, { startedAt: { gte: month, lt: end } }] }, select: { active: true, startedAt: true, lastSeenAt: true, headline: true, bodyText: true, format: true } },
         },
       },

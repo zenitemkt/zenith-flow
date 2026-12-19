@@ -64,18 +64,21 @@ function capitalize(value: string): string {
 
 /** Hora e dia em Brasília (UTC-3). */
 const sp = (d: Date) => new Date(d.getTime() - 3 * 3600_000);
-const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
+/** Média ignorando NaN (post com curtidas ocultas não entra nas médias, mas entra nas contagens). */
+const avg = (values: number[]) => { const v = values.filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
 
 export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | null, periodDays: number) {
   const list = [...posts].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
   // Post com curtidas ocultas viria com 0 curtidas e derrubaria a média: a média usa só os posts com curtidas visíveis.
   const visible = list.filter((p) => p.likeCount !== null);
-  const meanEng = avg((visible.length ? visible : list).map(engagementOf));
+  // Se todos os posts escondem curtidas, usa os comentários (é o que há).
+  const eOf = (p: AnalyticsPost) => (visible.length && p.likeCount === null ? NaN : engagementOf(p));
+  const meanEng = visible.length ? avg(visible.map(engagementOf)) : avg(list.map(engagementOf));
   const rate = (eng: number) => (followers && followers > 0 ? (eng / followers) * 100 : null);
 
   // Formatos
   const formats = new Map<string, number[]>();
-  for (const p of list) (formats.get(formatOf(p)) ?? formats.set(formatOf(p), []).get(formatOf(p))!).push(engagementOf(p));
+  for (const p of list) (formats.get(formatOf(p)) ?? formats.set(formatOf(p), []).get(formatOf(p))!).push(eOf(p));
   const formatMix = Array.from(formats, ([name, e]) => ({ name, count: e.length, share: (e.length / list.length) * 100, avgEngagement: avg(e) })).sort((a, b) => b.count - a.count);
 
   // Hashtags, menções, palavras, CTAs
@@ -92,7 +95,7 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
   const lengthBuckets: Record<"Curta (até 150)" | "Média (150 a 600)" | "Longa (600+)", number[]> = { "Curta (até 150)": [], "Média (150 a 600)": [], "Longa (600+)": [] };
   for (const p of list) {
     const text = p.caption ?? "";
-    const eng = engagementOf(p);
+    const eng = eOf(p);
     captionLengths.push(text.length);
     lengthBuckets[text.length <= 150 ? "Curta (até 150)" : text.length <= 600 ? "Média (150 a 600)" : "Longa (600+)"].push(eng);
     const tags = Array.from(new Set((text.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((t) => t.toLowerCase())));
@@ -134,13 +137,13 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
       .sort((a, b) => b.frequency - a.frequency || a.position - b.position)[0]?.word;
     const theme = recurring ? capitalize(recurring) : "Outros";
     const themeEntry = themeGroups.get(theme) ?? { engagements: [], examples: [] };
-    themeEntry.engagements.push(engagementOf(post));
+    themeEntry.engagements.push(eOf(post));
     if (firstLine && themeEntry.examples.length < 2) themeEntry.examples.push(firstLine.slice(0, 120));
     themeGroups.set(theme, themeEntry);
 
     const hook = classifyHook(post.caption);
     const hookEntry = hookGroups.get(hook) ?? { engagements: [], examples: [] };
-    hookEntry.engagements.push(engagementOf(post));
+    hookEntry.engagements.push(eOf(post));
     if (firstLine && hookEntry.examples.length < 2) hookEntry.examples.push(firstLine.slice(0, 120));
     hookGroups.set(hook, hookEntry);
   }
@@ -166,8 +169,8 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
   const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => [] as number[]));
   for (const p of list) {
     const d = sp(p.timestamp);
-    byDay[d.getUTCDay()]!.push(engagementOf(p));
-    grid[d.getUTCDay()]![d.getUTCHours()]!.push(engagementOf(p));
+    byDay[d.getUTCDay()]!.push(eOf(p));
+    grid[d.getUTCDay()]![d.getUTCHours()]!.push(eOf(p));
   }
   const days = byDay.map((e, i) => ({ day: WEEKDAYS[i]!, count: e.length, avgEngagement: avg(e) }));
   const slots = grid.flatMap((row, d) => row.map((e, h) => ({ day: WEEKDAYS[d]!, hour: h, count: e.length, avgEngagement: avg(e) }))).filter((s) => s.count > 0);
@@ -186,7 +189,7 @@ export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | nu
   return {
     posts: list.length,
     postsPerWeek: list.length / (periodDays / 7),
-    avgLikes: avg(list.map((p) => p.likeCount ?? 0)),
+    avgLikes: avg(list.map((p) => p.likeCount ?? NaN)),
     avgComments: avg(list.map((p) => p.commentsCount ?? 0)),
     avgEngagement: meanEng,
     engagementRate: rate(meanEng),
