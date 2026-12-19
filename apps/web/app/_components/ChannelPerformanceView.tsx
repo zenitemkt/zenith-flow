@@ -76,7 +76,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
           <Icon size={16} className={ICON_COLOR[channel.platform]} />
           {PLATFORM_LABEL[channel.platform]} <span className={`font-normal ${t.muted}`}>{channel.username ? `@${channel.username.replace(/^@/, "")}` : channel.name}</span>
         </h3>
-        <span className={`text-[11px] ${t.muted}`}>{channel.lastDay ? `Atualizado até ${channel.lastDay.split("-").reverse().join("/")}` : "Aguardando a primeira leitura"}</span>
+        <span className={`text-[11px] ${t.muted}`}>{channel.lastDay ? `Dados até ${channel.lastDay.split("-").reverse().join("/")} (último dia completo)${channel.readAt ? ` · lidos em ${new Date(channel.readAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}` : "Aguardando a primeira leitura"}</span>
       </div>
       {channel.platform === "FACEBOOK" && (channel.current.values.followers ?? 0) < 100 && channel.current.values.reach == null ? (
         <p className={`-mt-1 mb-3 text-xs ${t.muted}`}>A Meta só libera alcance, visualizações e interações de Páginas com 100 seguidores ou mais. Os números aparecem sozinhos quando a Página passar disso.</p>

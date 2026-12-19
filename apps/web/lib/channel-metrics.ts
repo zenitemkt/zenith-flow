@@ -152,18 +152,26 @@ async function dayTotal(path: string, token: string, metric: string, day: string
 
 interface PostRow { externalId: string; format: string | null; caption: string | null; permalink: string | null; thumbnailUrl: string | null; publishedAt: Date; metrics: Values }
 
+/** Dias relidos a cada leitura (Instagram e Facebook). */
+const RECENT_DAYS = 7;
+
 async function instagram(igId: string, token: string, day: string, backfillFrom: string | null) {
   const out: DayValues = {};
   const errors: string[] = [];
   const account = await graph<{ followers_count?: number }>(`/${igId}`, token, { fields: "followers_count" });
   put(out, day, "followers", account.followers_count);
   const path = `/${igId}/insights`;
+  // Relê os últimos 7 dias: a Meta consolida os números em até 48 h e um dia que a leitura
+  // falhou não fica faltando para sempre.
+  const recent = Array.from({ length: RECENT_DAYS }, (_, i) => addDays(day, -i));
   await Promise.all([
-    dailySeries(path, token, "reach", backfillFrom ?? day, addDays(day, 1), out, "reach", errors),
-    dayTotal(path, token, "views", day, out, "views", errors),
-    dayTotal(path, token, "total_interactions", day, out, "interactions", errors),
-    dayTotal(path, token, "profile_views", day, out, "profileViews", errors),
-    dayTotal(path, token, "website_clicks", day, out, "linkClicks", errors),
+    dailySeries(path, token, "reach", backfillFrom ?? addDays(day, -(RECENT_DAYS - 1)), addDays(day, 1), out, "reach", errors),
+    ...recent.flatMap((d) => [
+      dayTotal(path, token, "views", d, out, "views", errors),
+      dayTotal(path, token, "total_interactions", d, out, "interactions", errors),
+      dayTotal(path, token, "profile_views", d, out, "profileViews", errors),
+      dayTotal(path, token, "website_clicks", d, out, "linkClicks", errors),
+    ]),
   ]);
 
   const posts: PostRow[] = [];
@@ -199,7 +207,7 @@ async function facebook(pageId: string, token: string, day: string, backfillFrom
   const page = await graph<{ followers_count?: number; fan_count?: number }>(`/${pageId}`, token, { fields: "followers_count,fan_count" });
   put(out, day, "followers", page.followers_count ?? page.fan_count);
   const path = `/${pageId}/insights`;
-  const since = backfillFrom ?? day;
+  const since = backfillFrom ?? addDays(day, -(RECENT_DAYS - 1));
   const until = addDays(day, 1);
   await Promise.all([
     dailySeries(path, token, FB_SERIES.reach, since, until, out, "reach", errors),
@@ -597,6 +605,8 @@ export interface ChannelPerformance {
   since: string | null;
   goals: Record<string, number>;
   lastDay: string | null;
+  /** Quando os números foram lidos da rede pela última vez (ISO). */
+  readAt: string | null;
 }
 
 export interface PerformanceData {
@@ -644,7 +654,9 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       const inMonth = mine.filter((r) => r.date.toISOString().startsWith(key));
       const values: Record<string, number | null> = {};
       for (const def of defs) {
-        const present = inMonth.map((r) => (r.metrics as Values)[def.key]).filter((v): v is number => typeof v === "number");
+        // Mês com total mensal do histórico (_m): vale só ele, para não somar com dias relidos depois.
+        const monthly = inMonth.find((r) => (r.metrics as Values)._m && typeof (r.metrics as Values)[def.key] === "number");
+        const present = (monthly ? [monthly] : inMonth).map((r) => (r.metrics as Values)[def.key]).filter((v): v is number => typeof v === "number");
         values[def.key] = present.length === 0 ? null : def.kind === "stock" ? present[present.length - 1]! : present.reduce((a, b) => a + b, 0);
       }
       return { key, label: monthLabel(key), values };
@@ -662,10 +674,12 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       for (const def of defs) {
         let total: number | null = null;
         let lastStock: number | null = null;
+        const hasMonthly = inMonth.some((r) => (r.metrics as Values)._m && typeof (r.metrics as Values)[def.key] === "number");
         for (const r of inMonth) {
           const mv = r.metrics as Values;
           const v = mv[def.key];
           if (typeof v !== "number") continue;
+          if (hasMonthly && !mv._m) continue;
           const day = Number(r.date.toISOString().slice(8, 10));
           if (mv._m) total = (total ?? 0) + (def.kind === "stock" ? v : (v * Math.min(cutDay, daysInMonth)) / daysInMonth);
           else if (day <= cutDay) { if (def.kind === "stock") lastStock = v; else total = (total ?? 0) + v; }
@@ -696,6 +710,7 @@ export async function getChannelPerformance(clientId: string): Promise<Performan
       goals: Object.fromEntries(goals.filter((g) => g.platform === platform && g.metric !== SINCE_METRIC).map((g) => [g.metric, g.target])),
       since,
       lastDay: mine.length ? mine[mine.length - 1]!.date.toISOString().slice(0, 10) : null,
+      readAt: mine.length ? new Date(Math.max(...mine.map((r) => r.updatedAt.getTime()))).toISOString() : null,
     };
   });
 
