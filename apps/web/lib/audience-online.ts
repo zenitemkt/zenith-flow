@@ -18,7 +18,7 @@ export async function getInstagramOnlineGrid(clientId: string): Promise<number[]
   });
   if (!connection?.accessTokenEnc) return null;
   const cache = getCache({ namespace: "zenite" });
-  const key = `ig-online:v1:${connection.id}`;
+  const key = `ig-online:v2:${connection.id}`;
   const hit = (await cache.get(key).catch(() => null)) as { grid: number[][] | null } | null;
   if (hit) return hit.grid;
 
@@ -27,6 +27,10 @@ export async function getInstagramOnlineGrid(clientId: string): Promise<number[]
     const url = new URL(`https://graph.facebook.com/${META_GRAPH_API_VERSION}/${connection.externalId}/insights`);
     url.searchParams.set("metric", "online_followers");
     url.searchParams.set("period", "lifetime");
+    // Sem intervalo a Meta devolve só o último dia; com since/until devolve um valor por dia (até 30 dias).
+    const now = Math.floor(Date.now() / 1000);
+    url.searchParams.set("since", String(now - 29 * 86_400));
+    url.searchParams.set("until", String(now));
     url.searchParams.set("access_token", decryptSecret(connection.accessTokenEnc));
     const res = await fetch(url, { cache: "no-store" });
     const body = (await res.json().catch(() => null)) as { data?: { values?: { value?: Record<string, number>; end_time?: string }[] }[] } | null;
