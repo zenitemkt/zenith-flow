@@ -6,7 +6,7 @@ import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, extrasToState, type E
 import { useEffect, useRef, useState } from "react";
 import { registerUnsavedGuard } from "@/lib/unsaved-guard";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarClock,
   ExternalLink,
@@ -160,6 +160,14 @@ export function SocialPublishPanel({
   const router = useRouter();
   const active = connections.filter((c) => c.status === "ACTIVE");
   // Já agendado: o painel abre com os dados do agendamento e o botão vira "Salvar alterações".
+  // Aberto pelo calendário: ?post=<id> diz qual publicação foi clicada.
+  const focusId = useSearchParams().get("post");
+  const focused = focusId ? posts.find((p) => p.id === focusId) ?? null : null;
+  const focusRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (focused) focusRef.current?.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId]);
   const scheduled = posts.filter((p) => p.status === "SCHEDULED");
   const editing = scheduled.length > 0;
   const firstScheduled = [...scheduled].sort((a, b) =>
@@ -721,9 +729,49 @@ export function SocialPublishPanel({
     </ul>
   );
 
+  const focusCard = focused && (() => {
+    const Icon = ICON[focused.platform];
+    const status = STATUS[focused.status];
+    return (
+      <div ref={focusRef} className="flex scroll-mt-4 flex-col gap-2 rounded-xl border-2 p-3" style={{ borderColor: platformColor(focused.platform) }}>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Icon size={16} style={{ color: platformColor(focused.platform) }} aria-hidden />
+          <span className="font-semibold text-[#101828]">
+            {LABEL[focused.platform]} · {FORMAT_LABEL[focused.format]}
+          </span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.cls}`}>{status.label}</span>
+          <span className="ml-auto text-xs text-[#667085]">{fmt(focused.publishAtISO)}</span>
+        </div>
+        {focused.title && (
+          <p className="text-sm text-[#344054]"><span className="font-medium text-[#667085]">Título: </span>{focused.title}</p>
+        )}
+        <div>
+          <p className="text-xs font-medium text-[#667085]">Legenda</p>
+          <p className="mt-0.5 whitespace-pre-wrap text-sm text-[#101828]">{focused.caption || "Sem legenda."}</p>
+        </div>
+        {focused.firstComment && (
+          <p className="text-sm text-[#344054]"><span className="font-medium text-[#667085]">Primeiro comentário: </span>{focused.firstComment}</p>
+        )}
+        {focused.collaborators.length > 0 && (
+          <p className="text-sm text-[#344054]"><span className="font-medium text-[#667085]">Collab: </span>{focused.collaborators.map((c) => `@${c}`).join(", ")}</p>
+        )}
+        {focused.lastError && focused.status !== "PUBLISHED" && <p className="text-xs text-[#B42318]">{focused.lastError}</p>}
+        {focused.permalink && (
+          <a href={focused.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#101828] hover:underline">
+            Ver post <ExternalLink size={12} aria-hidden />
+          </a>
+        )}
+        {focused.status === "SCHEDULED" && (
+          <p className="text-xs text-[#667085]">Para mudar este agendamento, use o formulário abaixo.</p>
+        )}
+      </div>
+    );
+  })();
+
   if (connections.length === 0) {
     return (
       <div className="flex flex-col gap-3">
+        {focusCard}
         <p className="text-sm text-[#667085]">
           Este cliente ainda não tem Instagram ou Facebook conectado.{" "}
           <Link
@@ -740,6 +788,7 @@ export function SocialPublishPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      {focusCard}
       {mediaCount === 0 && (
         <p className="rounded-lg bg-[#FEF3C7] px-3 py-2 text-xs text-[#92600A]">
           A última versão não tem arquivos da arte. Para publicar no Instagram,

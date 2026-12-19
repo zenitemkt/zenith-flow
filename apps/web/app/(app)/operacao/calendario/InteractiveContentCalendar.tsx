@@ -314,7 +314,7 @@ export function InteractiveContentCalendar({
                               const platformLabel = post.platform === "INSTAGRAM" ? "Instagram" : post.platform === "FACEBOOK" ? "Facebook" : post.platform === "LINKEDIN" ? "LinkedIn" : post.platform === "YOUTUBE" ? "YouTube" : post.platform === "TIKTOK" ? "TikTok" : "Google";
                               const title = `${post.time} · ${platformLabel} · ${post.formatLabel} · ${post.title} · ${post.clientName} · ${post.late ? "atrasado — ainda não saiu" : POST_STATUS_LABEL[post.status]}`;
                               return post.contentItemId ? (
-                                <Link key={post.id} href={`/conteudo/${post.contentItemId}`} className={className} title={title}>
+                                <Link key={post.id} href={`/conteudo/${post.contentItemId}?post=${post.id}`} className={className} title={title}>
                                   {content}
                                 </Link>
                               ) : (

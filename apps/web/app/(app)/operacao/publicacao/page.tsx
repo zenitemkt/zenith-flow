@@ -91,7 +91,7 @@ export default async function PublicacaoPage({ searchParams }: PageProps) {
           <Icon size={16} className="mt-0.5 shrink-0 text-[#475467]" aria-label={LABEL[post.platform]} />
           <div className="min-w-0">
             {post.contentItemId ? (
-              <Link href={`/conteudo/${post.contentItemId}`} className="block truncate text-sm font-medium text-[#101828] hover:text-[#FF2B00]">
+              <Link href={`/conteudo/${post.contentItemId}?post=${post.id}`} className="block truncate text-sm font-medium text-[#101828] hover:text-[#FF2B00]">
                 {title}
               </Link>
             ) : (
