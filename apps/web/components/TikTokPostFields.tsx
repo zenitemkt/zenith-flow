@@ -12,7 +12,8 @@ export interface TikTokState {
   brandOrganic: boolean;
   brandContent: boolean;
 }
-export const EMPTY_TIKTOK: TikTokState = { privacy: "", allowComment: false, allowDuet: false, allowStitch: false, disclose: false, brandOrganic: false, brandContent: false };
+// Padrão "Todo mundo" por decisão da agência (a diretriz do TikTok pede campo sem padrão).
+export const EMPTY_TIKTOK: TikTokState = { privacy: "PUBLIC_TO_EVERYONE", allowComment: false, allowDuet: false, allowStitch: false, disclose: false, brandOrganic: false, brandContent: false };
 
 type CreatorInfo = {
   nickname: string;
@@ -105,6 +106,11 @@ export function TikTokPostFields({
   }, [clientId]);
 
   const set = (patch: Partial<TikTokState>) => onChange({ ...value, ...patch });
+  // Conta que não aceita "Todo mundo" (ex.: privada): volta para "Escolha...".
+  useEffect(() => {
+    if (info && value.privacy && !info.privacyOptions.includes(value.privacy)) onChange({ ...value, privacy: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info]);
   const tooLong = info && videoDurationSec ? videoDurationSec > info.maxDurationSec : false;
 
   if (error) return <p className="text-sm text-[#B42318]">{error}</p>;
