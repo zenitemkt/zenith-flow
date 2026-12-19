@@ -69,7 +69,7 @@ export default async function PortalArquivosPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-[#F5F2EE]">{asset.fileName}</span>
                     <span className="text-xs text-[#6B6D7C]">
-                      {formatBytes(asset.sizeBytes)}, enviado em {asset.createdAt.toLocaleDateString("pt-BR")}
+                      {formatBytes(asset.sizeBytes)}, enviado em {asset.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#8B8D9A] transition-colors group-hover:text-[#FF8A5C]">

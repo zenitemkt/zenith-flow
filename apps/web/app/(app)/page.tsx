@@ -62,7 +62,8 @@ function StatCard({ value, label }: { value: ReactNode; label: string }) {
 }
 
 function greeting(): string {
-  const hour = new Date().getHours();
+  // O servidor roda em UTC: a hora precisa ser a de Brasília (senão 9h vira "Boa tarde").
+  const hour = Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
   if (hour < 12) return "Bom dia";
   if (hour < 18) return "Boa tarde";
   return "Boa noite";
@@ -497,7 +498,7 @@ export default async function HomePage() {
             NPS mais recente — campanha &quot;{xray.clientes.nps.campaignName}&quot;
           </p>
           <p className="mt-1 text-xs text-[#98A2B3]">
-            Calculado em {xray.clientes.nps.computedAt.toLocaleDateString("pt-BR")}.{" "}
+            Calculado em {xray.clientes.nps.computedAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.{" "}
             <Link href="/clientes/nps" className="font-medium text-[#FF2B00] hover:underline">
               Ver NPS
             </Link>
@@ -584,7 +585,7 @@ export default async function HomePage() {
                 eNPS mais recente — campanha &quot;{xray.pessoas.enps.campaignName}&quot;
               </p>
               <p className="mt-1 text-xs text-[#98A2B3]">
-                Calculado em {xray.pessoas.enps.computedAt.toLocaleDateString("pt-BR")}.{" "}
+                Calculado em {xray.pessoas.enps.computedAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.{" "}
                 <Link href="/pessoas/enps" className="font-medium text-[#FF2B00] hover:underline">
                   Ver eNPS
                 </Link>

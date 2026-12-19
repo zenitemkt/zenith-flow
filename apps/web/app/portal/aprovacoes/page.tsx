@@ -67,7 +67,7 @@ export default async function PortalApprovalsPage() {
                       <span>versão {approval.contentVersion.versionNumber}</span>
                       <span>
                         responder até{" "}
-                        {approval.expiresAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
+                        {approval.expiresAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" })}
                       </span>
                     </p>
                   </div>
@@ -101,7 +101,7 @@ export default async function PortalApprovalsPage() {
                     </span>
                     <span className="text-xs text-[#8B8D9A]">
                       versão {approval.contentVersion.versionNumber}
-                      {approval.decidedAt ? `, em ${approval.decidedAt.toLocaleDateString("pt-BR")}` : ""}
+                      {approval.decidedAt ? `, em ${approval.decidedAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}
                     </span>
                   </span>
                   <span

@@ -55,10 +55,10 @@ export default async function ReativacoesPage() {
                     </Link>
                     <p className="text-xs text-[#667085]">
                       Motivo: {encerramentoEvent?.reason ?? "não informado"}
-                      {encerramentoEvent ? ` · ${encerramentoEvent.createdAt.toLocaleDateString("pt-BR")}` : ""}
+                      {encerramentoEvent ? ` · ${encerramentoEvent.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}
                     </p>
                     <p className="text-xs text-[#98A2B3]">
-                      Última nota: {lastNote ? `"${lastNote.body}" (${lastNote.createdAt.toLocaleDateString("pt-BR")})` : "nenhuma"}
+                      Última nota: {lastNote ? `"${lastNote.body}" (${lastNote.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})` : "nenhuma"}
                     </p>
                   </div>
                   <span
