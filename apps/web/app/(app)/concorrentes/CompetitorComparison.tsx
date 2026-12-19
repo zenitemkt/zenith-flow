@@ -71,9 +71,16 @@ function seriesFor(profile: ChartProfile, metric: Metric): { day: Date; value: n
   return out;
 }
 
+interface RatePerf { ownPosts: number; ownRate: number | null; competitorPosts: number; competitorRate: number | null }
+
 interface ComparisonData {
   rankings: RankingResult[];
   competitors: { id: string }[];
+  hashtagMin: number;
+  formatPerformance: (RatePerf & { format: string })[];
+  timePerformance: (RatePerf & { label: string; start: number; end: number })[];
+  hotPosts: { username: string; id: string; permalink: string | null; thumbnailUrl: string | null; caption: string | null; format: string; timestamp: Date; engagement: number; lift: number }[];
+  scatter: { username: string; isOwn: boolean; postsPerWeek: number; engagementRate: number | null }[];
   opportunities: {
     hashtags: { tag: string; competitorCount: number; uses: number }[];
     formats: { format: string; competitorShare: number; ownShare: number; gap: number }[];
@@ -90,6 +97,7 @@ function rankingValue(ranking: RankingResult): string {
   if (ranking.value === null) return "Sem dados";
   if (ranking.key === "engagementRate") return `${ranking.value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
   if (ranking.key === "postsPerWeek") return decimal(ranking.value);
+  if (ranking.key === "followerGrowth") return `${ranking.value >= 0 ? "+" : ""}${ranking.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
   return number(ranking.value);
 }
 
@@ -203,7 +211,7 @@ export function ClientCompetitorComparison({ comparison, profiles, days }: { com
         <p className="text-xs text-[#667085]">Posição e oportunidades encontradas nos últimos {days} dias.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {comparison.rankings.map((ranking) => (
           <div key={ranking.key} className="rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-3">
             <p className="text-xs text-[#667085]">{ranking.label}</p>
@@ -230,6 +238,10 @@ export function ClientCompetitorComparison({ comparison, profiles, days }: { com
         <TrendChart metric={metric} profiles={profiles} />
       </div>
 
+      <HotPosts posts={comparison.hotPosts} />
+      <ScatterMap points={comparison.scatter} />
+      <RateTables formats={comparison.formatPerformance} times={comparison.timePerformance} />
+
       <div className="border-t border-[#EAECF0] pt-4">
         <h3 className="text-sm font-semibold text-[#101828]">O que os concorrentes fazem e o cliente não</h3>
         <p className="mb-3 text-xs text-[#667085]">Pistas para testar. Os números mostram frequência, não garantem resultado.</p>
@@ -239,7 +251,7 @@ export function ClientCompetitorComparison({ comparison, profiles, days }: { com
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="rounded-lg border border-[#EAECF0] p-3">
               <h4 className="text-sm font-semibold text-[#101828]">Hashtags em comum</h4>
-              <p className="mb-2 text-[11px] text-[#98A2B3]">Usadas por 3 ou mais concorrentes.</p>
+              <p className="mb-2 text-[11px] text-[#98A2B3]">Usadas por {comparison.hashtagMin} ou mais concorrentes.</p>
               {comparison.opportunities.hashtags.length === 0 && <p className="text-xs text-[#667085]">Nenhuma encontrada.</p>}
               <div className="flex flex-wrap gap-1.5">
                 {comparison.opportunities.hashtags.map((item) => (
@@ -278,3 +290,105 @@ export function ClientCompetitorComparison({ comparison, profiles, days }: { com
   );
 }
 
+
+const pct = (value: number | null) => (value == null ? "—" : `${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`);
+
+function HotPosts({ posts }: { posts: ComparisonData["hotPosts"] }) {
+  return (
+    <div className="border-t border-[#EAECF0] pt-4">
+      <h3 className="text-sm font-semibold text-[#101828]">Em alta nos concorrentes (últimos 7 dias)</h3>
+      <p className="mb-3 text-xs text-[#667085]">Posts que renderam acima da média do próprio perfil. Bons candidatos para adaptar.</p>
+      {posts.length === 0 ? (
+        <p className="rounded-lg bg-[#F9FAFB] px-3 py-4 text-sm text-[#667085]">Nenhum post dos concorrentes ficou acima da média nesta semana.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {posts.map((post) => (
+            <a key={post.id} href={post.permalink ?? undefined} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-1 rounded-lg border border-[#EAECF0] p-2 hover:border-[#FF2B00]/60">
+              {post.thumbnailUrl ? <img src={post.thumbnailUrl} alt="" className="aspect-square w-full rounded-md object-cover" /> : <div className="aspect-square w-full rounded-md bg-[#F2F4F7]" />}
+              <span className="text-[11px] font-medium text-[#344054]">@{post.username} · {post.format}</span>
+              <span className="line-clamp-2 text-[11px] text-[#667085]">{post.caption || "Sem legenda"}</span>
+              <span className="text-[11px] text-[#475467]">{number(post.engagement)} interações · <b className="text-[#027A48]">{post.lift.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x a média</b></span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ScatterMap({ points }: { points: ComparisonData["scatter"] }) {
+  const valid = points.filter((p): p is typeof p & { engagementRate: number } => p.engagementRate !== null);
+  if (valid.length < 2) return null;
+  const width = 640;
+  const height = 300;
+  const pad = { left: 56, right: 24, top: 16, bottom: 40 };
+  const maxX = Math.max(1, ...valid.map((p) => p.postsPerWeek)) * 1.15;
+  const maxY = Math.max(0.5, ...valid.map((p) => p.engagementRate)) * 1.15;
+  const avgX = valid.reduce((a, p) => a + p.postsPerWeek, 0) / valid.length;
+  const avgY = valid.reduce((a, p) => a + p.engagementRate, 0) / valid.length;
+  const x = (v: number) => pad.left + (v / maxX) * (width - pad.left - pad.right);
+  const y = (v: number) => pad.top + (1 - v / maxY) * (height - pad.top - pad.bottom);
+  const own = valid.find((p) => p.isOwn);
+  const quadrant = own ? (own.postsPerWeek >= avgX ? (own.engagementRate >= avgY ? "posta mais e engaja mais que a média" : "posta mais, mas engaja menos que a média") : own.engagementRate >= avgY ? "posta menos, mas engaja mais que a média: dá para aumentar a frequência" : "posta menos e engaja menos que a média") : null;
+  return (
+    <div className="border-t border-[#EAECF0] pt-4">
+      <h3 className="text-sm font-semibold text-[#101828]">Frequência x engajamento</h3>
+      <p className="mb-3 text-xs text-[#667085]">Cada ponto é um perfil. As linhas tracejadas são a média do grupo.{quadrant ? <> O cliente <b className="text-[#344054]">{quadrant}</b>.</> : null}</p>
+      <div className="overflow-x-auto">
+        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Frequência x engajamento" className="max-w-full">
+          <line x1={pad.left} x2={pad.left} y1={pad.top} y2={height - pad.bottom} stroke="#D0D5DD" />
+          <line x1={pad.left} x2={width - pad.right} y1={height - pad.bottom} y2={height - pad.bottom} stroke="#D0D5DD" />
+          <line x1={x(avgX)} x2={x(avgX)} y1={pad.top} y2={height - pad.bottom} stroke="#98A2B3" strokeDasharray="4 4" />
+          <line x1={pad.left} x2={width - pad.right} y1={y(avgY)} y2={y(avgY)} stroke="#98A2B3" strokeDasharray="4 4" />
+          <text x={(width + pad.left) / 2} y={height - 8} textAnchor="middle" fill="#667085" fontSize="11">Posts por semana</text>
+          <text x={14} y={(height - pad.bottom) / 2} textAnchor="middle" fill="#667085" fontSize="11" transform={`rotate(-90 14 ${(height - pad.bottom) / 2})`}>Engajamento</text>
+          <text x={pad.left - 6} y={pad.top + 4} textAnchor="end" fill="#667085" fontSize="10">{pct(maxY)}</text>
+          <text x={width - pad.right} y={height - pad.bottom + 14} textAnchor="end" fill="#667085" fontSize="10">{decimal(maxX)}</text>
+          {valid.map((p) => (
+            <g key={p.username}>
+              <circle cx={x(p.postsPerWeek)} cy={y(p.engagementRate)} r={p.isOwn ? 7 : 5} fill={p.isOwn ? "#FF2B00" : "#175CD3"} fillOpacity={p.isOwn ? 1 : 0.75} />
+              <text x={x(p.postsPerWeek) + 9} y={y(p.engagementRate) + 4} fill={p.isOwn ? "#FF2B00" : "#475467"} fontSize="11" fontWeight={p.isOwn ? 600 : 400}>@{p.username}</text>
+            </g>
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function RateTables({ formats, times }: { formats: ComparisonData["formatPerformance"]; times: ComparisonData["timePerformance"] }) {
+  if (!formats.length && !times.length) return null;
+  const table = (title: string, hint: string, rows: (RatePerf & { name: string })[]) => (
+    <div className="rounded-lg border border-[#EAECF0] p-3">
+      <h4 className="text-sm font-semibold text-[#101828]">{title}</h4>
+      <p className="mb-2 text-[11px] text-[#98A2B3]">{hint}</p>
+      <table className="w-full text-left text-xs text-[#344054]">
+        <thead className="text-[11px] text-[#667085]"><tr><th className="py-1 font-medium" /><th className="py-1 font-medium">Concorrentes</th><th className="py-1 font-medium">Cliente</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const better = r.ownRate != null && r.competitorRate != null ? r.ownRate >= r.competitorRate : null;
+            return (
+              <tr key={r.name} className="border-t border-[#F2F4F7]">
+                <td className="py-1.5 pr-2 font-medium">{r.name}</td>
+                <td className="py-1.5 pr-2">{pct(r.competitorRate)} <span className="text-[#98A2B3]">({r.competitorPosts})</span></td>
+                <td className="py-1.5">
+                  {r.ownPosts === 0 ? <span className="text-[#B54708]">não usa</span> : <><span className={better === null ? "" : better ? "font-semibold text-[#027A48]" : "font-semibold text-[#B42318]"}>{pct(r.ownRate)}</span> <span className="text-[#98A2B3]">({r.ownPosts})</span></>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+  return (
+    <div className="border-t border-[#EAECF0] pt-4">
+      <h3 className="text-sm font-semibold text-[#101828]">O que rende mais</h3>
+      <p className="mb-3 text-xs text-[#667085]">Engajamento médio por post (curtidas + comentários ÷ seguidores), entre parênteses o número de posts. Verde: o cliente rende mais que os concorrentes; vermelho: rende menos.</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {formats.length ? table("Por formato", "Qual formato dá mais resultado para cada lado.", formats.map((f) => ({ ...f, name: f.format }))) : null}
+        {times.length ? table("Por horário (Brasília)", "Faixa do dia em que os posts rendem mais.", times.map((t) => ({ ...t, name: `${t.label} (${t.start}h–${t.end}h)` }))) : null}
+      </div>
+    </div>
+  );
+}

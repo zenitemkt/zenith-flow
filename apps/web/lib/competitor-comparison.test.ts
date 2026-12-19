@@ -37,8 +37,11 @@ describe("compareClientWithCompetitors", () => {
       profile("rival-b", false, { followers: 4_000, captions: ["A"] }),
     ], 30)!;
 
-    expect(result.rankings).toHaveLength(3);
-    expect(result.rankings.every((ranking) => ranking.rank >= 1 && ranking.total === 3)).toBe(true);
+    expect(result.rankings).toHaveLength(4);
+    const withData = result.rankings.filter((ranking) => ranking.key !== "followerGrowth");
+    expect(withData.every((ranking) => ranking.rank >= 1 && ranking.total === 3)).toBe(true);
+    // Sem histórico de seguidores, ninguém disputa o crescimento.
+    expect(result.rankings.find((ranking) => ranking.key === "followerGrowth")).toMatchObject({ rank: 0, value: null });
   });
 
   it("ignora referências de mercado em rankings e oportunidades", () => {
@@ -51,7 +54,7 @@ describe("compareClientWithCompetitors", () => {
     ], 30)!;
 
     expect(result.competitors.map((item) => item.id)).toEqual(["direto"]);
-    expect(result.rankings.every((ranking) => ranking.total === 2)).toBe(true);
+    expect(result.rankings.filter((ranking) => ranking.key !== "followerGrowth").every((ranking) => ranking.total === 2)).toBe(true);
     expect(result.opportunities.hashtags.some((item) => item.tag === "#referencia")).toBe(false);
   });
 
@@ -66,6 +69,16 @@ describe("compareClientWithCompetitors", () => {
     expect(result.opportunities.hashtags).toEqual([
       expect.objectContaining({ tag: "#oportunidade", competitorCount: 3 }),
     ]);
+  });
+
+  it("com 2 concorrentes, hashtag dos dois já aparece", () => {
+    const result = compareClientWithCompetitors([
+      profile("cliente", true, { captions: ["Sem hashtag"] }),
+      profile("a", false, { captions: ["#dupla"] }),
+      profile("b", false, { captions: ["#dupla"] }),
+    ], 30)!;
+    expect(result.hashtagMin).toBe(2);
+    expect(result.opportunities.hashtags.map((item) => item.tag)).toEqual(["#dupla"]);
   });
 
   it("não recomenda hashtag que o cliente já usa", () => {

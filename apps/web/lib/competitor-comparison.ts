@@ -1,4 +1,4 @@
-import { analyzeCompetitor, formatOf, type AnalyticsPost } from "@/lib/competitor-analytics";
+import { analyzeCompetitor, engagementOf, formatOf, type AnalyticsPost } from "@/lib/competitor-analytics";
 
 export interface ComparisonSnapshot {
   day: Date;
@@ -16,7 +16,7 @@ export interface ComparisonProfile {
 }
 
 export interface RankingResult {
-  key: "engagementRate" | "postsPerWeek" | "avgEngagement";
+  key: "engagementRate" | "postsPerWeek" | "avgEngagement" | "followerGrowth";
   label: string;
   rank: number;
   total: number;
@@ -50,6 +50,23 @@ function timeRangeOf(date: Date): (typeof TIME_RANGES)[number] {
   return TIME_RANGES.find((range) => hour >= range.start && hour <= range.end)!;
 }
 
+/** Variação % dos seguidores entre o primeiro e o último registro do período. */
+function followerGrowth(profile: ComparisonProfile): number | null {
+  const known = profile.snapshots.filter((s) => s.followers !== null);
+  const first = known[0]?.followers;
+  const last = profile.followers ?? known.at(-1)?.followers ?? null;
+  if (!first || last === null || known.length < 2) return null;
+  return ((last - first) / first) * 100;
+}
+
+/** Engajamento de um post sobre os seguidores do perfil (null se curtidas ocultas ou sem seguidores). */
+function postRate(post: AnalyticsPost, followers: number | null): number | null {
+  if (post.likeCount === null || !followers) return null;
+  return (engagementOf(post) / followers) * 100;
+}
+
+const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
 export function compareClientWithCompetitors(profiles: ComparisonProfile[], periodDays: number) {
   const competitiveProfiles = profiles.filter((profile) => profile.isOwn || profile.category !== "REFERENCE");
   const own = competitiveProfiles.find((profile) => profile.isOwn);
@@ -62,6 +79,7 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
     { key: "engagementRate" as const, label: "Engajamento", value: (item: (typeof analyzed)[number]) => item.stats.engagementRate },
     { key: "postsPerWeek" as const, label: "Posts por semana", value: (item: (typeof analyzed)[number]) => item.stats.postsPerWeek },
     { key: "avgEngagement" as const, label: "Média de interações", value: (item: (typeof analyzed)[number]) => item.stats.avgEngagement },
+    { key: "followerGrowth" as const, label: "Crescimento de seguidores", value: (item: (typeof analyzed)[number]) => followerGrowth(item.profile) },
   ];
   const rankings: RankingResult[] = metrics.map((metric) => {
     const values = analyzed
@@ -82,6 +100,8 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
   });
 
   const ownHashtags = hashtagsOf(own.posts);
+  // Com poucos concorrentes, exigir 3 perfis nunca mostraria nada: metade deles, no mínimo 2, no máximo 3.
+  const hashtagMin = Math.min(3, Math.max(2, Math.ceil(competitors.length / 2)));
   const competitorHashtags = new Map<string, { profiles: Set<string>; uses: number }>();
   for (const competitor of competitors) {
     for (const [tag, uses] of hashtagsOf(competitor.posts)) {
@@ -92,7 +112,7 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
     }
   }
   const hashtags = Array.from(competitorHashtags, ([tag, entry]) => ({ tag, competitorCount: entry.profiles.size, uses: entry.uses }))
-    .filter((item) => item.competitorCount >= 3 && !ownHashtags.has(item.tag))
+    .filter((item) => item.competitorCount >= hashtagMin && !ownHashtags.has(item.tag))
     .sort((a, b) => b.competitorCount - a.competitorCount || b.uses - a.uses)
     .slice(0, 12);
 
@@ -133,6 +153,58 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
     .filter((item) => !ownRanges.has(item.label))
     .sort((a, b) => b.competitorCount - a.competitorCount || b.posts - a.posts);
 
-  return { own, competitors, rankings, opportunities: { hashtags, formats, timeRanges } };
+  // Engajamento por formato e por faixa de horário: média da taxa de cada post (normaliza o tamanho do perfil).
+  const ratesBy = (profilesList: ComparisonProfile[], keyOf: (post: AnalyticsPost) => string) => {
+    const map = new Map<string, { rates: number[]; posts: number }>();
+    for (const profile of profilesList) {
+      for (const post of profile.posts) {
+        const key = keyOf(post);
+        const entry = map.get(key) ?? { rates: [], posts: 0 };
+        entry.posts += 1;
+        const rate = postRate(post, profile.followers);
+        if (rate !== null) entry.rates.push(rate);
+        map.set(key, entry);
+      }
+    }
+    return map;
+  };
+  const ownByFormat = ratesBy([own], formatOf);
+  const compByFormat = ratesBy(competitors, formatOf);
+  const formatPerformance = Array.from(new Set([...ownByFormat.keys(), ...compByFormat.keys()]), (format) => ({
+    format,
+    ownPosts: ownByFormat.get(format)?.posts ?? 0,
+    ownRate: mean(ownByFormat.get(format)?.rates ?? []),
+    competitorPosts: compByFormat.get(format)?.posts ?? 0,
+    competitorRate: mean(compByFormat.get(format)?.rates ?? []),
+  })).sort((a, b) => (b.competitorRate ?? 0) - (a.competitorRate ?? 0));
+
+  const rangeOf = (post: AnalyticsPost) => timeRangeOf(post.timestamp).label;
+  const ownByRange = ratesBy([own], rangeOf);
+  const compByRange = ratesBy(competitors, rangeOf);
+  const timePerformance = TIME_RANGES.map((range) => ({
+    label: range.label,
+    start: range.start,
+    end: range.end,
+    ownPosts: ownByRange.get(range.label)?.posts ?? 0,
+    ownRate: mean(ownByRange.get(range.label)?.rates ?? []),
+    competitorPosts: compByRange.get(range.label)?.posts ?? 0,
+    competitorRate: mean(compByRange.get(range.label)?.rates ?? []),
+  })).filter((item) => item.ownPosts + item.competitorPosts > 0);
+
+  // Posts em alta: últimos 7 dias, acima da média do próprio perfil.
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const hotPosts = analyzed
+    .filter(({ profile }) => !profile.isOwn)
+    .flatMap(({ profile, stats }) => profile.posts
+      .filter((post) => post.timestamp.getTime() >= weekAgo && post.likeCount !== null && stats.avgEngagement > 0)
+      .map((post) => ({ username: profile.username, id: post.id, permalink: post.permalink, thumbnailUrl: post.thumbnailUrl, caption: post.caption, format: formatOf(post), timestamp: post.timestamp, engagement: engagementOf(post), lift: engagementOf(post) / stats.avgEngagement })))
+    .filter((post) => post.lift >= 1.2)
+    .sort((a, b) => b.lift - a.lift)
+    .slice(0, 5);
+
+  // Mapa: frequência x engajamento de cada perfil.
+  const scatter = analyzed.map(({ profile, stats }) => ({ username: profile.username, isOwn: profile.isOwn, postsPerWeek: stats.postsPerWeek, engagementRate: stats.engagementRate }));
+
+  return { own, competitors, rankings, hashtagMin, formatPerformance, timePerformance, hotPosts, scatter, opportunities: { hashtags, formats, timeRanges } };
 }
 
