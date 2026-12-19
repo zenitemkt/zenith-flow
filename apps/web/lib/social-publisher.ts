@@ -237,7 +237,7 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
         caption,
         media,
         videoUrn: full.externalContainerId,
-        documentTitle: full.title,
+        documentTitle: readExtras(full.extras).linkedin?.documentTitle ?? full.title,
         poll: readExtras(full.extras).linkedin?.poll ?? null,
         budgetMs,
         onVideoUploaded: async (videoUrn) => {
@@ -294,9 +294,20 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       const video = media.length === 1 && media[0]!.isVideo ? media[0]! : null;
       if (!video) throw new Error("O YouTube precisa de exatamente um vídeo.");
       const token = await refreshYouTubeAccessToken(decryptSecret(full.connection!.accessTokenEnc!));
-      result = await publishToYouTube({ token, title: full.title ?? full.contentItem?.title ?? null, caption, videoUrl: video.url, short: full.format === "REEL" });
-      // Capa e playlist depois do envio: se falharem, o vídeo continua no ar e abre um alerta.
       const ytExtras = readExtras(full.extras).youtube;
+      result = await publishToYouTube({
+        token,
+        title: full.title ?? full.contentItem?.title ?? null,
+        caption,
+        videoUrl: video.url,
+        short: full.format === "REEL",
+        privacy: ytExtras?.privacy,
+        synthetic: ytExtras?.synthetic,
+        categoryId: ytExtras?.categoryId,
+        tags: ytExtras?.tags,
+        notify: ytExtras?.notify,
+      });
+      // Capa e playlist depois do envio: se falharem, o vídeo continua no ar e abre um alerta.
       const problems: string[] = [];
       if (coverUrl && full.coverKey) await setYouTubeThumbnail(token, result.externalPostId!, coverUrl).catch((e: unknown) => problems.push(e instanceof Error ? e.message : "Capa falhou."));
       if (ytExtras?.playlistId) await addVideoToPlaylist(token, ytExtras.playlistId, result.externalPostId!).catch((e: unknown) => problems.push(e instanceof Error ? e.message : "Playlist falhou."));

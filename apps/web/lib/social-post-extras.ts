@@ -32,10 +32,20 @@ export const LINKEDIN_POLL_DURATIONS = ["ONE_DAY", "THREE_DAYS", "SEVEN_DAYS", "
 export type LinkedInPollDuration = (typeof LINKEDIN_POLL_DURATIONS)[number];
 export interface LinkedInExtras {
   poll?: { question: string; options: string[]; duration: LinkedInPollDuration };
+  /** Título do carrossel em PDF (vazio: primeira linha da legenda). */
+  documentTitle?: string;
 }
+export const YT_PRIVACY_VALUES = ["public", "unlisted", "private"] as const;
 export interface YouTubeExtras {
   playlistId?: string;
   playlistName?: string;
+  privacy?: (typeof YT_PRIVACY_VALUES)[number];
+  /** Rótulo de conteúdo alterado ou sintético. */
+  synthetic?: boolean;
+  categoryId?: string;
+  tags?: string[];
+  /** Avisar os inscritos (padrão: sim). */
+  notify?: boolean;
 }
 export const TIKTOK_PRIVACY_VALUES = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
 export interface TikTokExtras {
@@ -127,11 +137,32 @@ export function parseExtras(raw: unknown): PostExtras {
       out.linkedin = { poll: { question, options, duration } };
     }
   }
+  const docTitle = str(li?.documentTitle, 100);
+  if (docTitle) out.linkedin = { ...(out.linkedin ?? {}), documentTitle: docTitle };
 
   const yt = body.youtube;
   if (yt) {
     const playlistId = str(yt.playlistId, 64);
-    if (/^[A-Za-z0-9_-]{10,64}$/.test(playlistId)) out.youtube = { playlistId, playlistName: str(yt.playlistName, 150) || undefined };
+    const yto: YouTubeExtras = {};
+    if (/^[A-Za-z0-9_-]{10,64}$/.test(playlistId)) Object.assign(yto, { playlistId, playlistName: str(yt.playlistName, 150) || undefined });
+    if ((YT_PRIVACY_VALUES as readonly string[]).includes(String(yt.privacy))) yto.privacy = yt.privacy as YouTubeExtras["privacy"];
+    if (yt.synthetic === true) yto.synthetic = true;
+    const categoryId = str(yt.categoryId, 4);
+    if (/^\d{1,3}$/.test(categoryId)) yto.categoryId = categoryId;
+    if (Array.isArray(yt.tags)) {
+      // O YouTube aceita até 500 caracteres somando as tags.
+      const tags: string[] = [];
+      let total = 0;
+      for (const t of yt.tags) {
+        const tag = str(t, 100).replace(/[<>]/g, "");
+        if (!tag || total + tag.length > 500) continue;
+        tags.push(tag);
+        total += tag.length + 1;
+      }
+      if (tags.length) yto.tags = tags;
+    }
+    if (yt.notify === false) yto.notify = false;
+    if (Object.keys(yto).length) out.youtube = yto;
   }
   const tt = body.tiktok;
   if (tt) {

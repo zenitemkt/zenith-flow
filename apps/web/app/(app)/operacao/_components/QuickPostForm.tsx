@@ -4,6 +4,7 @@ import { confirmDialog } from "@/lib/dialogs";
 import { TikTokIcon } from "@/components/TikTokIcon";
 import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { captureVideoFrame } from "@/lib/video-frame";
+import { probeVideo, videoIssues, type VideoMeta } from "@/lib/video-rules";
 import { EMPTY_EXTRAS, PublishExtrasFields, extrasPayload, type ExtrasState } from "@/components/PublishExtrasFields";
 import { useEffect, useMemo, useState } from "react";
 import { useSubmitGuard } from "@/lib/useSubmitGuard";
@@ -201,11 +202,96 @@ export function QuickPostForm({
   const [videoDuration, setVideoDuration] = useState(0);
   const [tiktok, setTiktok] = useState<TikTokState>(EMPTY_TIKTOK);
   const [tiktokInfo, setTiktokInfo] = useState<{ maxDurationSec: number } | null>(null);
+  // Checagem do vídeo na hora de anexar (duração e formato x limite de cada rede).
+  const [videoMeta, setVideoMeta] = useState<VideoMeta | null>(null);
+  const videoSource: File | string | null =
+    files.length === 1 && isVideoType(files[0]!.type)
+      ? files[0]!
+      : resuming && resuming.media.length === 1 && isVideoType(resuming.media[0]!.contentType)
+        ? `/api/content-media/${resuming.media[0]!.id}`
+        : null;
+  useEffect(() => {
+    setVideoMeta(null);
+    if (!videoSource) return;
+    let alive = true;
+    void probeVideo(videoSource).then((meta) => {
+      if (!alive || !meta) return;
+      setVideoMeta(meta);
+      setVideoDuration(meta.duration);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [videoSource]);
+  const videoProblems = videoMeta ? videoIssues(videoMeta, { platforms, format, tiktokMaxSec: tiktokInfo?.maxDurationSec ?? null }) : [];
   const [busy, setBusy] = useState<"schedule" | "now" | "queue" | null>(null);
   const guardSubmit = useSubmitGuard();
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ text: string; contentId: string } | null>(null);
+  // ---------- Rascunho automático (fechou sem querer, travou): guarda o que foi digitado ----------
+  // Arquivos não cabem no navegador: ao continuar, a arte precisa ser anexada de novo.
+  const draftKey = `zf:quickpost-draft:${mode}`;
+  const draftData = {
+    clientId, platforms, format, carousel, collabText, firstComment, firstCommentLinkedIn, coverMode, coverSeconds, trial, aiLabel,
+    title, caption, captionMode, groupCaptions, youtubeTitle, googleCallToAction, googleCallToActionUrl, date, time, overrides,
+    repeatMode, repeatDays, repeatWeekdays, repeatUntil, miniChat, extras, tiktok,
+  };
+  type Draft = typeof draftData & { savedAt: number; fileNames: string[] };
+  const meaningful = Boolean(caption.trim() || title.trim() || youtubeTitle.trim() || firstComment.trim() || Object.values(groupCaptions).some((c) => c?.trim()) || files.length);
+  const [draftOffer, setDraftOffer] = useState<Draft | null>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Draft;
+      if (Date.now() - d.savedAt > 7 * 86_400_000) return localStorage.removeItem(draftKey);
+      setDraftOffer(d);
+    } catch {
+      localStorage.removeItem(draftKey);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const draftJson = JSON.stringify(draftData);
+  const fileNames = files.map((f) => f.name).join("|");
+  useEffect(() => {
+    if (done || !meaningful) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ ...JSON.parse(draftJson), savedAt: Date.now(), fileNames: fileNames ? fileNames.split("|") : [] }));
+      } catch {
+        // Navegador sem espaço ou em modo restrito: segue sem rascunho.
+      }
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftJson, fileNames, done, meaningful]);
+  useEffect(() => {
+    if (done) localStorage.removeItem(draftKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
+  function restoreDraft(d: Draft) {
+    setClientId(d.clientId); setPlatforms(d.platforms); setFormat(d.format); setCarousel(d.carousel);
+    setCollabText(d.collabText); setFirstComment(d.firstComment); setFirstCommentLinkedIn(d.firstCommentLinkedIn);
+    setCoverMode(d.coverMode === "image" ? "auto" : d.coverMode); setCoverSeconds(d.coverSeconds); setTrial(d.trial); setAiLabel(d.aiLabel);
+    setTitle(d.title); setCaption(d.caption); setCaptionMode(d.captionMode); setGroupCaptions(d.groupCaptions); setYoutubeTitle(d.youtubeTitle);
+    setGoogleCallToAction(d.googleCallToAction); setGoogleCallToActionUrl(d.googleCallToActionUrl);
+    if (d.date >= todaySP()) { setDate(d.date); setTime(d.time); setOverrides(d.overrides); }
+    setRepeatMode(d.repeatMode); setRepeatDays(d.repeatDays); setRepeatWeekdays(d.repeatWeekdays); setRepeatUntil(d.repeatUntil);
+    setMiniChat(d.miniChat); setExtras({ ...EMPTY_EXTRAS, ...d.extras }); setTiktok({ ...EMPTY_TIKTOK, ...d.tiktok });
+    setDraftOffer(null);
+    setDraftNote(
+      d.fileNames.length
+        ? `Texto e configurações recuperados. Anexe a arte de novo: ${d.fileNames.join(", ")}.${d.coverMode === "image" ? " A capa enviada como imagem também." : ""}`
+        : "Texto e configurações recuperados.",
+    );
+  }
+  function discardDraft() {
+    localStorage.removeItem(draftKey);
+    setDraftOffer(null);
+  }
+
 
   const client = clients.find((c) => c.id === clientId);
   const accountsFor = (list: SocialPlatform[]) =>
@@ -368,6 +454,8 @@ export function QuickPostForm({
     if (format === "FEED" && !carousel && mediaCountNow > 1) return setError("Post leva um arquivo só. Para vários, escolha Carrossel.");
     const mediaError = quickPostMediaError({ platforms, format, files: resuming ? resuming.media.map((m) => ({ type: m.contentType })) : files });
     if (mediaError) return setError(mediaError);
+    const blocking = videoProblems.find((i) => i.level === "error");
+    if (blocking) return setError(blocking.text);
     if (platforms.includes("YOUTUBE") && !youtubeTitle.trim()) return setError("Dê um título para o vídeo do YouTube.");
     if (platforms.includes("TIKTOK")) {
       const ttError = tiktokFormError(tiktok, tiktokInfo, videoDuration || null);
@@ -626,6 +714,23 @@ export function QuickPostForm({
   return (
     <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
       <fieldset disabled={busy !== null} className="flex min-w-0 flex-col gap-4 border-0 p-0">
+        {draftOffer && !meaningful && (
+          <div className="flex flex-col gap-2 rounded-xl border border-[#FEDF89] bg-[#FFFAEB] p-3 text-sm text-[#7A2E0E] sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              Você tem uma publicação não terminada de {new Date(draftOffer.savedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}
+              {clients.find((c) => c.id === draftOffer.clientId) ? ` (${clients.find((c) => c.id === draftOffer.clientId)!.name})` : ""}.
+            </span>
+            <span className="flex shrink-0 gap-2">
+              <button type="button" onClick={() => restoreDraft(draftOffer)} className="h-8 rounded-lg bg-[#FF2B00] px-3 text-xs font-semibold text-white">
+                Continuar de onde parei
+              </button>
+              <button type="button" onClick={discardDraft} className="h-8 rounded-lg border border-[#D0D5DD] bg-white px-3 text-xs font-semibold text-[#344054]">
+                Descartar
+              </button>
+            </span>
+          </div>
+        )}
+        {draftNote && <p className="rounded-lg bg-[#EEF4FF] px-3 py-2 text-xs text-[#2859B8]">{draftNote}</p>}
         <label className={`flex flex-col gap-1.5 ${FIELD_LABEL}`}>
           Cliente
           <select value={clientId} onChange={(e) => selectClient(e.target.value)} className={INPUT}>
@@ -792,6 +897,15 @@ export function QuickPostForm({
             </>
           )}
         </div>
+        {videoProblems.length > 0 && (
+          <ul className="flex flex-col gap-1.5" aria-live="polite">
+            {videoProblems.map((i) => (
+              <li key={i.text} className={`rounded-lg px-3 py-2 text-xs font-medium ${i.level === "error" ? "bg-[#FEF3F2] text-[#B42318]" : "bg-[#FFFAEB] text-[#B54708]"}`}>
+                {i.text}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <label className={`flex flex-col gap-1.5 ${FIELD_LABEL}`}>
           Título no cartão (opcional)

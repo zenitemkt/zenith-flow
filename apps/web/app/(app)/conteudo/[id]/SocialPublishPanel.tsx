@@ -43,6 +43,7 @@ import { ChannelSection, platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
 import { AiCaptionWriter } from "@/components/AiCaptionWriter";
 import { captureVideoFrame } from "@/lib/video-frame";
+import { probeVideo, videoIssues, type VideoMeta } from "@/lib/video-rules";
 import type { CaptionGroup } from "@/lib/caption-ai";
 import { EMPTY_TIKTOK, TikTokPostFields, tiktokFormError, tiktokPayload, type TikTokState } from "@/components/TikTokPostFields";
 
@@ -292,6 +293,19 @@ export function SocialPublishPanel({
     return t ? { ...EMPTY_TIKTOK, ...t, privacy: (t.privacy ?? "") as TikTokState["privacy"], disclose: !!(t.brandOrganic || t.brandContent), title: t.title ?? "", coverSeconds: t.coverMs != null ? String(t.coverMs / 1000) : "" } : EMPTY_TIKTOK;
   });
   const [tiktokInfo, setTiktokInfo] = useState<{ maxDurationSec: number } | null>(null);
+  const [videoMeta, setVideoMeta] = useState<VideoMeta | null>(null);
+  const videoUrl = media.length === 1 && media[0]!.isVideo ? media[0]!.url : null;
+  useEffect(() => {
+    setVideoMeta(null);
+    if (!videoUrl) return;
+    let alive = true;
+    void probeVideo(videoUrl).then((meta) => alive && setVideoMeta(meta));
+    return () => {
+      alive = false;
+    };
+  }, [videoUrl]);
+  const videoProblems = videoMeta ? videoIssues(videoMeta, { platforms, format, tiktokMaxSec: tiktokInfo?.maxDurationSec ?? null }) : [];
+  const videoBlock = videoProblems.find((i) => i.level === "error")?.text ?? null;
   const tiktokError = () => (platforms.includes("TIKTOK") ? tiktokFormError(tiktok, tiktokInfo, null) : null);
   const allExtras = () => ({ ...extrasPayload(extras, { platforms, format, ...extraOptions }), ...(platforms.includes("TIKTOK") ? { tiktok: tiktokPayload(tiktok) } : {}) });
   const [extraOptions, setExtraOptions] = useState<{ locations: { id: string; name: string }[]; playlists: { id: string; title: string }[] }>({ locations: [], playlists: [] });
@@ -369,6 +383,10 @@ export function SocialPublishPanel({
     }
     if (tiktokError()) {
       setMessage({ kind: "error", text: tiktokError()! });
+      return false;
+    }
+    if (videoBlock) {
+      setMessage({ kind: "error", text: videoBlock });
       return false;
     }
     const targets = scheduled.filter((p) => platforms.includes(p.platform));
@@ -529,6 +547,7 @@ export function SocialPublishPanel({
     if (busy) return;
     setMessage(null);
     if (tiktokError()) return setMessage({ kind: "error", text: tiktokError()! });
+    if (videoBlock) return setMessage({ kind: "error", text: videoBlock });
     const instants = queue ?? (Object.fromEntries(
       platforms.map((p) => [p, new Date(`${date}T${timeOf(p)}:00-03:00`)]),
     ) as Record<string, Date>);
@@ -865,6 +884,16 @@ export function SocialPublishPanel({
           A última versão não tem arquivos da arte. Para publicar no Instagram,
           envie os arquivos em &quot;+ Nova versão&quot;.
         </p>
+      )}
+
+      {videoProblems.length > 0 && (
+        <ul className="flex flex-col gap-1.5" aria-live="polite">
+          {videoProblems.map((i) => (
+            <li key={i.text} className={`rounded-lg px-3 py-2 text-xs font-medium ${i.level === "error" ? "bg-[#FEF3F2] text-[#B42318]" : "bg-[#FFFAEB] text-[#B54708]"}`}>
+              {i.text}
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="flex flex-wrap gap-2">

@@ -20,6 +20,12 @@ export interface ExtrasState {
   pollOptions: string[];
   pollDuration: "ONE_DAY" | "THREE_DAYS" | "SEVEN_DAYS" | "FOURTEEN_DAYS";
   ytPlaylistId: string;
+  ytPrivacy: "public" | "unlisted" | "private";
+  ytSynthetic: boolean;
+  ytCategory: string;
+  ytTags: string;
+  ytNotify: boolean;
+  liDocTitle: string;
 }
 
 export const EMPTY_EXTRAS: ExtrasState = {
@@ -38,7 +44,31 @@ export const EMPTY_EXTRAS: ExtrasState = {
   pollOptions: ["", ""],
   pollDuration: "SEVEN_DAYS",
   ytPlaylistId: "",
+  ytPrivacy: "public",
+  ytSynthetic: false,
+  ytCategory: "22",
+  ytTags: "",
+  ytNotify: true,
+  liDocTitle: "",
 };
+
+/** Categorias do YouTube que o canal pode escolher no Brasil. */
+export const YT_CATEGORIES: [string, string][] = [
+  ["22", "Pessoas e blogs"],
+  ["27", "Educação"],
+  ["28", "Ciência e tecnologia"],
+  ["26", "Guias e estilo"],
+  ["24", "Entretenimento"],
+  ["25", "Notícias e política"],
+  ["23", "Comédia"],
+  ["17", "Esportes"],
+  ["10", "Música"],
+  ["1", "Filmes e animação"],
+  ["2", "Autos e veículos"],
+  ["15", "Animais"],
+  ["19", "Viagens e eventos"],
+  ["20", "Jogos"],
+];
 
 type Loc = { id: string; name: string };
 type Playlist = { id: string; title: string };
@@ -69,6 +99,12 @@ export function extrasToState(raw: unknown): ExtrasState {
     pollOptions: poll?.options?.length ? [...poll.options, "", ""].slice(0, Math.max(2, poll.options.length)) : ["", ""],
     pollDuration: poll?.duration ?? "SEVEN_DAYS",
     ytPlaylistId: typeof e.youtube?.playlistId === "string" ? (e.youtube.playlistId as string) : "",
+    ytPrivacy: e.youtube?.privacy === "unlisted" || e.youtube?.privacy === "private" ? e.youtube.privacy : "public",
+    ytSynthetic: e.youtube?.synthetic === true,
+    ytCategory: typeof e.youtube?.categoryId === "string" ? (e.youtube.categoryId as string) : "22",
+    ytTags: Array.isArray(e.youtube?.tags) ? (e.youtube.tags as string[]).join(", ") : "",
+    ytNotify: e.youtube?.notify !== false,
+    liDocTitle: typeof e.linkedin?.documentTitle === "string" ? (e.linkedin.documentTitle as string) : "",
   };
 }
 
@@ -81,8 +117,22 @@ export function extrasPayload(s: ExtrasState, ctx: { platforms: SocialPlatform[]
   if (ctx.platforms.includes("GOOGLE_BUSINESS") && s.googleType !== "STANDARD") {
     out.google = { type: s.googleType, title: s.googleTitle, startAt: fromLocal(s.googleStart), endAt: fromLocal(s.googleEnd), couponCode: s.googleCoupon, redeemUrl: s.googleRedeemUrl, terms: s.googleTerms };
   }
-  if (ctx.platforms.includes("LINKEDIN") && s.pollOn) out.linkedin = { poll: { question: s.pollQuestion, options: s.pollOptions, duration: s.pollDuration } };
-  if (ctx.platforms.includes("YOUTUBE") && s.ytPlaylistId) out.youtube = { playlistId: s.ytPlaylistId, playlistName: ctx.playlists.find((p) => p.id === s.ytPlaylistId)?.title };
+  if (ctx.platforms.includes("LINKEDIN") && (s.pollOn || s.liDocTitle.trim())) {
+    out.linkedin = {
+      ...(s.pollOn ? { poll: { question: s.pollQuestion, options: s.pollOptions, duration: s.pollDuration } } : {}),
+      ...(s.liDocTitle.trim() ? { documentTitle: s.liDocTitle.trim() } : {}),
+    };
+  }
+  if (ctx.platforms.includes("YOUTUBE")) {
+    out.youtube = {
+      ...(s.ytPlaylistId ? { playlistId: s.ytPlaylistId, playlistName: ctx.playlists.find((p) => p.id === s.ytPlaylistId)?.title } : {}),
+      privacy: s.ytPrivacy,
+      synthetic: s.ytSynthetic,
+      categoryId: s.ytCategory,
+      tags: s.ytTags.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean),
+      notify: s.ytNotify,
+    };
+  }
   return out;
 }
 
@@ -100,6 +150,7 @@ export function PublishExtrasFields({
   platforms,
   format,
   mediaCount,
+  mediaHasVideo = false,
   firstImageUrl,
   value,
   onChange,
@@ -110,6 +161,8 @@ export function PublishExtrasFields({
   platforms: SocialPlatform[];
   format: SocialPostFormat;
   mediaCount: number;
+  /** Algum arquivo é vídeo (o carrossel em PDF do LinkedIn é só de imagens). */
+  mediaHasVideo?: boolean;
   /** Primeira imagem (para marcar a posição das pessoas). */
   firstImageUrl: string | null;
   value: ExtrasState;
@@ -338,6 +391,18 @@ export function PublishExtrasFields({
         </div>
       )}
 
+      {linkedin && mediaCount > 1 && !mediaHasVideo && (
+        <div className={BOX}>
+          <label className={LBL}>
+            <span className="flex justify-between text-sm font-semibold text-[#101828]">
+              LinkedIn: título do carrossel (PDF)
+              <span className="text-xs font-normal text-[#98A2B3]">{value.liDocTitle.length}/100</span>
+            </span>
+            <input value={value.liDocTitle} onChange={(e) => set({ liDocTitle: e.target.value.slice(0, 100) })} placeholder="Se ficar vazio, usa a primeira linha da legenda" className={IN} />
+          </label>
+        </div>
+      )}
+
       {linkedin && (
         <div className={BOX}>
           <label className="flex items-center gap-2 text-sm font-semibold text-[#101828]">
@@ -399,6 +464,51 @@ export function PublishExtrasFields({
             </select>
             <span className="font-normal">
               {playlistsError ? `Não consegui ler as playlists: ${playlistsError}` : null}
+            </span>
+          </label>
+        </div>
+      )}
+
+      {youtube && (
+        <div className={`${BOX} flex flex-col gap-3`}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={LBL}>
+              <span className="text-sm font-semibold text-[#101828]">YouTube: visibilidade</span>
+              <select value={value.ytPrivacy} onChange={(e) => set({ ytPrivacy: e.target.value as ExtrasState["ytPrivacy"] })} className={IN}>
+                <option value="public">Público</option>
+                <option value="unlisted">Não listado (só quem tem o link)</option>
+                <option value="private">Privado</option>
+              </select>
+            </label>
+            <label className={LBL}>
+              <span className="text-sm font-semibold text-[#101828]">Categoria</span>
+              <select value={value.ytCategory} onChange={(e) => set({ ytCategory: e.target.value })} className={IN}>
+                {YT_CATEGORIES.map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className={LBL}>
+            <span className="flex justify-between text-sm font-semibold text-[#101828]">
+              Tags (opcional)
+              <span className="text-xs font-normal text-[#98A2B3]">{value.ytTags.length}/500</span>
+            </span>
+            <input value={value.ytTags} onChange={(e) => set({ ytTags: e.target.value.slice(0, 500) })} placeholder="marketing digital, google ads, tráfego pago" className={IN} />
+            <span className="font-normal">Separe por vírgula. Ajudam a busca do YouTube a entender o tema.</span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-[#344054]">
+            <input type="checkbox" checked={value.ytNotify} onChange={(e) => set({ ytNotify: e.target.checked })} className="mt-1" />
+            <span>
+              <span className="block font-medium text-[#101828]">Avisar os inscritos</span>
+              <span className="block text-xs text-[#667085]">Manda notificação e mostra no feed de inscrições.</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-[#344054]">
+            <input type="checkbox" checked={value.ytSynthetic} onChange={(e) => set({ ytSynthetic: e.target.checked })} className="mt-1" />
+            <span>
+              <span className="block font-medium text-[#101828]">Adicionar rótulo de IA</span>
+              <span className="block text-xs text-[#667085]">Conteúdo alterado ou sintético: obrigatório no YouTube quando o vídeo parece real e foi criado ou alterado com IA.</span>
             </span>
           </label>
         </div>

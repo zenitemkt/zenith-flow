@@ -92,14 +92,25 @@ export function youtubeMetadata(input: { title: string | null; caption: string; 
 }
 
 /** Envio resumível: cria a sessão com os metadados e manda o arquivo em streaming direto da origem. */
-export async function publishToYouTube(input: { token: string; title: string | null; caption: string; videoUrl: string; short: boolean }) {
+export async function publishToYouTube(input: {
+  token: string;
+  title: string | null;
+  caption: string;
+  videoUrl: string;
+  short: boolean;
+  privacy?: "public" | "unlisted" | "private";
+  synthetic?: boolean;
+  categoryId?: string;
+  tags?: string[];
+  notify?: boolean;
+}) {
   const { title, description } = youtubeMetadata(input);
   const source = await fetch(input.videoUrl);
   if (!source.ok || !source.body) throw new Error("Não foi possível baixar o vídeo para enviar ao YouTube.");
   const length = source.headers.get("content-length");
   const contentType = source.headers.get("content-type") ?? "video/mp4";
 
-  const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+  const init = await fetch(`https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=${input.notify === false ? "false" : "true"}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${input.token}`,
@@ -107,7 +118,10 @@ export async function publishToYouTube(input: { token: string; title: string | n
       "X-Upload-Content-Type": contentType,
       ...(length ? { "X-Upload-Content-Length": length } : {}),
     },
-    body: JSON.stringify({ snippet: { title, description, categoryId: "22" }, status: { privacyStatus: "public", selfDeclaredMadeForKids: false } }),
+    body: JSON.stringify({
+      snippet: { title, description, categoryId: input.categoryId || "22", ...(input.tags?.length ? { tags: input.tags } : {}) },
+      status: { privacyStatus: input.privacy ?? "public", selfDeclaredMadeForKids: false, containsSyntheticMedia: !!input.synthetic },
+    }),
   });
   if (!init.ok) throw await errorFrom(init);
   const uploadUrl = init.headers.get("location");
