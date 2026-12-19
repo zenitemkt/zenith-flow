@@ -1,5 +1,6 @@
 import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 import { TikTokIcon } from "@/components/TikTokIcon";
+import { PerformanceSummary } from "./PerformanceSummary";
 import { PLATFORM_LABEL, variation, type ChannelPerformance, type MetricDef, type PerformanceData, type PerformancePlatform } from "@/lib/channel-metrics";
 
 /**
@@ -132,32 +133,9 @@ export function ChannelPerformanceView({ data, theme = "light" }: { data: Perfor
     return <div className={t.panel}><p className={`text-sm ${t.muted}`}>Nenhum canal conectado ainda. Quando Instagram, Facebook, Google Meu Negócio, YouTube ou LinkedIn forem conectados, os números aparecem aqui.</p></div>;
   }
 
-  const sum = (values: (number | null | undefined)[]) => {
-    const v = values.filter((n): n is number => typeof n === "number");
-    return v.length ? v.reduce((a, b) => a + b, 0) : null;
-  };
-  // A comparação só usa os canais que têm número nos dois meses, para não comparar conjuntos diferentes.
-  const line = (label: string, key: string) => {
-    const both = data.channels.filter((c) => c.current.values[key] != null && c.prevSame[key] != null);
-    return { label, now: sum(data.channels.map((c) => c.current.values[key])), base: sum(both.map((c) => c.current.values[key])), prev: sum(both.map((c) => c.prevSame[key])), estimated: both.some((c) => c.prevEstimated[key]), partial: both.length > 0 && both.length < data.channels.filter((c) => c.current.values[key] != null).length };
-  };
-  const summary = [line("Público total", "followers"), line("Alcance no mês", "reach"), line("Interações no mês", "interactions")];
-
   return (
     <div className="flex flex-col gap-5">
-      <section className={t.panel}>
-        <h3 className={`mb-3 text-sm font-semibold ${t.title}`}>Resumo de {data.monthLabel}, todos os canais</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {summary.map((s) => (
-            <div key={s.label} className={t.tile}>
-              <p className={`text-xs font-medium ${t.muted}`}>{s.label}</p>
-              <p className={`text-2xl font-semibold ${t.title}`}>{fmt(s.now)}</p>
-              <Delta now={s.base} base={s.prev} label={`vs mesmo período de ${data.channels[0]?.prevLabel ?? "mês anterior"}`} t={t} estimated={s.estimated} />
-              {s.partial ? <p className={`text-[10px] ${t.muted}`}>Comparação só dos canais com dados nos dois meses.</p> : null}
-            </div>
-          ))}
-        </div>
-      </section>
+      <PerformanceSummary channels={data.channels} t={t} />
 
       {data.channels.map((c) => <ChannelCard key={c.platform} channel={c} t={t} />)}
 
@@ -209,7 +187,7 @@ function FormatsSection({ data, t }: { data: PerformanceData; t: Theme }) {
             {data.formats.map((f) => {
               const Icon = ICON[f.platform];
               return (
-                <tr key={`${f.platform}-${f.format}`} className="border-t border-current/10">
+                <tr key={`${f.platform}-${f.format}`} className="border-t border-[#98A2B3]/20">
                   <td className="py-1.5 pr-3"><span className="flex items-center gap-1.5"><Icon size={12} className={ICON_COLOR[f.platform]} />{PLATFORM_LABEL[f.platform]} · {f.format}</span></td>
                   <td className="py-1.5 pr-3">{f.posts}</td>
                   <td className="py-1.5 pr-3">{fmt(f.reach)}</td>
@@ -296,7 +274,7 @@ function KeywordsSection({ data, t }: { data: PerformanceData; t: Theme }) {
           const before = k.prev?.[i.keyword];
           const v = !i.threshold && before ? variation(i.value, before) : null;
           return (
-            <div key={i.keyword} className={`flex items-center justify-between border-b border-current/10 py-1 text-xs ${t.text}`}>
+            <div key={i.keyword} className={`flex items-center justify-between border-b border-[#98A2B3]/20 py-1 text-xs ${t.text}`}>
               <span className="truncate pr-2">{i.keyword}</span>
               <span className="shrink-0">
                 {i.threshold ? `menos de ${fmt(i.value)}` : fmt(i.value)}
