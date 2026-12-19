@@ -191,13 +191,18 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
     competitorRate: mean(compByRange.get(range.label)?.rates ?? []),
   })).filter((item) => item.ownPosts + item.competitorPosts > 0);
 
-  // Posts em alta: últimos 7 dias, acima da média do próprio perfil.
+  // Posts em alta: últimos 7 dias, acima da média dos últimos 30 dias do próprio perfil.
+  // Base fixa de 30 dias (o menor período do filtro): o resultado não muda com o período escolhido.
   const weekAgo = Date.now() - 7 * 86_400_000;
+  const monthAgo = Date.now() - 30 * 86_400_000;
   const hotPosts = analyzed
     .filter(({ profile }) => !profile.isOwn)
-    .flatMap(({ profile, stats }) => profile.posts
-      .filter((post) => post.timestamp.getTime() >= weekAgo && post.likeCount !== null && stats.avgEngagement > 0)
-      .map((post) => ({ username: profile.username, id: post.id, permalink: post.permalink, thumbnailUrl: post.thumbnailUrl, caption: post.caption, format: formatOf(post), timestamp: post.timestamp, engagement: engagementOf(post), lift: engagementOf(post) / stats.avgEngagement })))
+    .flatMap(({ profile }) => {
+      const baseline = mean(profile.posts.filter((post) => post.timestamp.getTime() >= monthAgo && post.likeCount !== null).map(engagementOf)) ?? 0;
+      return profile.posts
+        .filter((post) => post.timestamp.getTime() >= weekAgo && post.likeCount !== null && baseline > 0)
+        .map((post) => ({ username: profile.username, id: post.id, permalink: post.permalink, thumbnailUrl: post.thumbnailUrl, caption: post.caption, format: formatOf(post), timestamp: post.timestamp, engagement: engagementOf(post), lift: engagementOf(post) / baseline }));
+    })
     .filter((post) => post.lift >= 1.2)
     .sort((a, b) => b.lift - a.lift)
     .slice(0, 5);

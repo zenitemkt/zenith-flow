@@ -297,7 +297,7 @@ function HotPosts({ posts }: { posts: ComparisonData["hotPosts"] }) {
   return (
     <div className="border-t border-[#EAECF0] pt-4">
       <h3 className="text-sm font-semibold text-[#101828]">Em alta nos concorrentes (últimos 7 dias)</h3>
-      <p className="mb-3 text-xs text-[#667085]">Posts que renderam acima da média do próprio perfil. Bons candidatos para adaptar.</p>
+      <p className="mb-3 text-xs text-[#667085]">Posts que renderam acima da média dos últimos 30 dias do próprio perfil (não muda com o período escolhido). Bons candidatos para adaptar.</p>
       {posts.length === 0 ? (
         <p className="rounded-lg bg-[#F9FAFB] px-3 py-4 text-sm text-[#667085]">Nenhum post dos concorrentes ficou acima da média nesta semana.</p>
       ) : (
