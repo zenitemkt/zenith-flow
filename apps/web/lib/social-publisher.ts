@@ -276,6 +276,11 @@ async function runPublish(post: SocialPost, budgetMs: number): Promise<"publishe
       const deadline = Date.now() + Math.max(5_000, budgetMs - 20_000);
       for (;;) {
         const st = await fetchTikTokPublishStatus(token, publishId);
+        if (st.status === "SEND_TO_USER_INBOX") {
+          // Rascunho entregue: termina no app do TikTok, sem link até a pessoa publicar lá.
+          result = { externalPostId: publishId, permalink: null };
+          break;
+        }
         if (st.status === "PUBLISH_COMPLETE") {
           const postId = st.publicaly_available_post_id?.[0] != null ? String(st.publicaly_available_post_id[0]) : null;
           result = { externalPostId: postId ?? publishId, permalink: tiktokPermalink(connection.username, postId) };

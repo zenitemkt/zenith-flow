@@ -46,6 +46,16 @@ export interface TikTokExtras {
   allowStitch: boolean;
   brandOrganic: boolean;
   brandContent: boolean;
+  /** Rótulo oficial de conteúdo gerado por IA (só vídeo). */
+  aigc?: boolean;
+  /** Capa do vídeo: momento em ms (null = o TikTok escolhe). */
+  coverMs?: number | null;
+  /** Fotos: título (até 90), qual foto é a capa e música automática. */
+  title?: string;
+  photoCoverIndex?: number;
+  autoMusic?: boolean;
+  /** Rascunho: vai para as notificações do app do TikTok, a pessoa termina e publica lá. */
+  draft?: boolean;
 }
 export interface PostExtras {
   tiktok?: TikTokExtras;
@@ -136,6 +146,12 @@ export function parseExtras(raw: unknown): PostExtras {
       allowStitch: tt.allowStitch === true,
       brandOrganic: tt.brandOrganic === true,
       brandContent,
+      aigc: tt.aigc === true,
+      coverMs: Number.isFinite(Number(tt.coverMs)) && tt.coverMs !== null && tt.coverMs !== "" ? Math.max(0, Math.round(Number(tt.coverMs))) : null,
+      title: str(tt.title, 90) || undefined,
+      photoCoverIndex: Number.isInteger(tt.photoCoverIndex) ? Math.min(34, Math.max(0, Number(tt.photoCoverIndex))) : 0,
+      autoMusic: tt.autoMusic !== false,
+      draft: tt.draft === true,
     };
   }
   return out;

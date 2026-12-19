@@ -196,6 +196,12 @@ export type TikTokPostSettings = {
   brandOrganic: boolean;
   /** Divulgação comercial: "Conteúdo de marca" (parceria paga com terceiro). Não pode ser privado. */
   brandContent: boolean;
+  aigc?: boolean;
+  coverMs?: number | null;
+  title?: string;
+  photoCoverIndex?: number;
+  autoMusic?: boolean;
+  draft?: boolean;
 };
 
 const MB = 1024 * 1024;
@@ -226,7 +232,12 @@ export async function uploadTikTokVideo(input: { token: string; videoUrl: string
   const bytes = new Uint8Array(await source.arrayBuffer());
   const { chunkSize, count, ranges } = tiktokChunks(bytes.length);
   const s = input.settings;
-  const init = await tiktokApi<{ publish_id: string; upload_url: string }>(input.token, "/post/publish/video/init/", {
+  const cover = s.coverMs ?? input.coverOffsetMs;
+  const sourceInfo = { source: "FILE_UPLOAD", video_size: bytes.length, chunk_size: chunkSize, total_chunk_count: count };
+  // Rascunho: o vídeo cai nas notificações do app, onde a pessoa escolhe som, efeitos e publica.
+  const init = s.draft
+    ? await tiktokApi<{ publish_id: string; upload_url: string }>(input.token, "/post/publish/inbox/video/init/", { method: "POST", body: { source_info: sourceInfo } })
+    : await tiktokApi<{ publish_id: string; upload_url: string }>(input.token, "/post/publish/video/init/", {
     method: "POST",
     body: {
       post_info: {
@@ -235,11 +246,12 @@ export async function uploadTikTokVideo(input: { token: string; videoUrl: string
         disable_comment: !s.allowComment,
         disable_duet: !s.allowDuet,
         disable_stitch: !s.allowStitch,
-        ...(input.coverOffsetMs != null ? { video_cover_timestamp_ms: input.coverOffsetMs } : {}),
+        ...(cover != null ? { video_cover_timestamp_ms: cover } : {}),
         brand_organic_toggle: s.brandOrganic,
         brand_content_toggle: s.brandContent,
+        is_aigc: !!s.aigc,
       },
-      source_info: { source: "FILE_UPLOAD", video_size: bytes.length, chunk_size: chunkSize, total_chunk_count: count },
+      source_info: sourceInfo,
     },
   });
   for (const [first, last] of ranges) {
@@ -287,16 +299,23 @@ export async function publishTikTokPhotos(input: { token: string; imageUrls: str
   const init = await tiktokApi<{ publish_id: string }>(input.token, "/post/publish/content/init/", {
     method: "POST",
     body: {
-      post_info: {
-        description: input.caption.slice(0, 4000),
-        privacy_level: s.privacy,
-        disable_comment: !s.allowComment,
-        auto_add_music: true,
-        brand_organic_toggle: s.brandOrganic,
-        brand_content_toggle: s.brandContent,
+      post_info: s.draft
+        ? { ...(s.title ? { title: s.title } : {}), description: input.caption.slice(0, 4000) }
+        : {
+            ...(s.title ? { title: s.title } : {}),
+            description: input.caption.slice(0, 4000),
+            privacy_level: s.privacy,
+            disable_comment: !s.allowComment,
+            auto_add_music: s.autoMusic !== false,
+            brand_organic_toggle: s.brandOrganic,
+            brand_content_toggle: s.brandContent,
+          },
+      source_info: {
+        source: "PULL_FROM_URL",
+        photo_cover_index: Math.min(input.imageUrls.length - 1, Math.max(0, s.photoCoverIndex ?? 0)),
+        photo_images: input.imageUrls.map((url, i) => tiktokMediaProxyUrl(url, i)),
       },
-      source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: input.imageUrls.map((url, i) => tiktokMediaProxyUrl(url, i)) },
-      post_mode: "DIRECT_POST",
+      post_mode: s.draft ? "MEDIA_UPLOAD" : "DIRECT_POST",
       media_type: "PHOTO",
     },
   });

@@ -11,9 +11,19 @@ export interface TikTokState {
   disclose: boolean;
   brandOrganic: boolean;
   brandContent: boolean;
+  /** Rótulo de conteúdo gerado por IA (vídeo). */
+  aigc: boolean;
+  /** Capa do vídeo: segundo escolhido ("" = o TikTok escolhe). */
+  coverSeconds: string;
+  /** Fotos: título, foto de capa (índice) e música automática. */
+  title: string;
+  photoCoverIndex: number;
+  autoMusic: boolean;
+  /** Enviar como rascunho para o app do TikTok. */
+  draft: boolean;
 }
 // Padrão "Todo mundo" por decisão da agência (a diretriz do TikTok pede campo sem padrão).
-export const EMPTY_TIKTOK: TikTokState = { privacy: "PUBLIC_TO_EVERYONE", allowComment: false, allowDuet: false, allowStitch: false, disclose: false, brandOrganic: false, brandContent: false };
+export const EMPTY_TIKTOK: TikTokState = { privacy: "PUBLIC_TO_EVERYONE", allowComment: false, allowDuet: false, allowStitch: false, disclose: false, brandOrganic: false, brandContent: false, aigc: false, coverSeconds: "", title: "", photoCoverIndex: 0, autoMusic: true, draft: false };
 
 type CreatorInfo = {
   nickname: string;
@@ -51,6 +61,12 @@ export function tiktokPayload(s: TikTokState) {
     allowStitch: s.allowStitch,
     brandOrganic: s.disclose && s.brandOrganic,
     brandContent: s.disclose && s.brandContent,
+    aigc: s.aigc,
+    coverMs: s.coverSeconds.trim() && Number.isFinite(Number(s.coverSeconds.replace(",", "."))) ? Math.max(0, Math.round(Number(s.coverSeconds.replace(",", ".")) * 1000)) : null,
+    title: s.title.trim(),
+    photoCoverIndex: s.photoCoverIndex,
+    autoMusic: s.autoMusic,
+    draft: s.draft,
   };
 }
 
@@ -68,7 +84,10 @@ export function TikTokPostFields({
   onInfo,
   videoDurationSec,
   photos = false,
+  photoCount = 0,
 }: {
+  /** Quantas fotos o post tem (para escolher a capa). */
+  photoCount?: number;
   /** Post de fotos: o TikTok não tem dueto nem stitch para foto. */
   photos?: boolean;
   clientId: string | null;
@@ -126,6 +145,79 @@ export function TikTokPostFields({
           {info.username && <span className="text-[#667085]"> (@{info.username})</span>}
         </p>
       </div>
+      <div className={BOX}>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold text-[#101828]">
+          Enviar como rascunho
+          <input type="checkbox" checked={value.draft} onChange={(e) => set({ draft: e.target.checked })} />
+        </label>
+        <p className="mt-1 text-xs text-[#667085]">
+          {value.draft
+            ? "O post não é publicado: chega nas notificações do app do TikTok para você escolher som, efeitos e marcar pessoas, e publicar por lá."
+            : "Ligue para terminar no app do TikTok (som em alta, efeitos, marcações) antes de publicar."}
+        </p>
+      </div>
+
+      {!photos && (
+        <div className={BOX}>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-semibold text-[#101828]">Capa do vídeo</span>
+              <span className="flex items-center gap-2 text-sm text-[#344054]">
+                No segundo
+                <input
+                  value={value.coverSeconds}
+                  onChange={(e) => set({ coverSeconds: e.target.value.replace(/[^0-9.,]/g, "") })}
+                  inputMode="decimal"
+                  placeholder="auto"
+                  className="h-9 w-20 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
+                />
+              </span>
+            </label>
+            <p className="pb-2 text-xs text-[#667085]">{value.draft ? "No rascunho, a capa é escolhida no app do TikTok." : "Vazio: o TikTok escolhe."}</p>
+          </div>
+          <label className={`${CHECK} mt-3`}>
+            <input type="checkbox" checked={value.aigc} onChange={(e) => set({ aigc: e.target.checked })} />
+            Conteúdo gerado por IA (aparece o rótulo do TikTok)
+          </label>
+        </div>
+      )}
+
+      {photos && (
+        <div className={`${BOX} flex flex-col gap-3`}>
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between text-sm font-semibold text-[#101828]">
+              Título do post (opcional)<span className="text-xs font-normal text-[#98A2B3]">{value.title.length}/90</span>
+            </span>
+            <input
+              value={value.title}
+              onChange={(e) => set({ title: e.target.value.slice(0, 90) })}
+              placeholder="Aparece em destaque acima da legenda"
+              className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
+            />
+          </label>
+          {photoCount > 1 && (
+            <label className="flex items-center gap-2 text-sm text-[#344054]">
+              Foto de capa
+              <select
+                value={Math.min(value.photoCoverIndex, photoCount - 1)}
+                onChange={(e) => set({ photoCoverIndex: Number(e.target.value) })}
+                className="h-9 rounded-lg border border-[#D0D5DD] bg-white px-2 text-sm outline-none focus:border-[#FE2C55]"
+              >
+                {Array.from({ length: photoCount }, (_, i) => (
+                  <option key={i} value={i}>Foto {i + 1}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!value.draft && (
+            <label className={CHECK}>
+              <input type="checkbox" checked={value.autoMusic} onChange={(e) => set({ autoMusic: e.target.checked })} />
+              Adicionar música automática do TikTok
+            </label>
+          )}
+        </div>
+      )}
+
       {tooLong && <p className="text-sm text-[#B42318]">Este vídeo passa de {info.maxDurationSec} s, o limite desta conta do TikTok.</p>}
 
       <label className="flex flex-col gap-1.5">

@@ -268,9 +268,9 @@ export function SocialPublishPanel({
     return Object.keys(merged).length ? extrasToState(merged) : EMPTY_EXTRAS;
   });
   const [tiktok, setTiktok] = useState<TikTokState>(() => {
-    const saved = scheduled.find((p) => p.platform === "TIKTOK")?.extras as { tiktok?: Partial<TikTokState> & { privacy?: string } } | null | undefined;
+    const saved = scheduled.find((p) => p.platform === "TIKTOK")?.extras as { tiktok?: Partial<TikTokState> & { privacy?: string; coverMs?: number | null } } | null | undefined;
     const t = saved?.tiktok;
-    return t ? { ...EMPTY_TIKTOK, ...t, privacy: (t.privacy ?? "") as TikTokState["privacy"], disclose: !!(t.brandOrganic || t.brandContent) } : EMPTY_TIKTOK;
+    return t ? { ...EMPTY_TIKTOK, ...t, privacy: (t.privacy ?? "") as TikTokState["privacy"], disclose: !!(t.brandOrganic || t.brandContent), title: t.title ?? "", coverSeconds: t.coverMs != null ? String(t.coverMs / 1000) : "" } : EMPTY_TIKTOK;
   });
   const [tiktokInfo, setTiktokInfo] = useState<{ maxDurationSec: number } | null>(null);
   const tiktokError = () => (platforms.includes("TIKTOK") ? tiktokFormError(tiktok, tiktokInfo, null) : null);
@@ -1113,7 +1113,7 @@ export function SocialPublishPanel({
 
       {platforms.includes("TIKTOK") && (
         <ChannelSection group="TIKTOK">
-          <TikTokPostFields photos={media.length > 0 && media.every((m) => !m.isVideo)} clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
+          <TikTokPostFields photos={media.length > 0 && media.every((m) => !m.isVideo)} photoCount={media.length} clientId={clientId} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={null} />
         </ChannelSection>
       )}
 

@@ -983,7 +983,7 @@ export function QuickPostForm({
 
         {platforms.includes("TIKTOK") && (
           <ChannelSection group="TIKTOK">
-            <TikTokPostFields photos={mediaCount > 0 && !mediaIsVideo} clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
+            <TikTokPostFields photos={mediaCount > 0 && !mediaIsVideo} photoCount={mediaCount} clientId={clientId || null} value={tiktok} onChange={setTiktok} onInfo={setTiktokInfo} videoDurationSec={videoDuration || null} />
           </ChannelSection>
         )}
 
