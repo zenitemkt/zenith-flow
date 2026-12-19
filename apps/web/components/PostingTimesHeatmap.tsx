@@ -15,8 +15,12 @@ type Mode = "score" | "posts" | "online";
  *  - Posts: quantos posts saíram em cada horário;
  *  - Público online: média de seguidores online (Meta), só para o perfil do próprio cliente.
  */
-export function PostingTimesHeatmap({ stats, online }: { stats: PostingTimesStats; online?: number[][] | null }) {
+export function PostingTimesHeatmap({ stats, online: recent, onlineMonths = [] }: { stats: PostingTimesStats; online?: number[][] | null; onlineMonths?: { key: string; label: string; days: number; grid: number[][] }[] }) {
   const [mode, setMode] = useState<Mode>("score");
+  // Público online: últimos 30 dias ou a foto guardada de um mês, para comparar.
+  const [onlineSource, setOnlineSource] = useState("recent");
+  const online = onlineSource === "recent" ? recent ?? onlineMonths[0]?.grid ?? null : onlineMonths.find((m) => m.key === onlineSource)?.grid ?? null;
+  const hasOnline = Boolean(recent) || onlineMonths.length > 0;
   const maxPosts = Math.max(1, ...stats.heatmap.flat());
   const maxEng = Math.max(0, ...stats.engagementHeatmap.flat());
   // Público online: cada dia de 0 a 100 em relação ao pico do próprio dia.
@@ -46,18 +50,18 @@ export function PostingTimesHeatmap({ stats, online }: { stats: PostingTimesStat
   const tabs: { id: Mode; label: string }[] = [
     { id: "score", label: "Nota do horário" },
     { id: "posts", label: "Posts publicados" },
-    ...(online ? [{ id: "online" as const, label: "Público online" }] : []),
+    ...(hasOnline ? [{ id: "online" as const, label: "Público online" }] : []),
   ];
   const legend =
     mode === "score"
       ? "Nota = média de interações (curtidas + comentários) do horário, de 0 a 100 em relação ao melhor horário do perfil. Quadrado cinza: nenhum post nesse horário, então não há nota."
       : mode === "posts"
         ? "Número = quantidade de posts publicados naquele horário."
-        : "Número = seguidores online naquele horário, de 0 a 100 em relação ao pico do próprio dia (média dos últimos 30 dias, Meta). Contorno branco: melhor horário do dia.";
+        : `Número = seguidores online naquele horário, de 0 a 100 em relação ao pico do próprio dia (${onlineSource === "recent" ? "média dos últimos 30 dias" : `média de ${onlineMonths.find((m) => m.key === onlineSource)?.label}`}, Meta). Contorno branco: melhor horário do dia.`;
 
   return (
     <>
-      <div className="mb-2 flex flex-wrap gap-1">
+      <div className="mb-2 flex flex-wrap items-center gap-1">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -69,6 +73,12 @@ export function PostingTimesHeatmap({ stats, online }: { stats: PostingTimesStat
             {t.label}
           </button>
         ))}
+        {mode === "online" && onlineMonths.length > 0 ? (
+          <select aria-label="Período do público online" value={onlineSource} onChange={(e) => setOnlineSource(e.target.value)} className="ml-auto h-7 rounded-md border border-[#E4E7EC] bg-transparent px-2 text-xs text-[#475467]">
+            {recent ? <option value="recent">Últimos 30 dias</option> : null}
+            {onlineMonths.map((m) => <option key={m.key} value={m.key}>{m.label} ({m.days} dias)</option>)}
+          </select>
+        ) : null}
       </div>
       <div className="min-w-[640px]">
         <div className="ml-16 grid gap-px text-[10px] text-[#98A2B3]" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>

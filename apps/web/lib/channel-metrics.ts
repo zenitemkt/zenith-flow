@@ -596,6 +596,7 @@ export async function snapshotConnection(connectionId: string): Promise<{ ok: bo
 
   await saveDays(connection, platform, result.out);
   await saveInsights(connection, platform, "insights" in result ? (result.insights as InsightRow[]) : []);
+  if (platform === "INSTAGRAM") await accumulateOnlineMonths(connection, token).catch((error) => console.error("ig_online_month_failed", connection.id, error));
   for (const post of result.posts) {
     const data = { agencyId: connection.agencyId, clientId: connection.clientId, platform, ...post };
     await prisma.channelPost.upsert({ where: { platform_externalId: { platform, externalId: post.externalId } }, create: data, update: data });
@@ -608,6 +609,52 @@ async function saveInsights(connection: { agencyId: string; clientId: string }, 
     const data = row.data as object;
     await prisma.channelInsight.upsert({ where: { clientId_platform_kind: { clientId: connection.clientId, platform, kind: row.kind } }, create: { agencyId: connection.agencyId, clientId: connection.clientId, platform, kind: row.kind, data }, update: { data } });
   }
+}
+
+type OnlineMonth = { sum: number[][]; count: number[][]; days: string[] };
+
+/**
+ * Foto mensal do público online do Instagram (grade 7 × 24 em Brasília), para comparar meses.
+ * A Meta só guarda 30 dias: cada leitura pega os últimos 29 e soma os dias que ainda não entraram.
+ */
+async function accumulateOnlineMonths(connection: { agencyId: string; clientId: string; externalId: string }, token: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = await graph<{ data?: { values?: { value?: Record<string, number>; end_time?: string }[] }[] }>(`/${connection.externalId}/insights`, token, { metric: "online_followers", period: "lifetime", since: String(now - 29 * 86_400), until: String(now) });
+  const byMonth = new Map<string, { day: string; value: Record<string, number>; dayStart: number }[]>();
+  for (const v of body.data?.[0]?.values ?? []) {
+    if (!v.value || !v.end_time || !Object.keys(v.value).length) continue;
+    const dayStart = new Date(v.end_time).getTime() - 24 * 3600_000;
+    const day = new Date(v.end_time).toISOString().slice(0, 10);
+    const month = brDay(new Date(dayStart + 12 * 3600_000)).slice(0, 7);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), { day, value: v.value, dayStart }]);
+  }
+  for (const [month, entries] of byMonth) {
+    const where = { clientId_platform_kind: { clientId: connection.clientId, platform: "INSTAGRAM" as const, kind: `onlineMonth:${month}` } };
+    const prev = (await prisma.channelInsight.findUnique({ where, select: { data: true } }))?.data as OnlineMonth | undefined;
+    const data: OnlineMonth = prev ?? { sum: Array.from({ length: 7 }, () => Array<number>(24).fill(0)), count: Array.from({ length: 7 }, () => Array<number>(24).fill(0)), days: [] };
+    let changed = false;
+    for (const e of entries) {
+      if (data.days.includes(e.day)) continue;
+      for (const [h, n] of Object.entries(e.value)) {
+        const sp = new Date(e.dayStart + Number(h) * 3600_000 - 3 * 3600_000);
+        data.sum[sp.getUTCDay()]![sp.getUTCHours()]! += n;
+        data.count[sp.getUTCDay()]![sp.getUTCHours()]! += 1;
+      }
+      data.days.push(e.day);
+      changed = true;
+    }
+    if (changed) await prisma.channelInsight.upsert({ where, create: { agencyId: connection.agencyId, clientId: connection.clientId, platform: "INSTAGRAM", kind: `onlineMonth:${month}`, data }, update: { data } });
+  }
+}
+
+/** Grades mensais guardadas do público online (mais recente primeiro). */
+export async function getOnlineMonths(clientId: string): Promise<{ key: string; label: string; days: number; grid: number[][] }[]> {
+  const rows = await prisma.channelInsight.findMany({ where: { clientId, platform: "INSTAGRAM", kind: { startsWith: "onlineMonth:" } }, orderBy: { kind: "desc" }, take: 12 });
+  return rows.map((r) => {
+    const d = r.data as OnlineMonth;
+    const key = r.kind.slice(12);
+    return { key, label: monthLabel(key), days: d.days.length, grid: d.sum.map((row, i) => row.map((v, h) => (d.count[i]![h] ? v / d.count[i]![h]! : 0))) };
+  });
 }
 
 async function saveDays(connection: { agencyId: string; clientId: string }, platform: PerformancePlatform, out: DayValues) {

@@ -1,6 +1,7 @@
 import { Facebook, Instagram, Linkedin, MapPin, Youtube } from "lucide-react";
 import { TikTokIcon } from "@/components/TikTokIcon";
 import { PerformanceSummary } from "./PerformanceSummary";
+import { MetricBars } from "@/components/charts/MetricBars";
 import { PLATFORM_LABEL, variation, type ChannelPerformance, type MetricDef, type PerformanceData, type PerformancePlatform } from "@/lib/channel-metrics";
 
 /**
@@ -66,23 +67,6 @@ function Delta({ now, base, label, t, def, estimated }: { now: number | null | u
   );
 }
 
-function Bars({ points, t, def }: { points: { label: string; value: number | null }[]; t: Theme; def?: MetricDef }) {
-  if (points.length < 2) return <p className={`mt-3 text-[11px] ${t.muted}`}>O gráfico aparece a partir do 2º mês com dados.</p>;
-  const max = Math.max(1, ...points.map((p) => p.value ?? 0));
-  return (
-    <div className="mt-3">
-      <div className="flex h-14 items-end gap-1">
-        {points.map((p, i) => (
-          <div key={p.label} title={`${p.label}: ${def ? fmtMetric(def, p.value) : fmt(p.value)}`} className={`flex-1 rounded-sm ${p.value == null ? t.track : i === points.length - 1 ? t.barNow : t.bar}`} style={{ height: `${p.value == null ? 6 : Math.max(6, (p.value / max) * 100)}%` }} />
-        ))}
-      </div>
-      <div className={`mt-1 flex gap-1 text-[9px] ${t.muted}`}>
-        {points.map((p) => <span key={p.label} className="flex-1 truncate text-center">{p.label.slice(0, 3)}</span>)}
-      </div>
-    </div>
-  );
-}
-
 function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) {
   const Icon = ICON[channel.platform];
   return (
@@ -118,7 +102,7 @@ function ChannelCard({ channel, t }: { channel: ChannelPerformance; t: Theme }) 
                   <p className={`mt-1 text-[11px] ${t.muted}`}>Meta: {fmt(goal)} ({fmt(pct)}%)</p>
                 </div>
               ) : null}
-              <Bars points={channel.months.filter((m) => channel.firstMonth != null && m.key >= channel.firstMonth).map((m) => ({ label: m.label, value: m.values[def.key] ?? null }))} t={t} def={def} />
+              <MetricBars title={`${PLATFORM_LABEL[channel.platform]} · ${def.label}`} unit={def.unit} partialLast={channel.partialDay != null} points={channel.months.filter((m) => channel.firstMonth != null && m.key >= channel.firstMonth).map((m) => ({ label: m.label, value: m.values[def.key] ?? null }))} />
             </div>
           );
         })}

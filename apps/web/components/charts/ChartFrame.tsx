@@ -33,9 +33,18 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-export function ChartFrame({ title, height = 320, children }: { title: string; height?: number; children: (size: ChartSize) => ReactNode }) {
+export function ChartFrame({ title, height = 320, compact = false, children }: { title: string; height?: number; compact?: boolean; children: (size: ChartSize) => ReactNode }) {
   const [boxRef, width] = useWidth<HTMLDivElement>();
   const [open, setOpen] = useState(false);
+  if (compact) {
+    return (
+      <div className="group relative">
+        <button type="button" onClick={() => setOpen(true)} aria-label={`Ampliar ${title}`} title="Ampliar: tela cheia, desenhar, marcar pontos e baixar imagem" className="absolute -top-1 right-0 z-10 rounded p-1 text-[#98A2B3] opacity-60 hover:text-[#FF2B00] hover:opacity-100 group-hover:opacity-100"><Maximize2 size={12} /></button>
+        <div ref={boxRef} className="w-full">{width > 0 ? children({ width, height, expanded: false }) : <div style={{ height }} />}</div>
+        {open ? <Expanded title={title} onClose={() => setOpen(false)}>{children}</Expanded> : null}
+      </div>
+    );
+  }
   return (
     <div className="relative">
       <div className="mb-1 flex justify-end">
