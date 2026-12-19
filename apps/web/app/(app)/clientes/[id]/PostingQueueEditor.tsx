@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import type { SocialPlatform } from "@zenite-mkt/db";
 import { platformColor } from "@/components/ChannelSection";
 import { formatSlot } from "@/lib/posting-queue-format";
@@ -48,9 +49,16 @@ export function PostingQueueEditor({ clientId, platforms, initialQueues, initial
   }
 
   return (
-    <div className="mt-4 border-t border-[#EEF0F3] pt-4">
-      <h3 className="text-sm font-semibold text-[#101828]">Horários da fila</h3>
-      <p className="mb-3 text-xs text-[#667085]">
+    // Fechado por padrão: a fila só é ligada depois de validar os melhores horários do cliente.
+    <details className="group mt-4 border-t border-[#EEF0F3] pt-4">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-[#101828]">
+        <ChevronRight size={16} className="text-[#667085] transition-transform group-open:rotate-90" aria-hidden />
+        Horários da fila
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${saved.length ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#F2F4F7] text-[#667085]"}`}>
+          {saved.length ? `Ativa em ${saved.length} ${saved.length === 1 ? "rede" : "redes"}` : "Desligada"}
+        </span>
+      </summary>
+      <p className="mb-3 mt-2 text-xs text-[#667085]">
         Dias e horas fixos de cada rede (horário de Brasília). Com a fila cadastrada, o formulário de publicação ganha o botão &quot;Adicionar à fila&quot;, que agenda no próximo horário sem post daquela rede.
       </p>
       <div className="flex flex-col gap-3">
@@ -95,6 +103,6 @@ export function PostingQueueEditor({ clientId, platforms, initialQueues, initial
         </button>
         {message && <span className="text-xs text-[#667085]">{message}</span>}
       </div>
-    </div>
+    </details>
   );
 }
