@@ -68,7 +68,9 @@ const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b
 
 export function analyzeCompetitor(posts: AnalyticsPost[], followers: number | null, periodDays: number) {
   const list = [...posts].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-  const meanEng = avg(list.map(engagementOf));
+  // Post com curtidas ocultas viria com 0 curtidas e derrubaria a média: a média usa só os posts com curtidas visíveis.
+  const visible = list.filter((p) => p.likeCount !== null);
+  const meanEng = avg((visible.length ? visible : list).map(engagementOf));
   const rate = (eng: number) => (followers && followers > 0 ? (eng / followers) * 100 : null);
 
   // Formatos

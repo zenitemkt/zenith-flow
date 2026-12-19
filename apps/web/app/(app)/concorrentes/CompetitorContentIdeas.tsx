@@ -68,7 +68,7 @@ export function CompetitorContentIdeas({ clientId, clientName, days }: { clientI
       </div>
 
       {error && <p className="mt-3 rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs font-medium text-[#B42318]">{error}</p>}
-      {ideas.length === 0 && !generating && <div className="mt-4 border-t border-[#EAECF0] pt-4"><p className="text-sm text-[#667085]">A IA analisará os últimos {days} dias. Cadastre o perfil do cliente e mantenha os concorrentes atualizados para obter pautas mais específicas.</p></div>}
+      {ideas.length === 0 && !generating && <div className="mt-4 border-t border-[#EAECF0] pt-4"><p className="text-sm text-[#667085]">Clique em Gerar ideias de conteúdo: a IA lê os posts dos últimos {days} dias do cliente e dos concorrentes diretos e sugere pautas que o cliente ainda não fez.</p></div>}
       {generating && <div className="mt-4 border-t border-[#EAECF0] pt-5"><div className="h-2 overflow-hidden rounded-full bg-[#F2F4F7]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#FF2B00]" /></div><p className="mt-2 text-xs text-[#667085]">Lendo temas, formatos e ganchos vencedores. Isso pode levar até um minuto.</p></div>}
 
       {ideas.length > 0 && <div className="mt-4 divide-y divide-[#EAECF0] border-t border-[#EAECF0]">

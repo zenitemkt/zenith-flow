@@ -22,6 +22,7 @@ export interface RankingResult {
   total: number;
   value: number | null;
   leader: string;
+  leaderValue: number | null;
 }
 
 const TIME_RANGES = [
@@ -72,9 +73,11 @@ export function compareClientWithCompetitors(profiles: ComparisonProfile[], peri
       key: metric.key,
       label: metric.label,
       rank: ownValue === null ? 0 : 1 + values.filter((item) => item.value > ownValue).length,
-      total: analyzed.length,
+      // Só conta quem tem número (perfil sem posts no período não entra na disputa).
+      total: values.length + (ownValue === null ? 1 : 0),
       value: ownValue,
       leader: values[0]?.username ?? own.username,
+      leaderValue: values[0]?.value ?? null,
     };
   });
 

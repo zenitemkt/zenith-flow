@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RankingResult } from "@/lib/competitor-comparison";
 
 interface ChartProfile {
@@ -23,14 +23,17 @@ const METRIC_LABEL: Record<Metric, string> = {
 };
 const METRIC_HINT: Record<Metric, string> = {
   followers: "Variação percentual desde o primeiro registro do período. A legenda mostra o total atual e a variação.",
-  engagement: "Média de (curtidas + comentários) dividida pelos seguidores, por semana. Mostra quem engaja mais, não só quem posta mais.",
-  interactions: "Soma de curtidas + comentários de cada semana. Quem tem a linha mais alta teve mais interação total.",
-  posts: "Quantidade de posts publicados em cada semana. Quem tem a linha mais alta postou mais vezes.",
+  engagement: "Média de (curtidas + comentários) dividida pelos seguidores, por semana. Mostra quem engaja mais, não só quem posta mais. Posts com curtidas ocultas ficam fora da média.",
+  interactions: "Soma de curtidas + comentários de cada semana. Quem tem a linha mais alta teve mais interação total. A semana atual entra quando terminar.",
+  posts: "Quantidade de posts publicados em cada semana. Quem tem a linha mais alta postou mais vezes. A semana atual entra quando terminar.",
 };
 
-/** Segunda-feira (UTC) da semana do post — agrupa sem depender de fuso do navegador. */
+const WEEK = 7 * 86_400_000;
+
+/** Segunda-feira da semana do post, no horário de Brasília (post de domingo 22h fica no domingo). */
 function weekStart(date: Date): number {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const br = new Date(date.getTime() - 3 * 3600_000);
+  const d = new Date(Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate()));
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.getTime();
 }
@@ -40,21 +43,32 @@ function seriesFor(profile: ChartProfile, metric: Metric): { day: Date; value: n
   if (metric === "followers") {
     return profile.snapshots.filter((s): s is { day: Date; followers: number } => s.followers !== null).map((s) => ({ day: s.day, value: s.followers }));
   }
-  const weeks = new Map<number, { count: number; interactions: number }>();
+  // A semana atual só entra quando terminar (senão parece uma queda).
+  const currentWeek = weekStart(new Date());
+  const weeks = new Map<number, { count: number; interactions: number; visible: number; visibleInteractions: number }>();
   for (const post of profile.posts) {
     if (post.timestamp < profile.trackedSince) continue;
     const key = weekStart(post.timestamp);
-    const w = weeks.get(key) ?? { count: 0, interactions: 0 };
+    if (key >= currentWeek) continue;
+    const w = weeks.get(key) ?? { count: 0, interactions: 0, visible: 0, visibleInteractions: 0 };
+    const interactions = (post.likeCount ?? 0) + (post.commentsCount ?? 0);
     w.count += 1;
-    w.interactions += (post.likeCount ?? 0) + (post.commentsCount ?? 0);
+    w.interactions += interactions;
+    if (post.likeCount !== null) { w.visible += 1; w.visibleInteractions += interactions; }
     weeks.set(key, w);
   }
-  return Array.from(weeks.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([key, w]) => ({
-      day: new Date(key),
-      value: metric === "posts" ? w.count : metric === "interactions" ? w.interactions : profile.followers ? (w.interactions / w.count / profile.followers) * 100 : 0,
-    }));
+  if (!weeks.size) return [];
+  // Semana sem post vale 0 (sem isso a linha pulava a semana e escondia a pausa).
+  const first = Math.max(Math.min(...weeks.keys()), weekStart(profile.trackedSince));
+  const out: { day: Date; value: number }[] = [];
+  for (let key = first; key < currentWeek; key += WEEK) {
+    const w = weeks.get(key) ?? { count: 0, interactions: 0, visible: 0, visibleInteractions: 0 };
+    const value = metric === "posts" ? w.count
+      : metric === "interactions" ? w.interactions
+      : profile.followers && w.visible ? (w.visibleInteractions / w.visible / profile.followers) * 100 : 0;
+    out.push({ day: new Date(key), value });
+  }
+  return out;
 }
 
 interface ComparisonData {
@@ -100,12 +114,22 @@ function TrendChart({ metric, profiles }: { metric: Metric; profiles: ChartProfi
   );
   const all = series.flatMap((profile) => profile.points);
   const distinctDates = new Set(all.map((point) => point.day.getTime())).size;
-  if (distinctDates < 2) {
+  const ready = distinctDates >= 2;
+  const box = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(900);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setBoxWidth(Math.max(680, Math.round(entry!.contentRect.width))));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ready]);
+  if (!ready) {
     return <p className="py-8 text-center text-sm text-[#667085]">O gráfico aparecerá depois de pelo menos dois registros {isFollowers ? "diários" : "semanais"}.</p>;
   }
 
-  const width = 900;
-  const height = 280;
+  const width = boxWidth;
+  const height = 300;
   const left = 64;
   const right = 20;
   const top = 18;
@@ -132,8 +156,8 @@ function TrendChart({ metric, profiles }: { metric: Metric; profiles: ChartProfi
 
   return (
     <div>
-      <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={METRIC_LABEL[metric]} className="min-w-[680px]">
+      <div ref={box} className="overflow-x-auto">
+        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={METRIC_LABEL[metric]}>
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} stroke="#EAECF0" strokeWidth="1" />
@@ -187,7 +211,7 @@ export function ClientCompetitorComparison({ comparison, profiles, days }: { com
               <p className="text-2xl font-semibold text-[#101828]">{ranking.rank ? `${ranking.rank}º` : "—"} <span className="text-sm font-normal text-[#667085]">de {ranking.total}</span></p>
               <p className="text-sm font-semibold text-[#FF2B00]">{rankingValue(ranking)}</p>
             </div>
-            {ranking.rank > 1 && <p className="mt-1 text-[11px] text-[#98A2B3]">Líder: @{ranking.leader}</p>}
+            {ranking.rank === 1 ? <p className="mt-1 text-[11px] font-medium text-[#027A48]">O cliente lidera</p> : ranking.rank > 1 ? <p className="mt-1 text-[11px] text-[#98A2B3]">Líder: @{ranking.leader}{ranking.leaderValue != null ? ` (${rankingValue({ ...ranking, value: ranking.leaderValue })})` : ""}</p> : null}
           </div>
         ))}
       </div>
