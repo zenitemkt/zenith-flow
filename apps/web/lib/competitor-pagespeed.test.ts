@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effectiveCompetitorWebsite, fetchPageSpeedScore, normalizeWebsiteUrl } from "./competitor-pagespeed";
+import { effectiveCompetitorWebsite, fetchPageSpeedScore, normalizeWebsiteUrl, vitalsFrom } from "./competitor-pagespeed";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,3 +26,23 @@ describe("PageSpeed dos concorrentes", () => {
     expect(requestUrl.searchParams.get("category")).toBe("performance");
   });
 });
+
+describe("vitalsFrom", () => {
+  it("lê laboratório, usuários reais e as maiores oportunidades", () => {
+    const v = vitalsFrom({
+      lighthouseResult: { audits: {
+        "largest-contentful-paint": { numericValue: 4200 },
+        "cumulative-layout-shift": { numericValue: 0.05 },
+        "total-blocking-time": { numericValue: 300 },
+        "render-blocking-resources": { title: "Elimine recursos que bloqueiam a renderização", score: 0.3, details: { type: "opportunity", overallSavingsMs: 900 } },
+        "uses-webp-images": { title: "Imagens modernas", score: 0.5, details: { type: "opportunity", overallSavingsMs: 1500 } },
+        "tiny": { title: "Pouco ganho", score: 0.5, details: { type: "opportunity", overallSavingsMs: 40 } },
+      } },
+      loadingExperience: { overall_category: "AVERAGE", metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 2800 }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 12 } } },
+    });
+    expect(v.lab).toMatchObject({ lcp: 4200, cls: 0.05, tbt: 300, fcp: null });
+    expect(v.field).toMatchObject({ lcp: 2800, cls: 0.12, inp: null, category: "AVERAGE" });
+    expect(v.opportunities.map((o) => o.savingsMs)).toEqual([1500, 900]);
+  });
+});
+

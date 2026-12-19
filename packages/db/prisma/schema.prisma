@@ -4279,6 +4279,8 @@ model Competitor {
   websiteSeoScore     Int?
   websiteScoreAt      DateTime?
   websiteScoreError   String?
+  /// Indicadores de carregamento do PageSpeed (laboratório, usuários reais e principais oportunidades).
+  websiteVitals       Json?
   /// Checklist de SEO on-page (title, description, H1, robots.txt, sitemap, dados estruturados).
   seoChecks           Json?
   seoCheckedAt        DateTime?

@@ -20,7 +20,36 @@ export function effectiveCompetitorWebsite(competitor: { website: string | null;
   return normalizeWebsiteUrl(competitor.websiteOverride) ?? normalizeWebsiteUrl(competitor.website);
 }
 
-export interface PageSpeedScores { performance: number; seo: number | null }
+/** Indicadores de carregamento (celular). ms, exceto CLS. */
+export interface WebsiteVitals {
+  lab: { lcp: number | null; cls: number | null; tbt: number | null; fcp: number | null; si: number | null };
+  /** Dados de usuários reais (Chrome, últimos 28 dias). Só para sites com tráfego suficiente. */
+  field: { lcp: number | null; cls: number | null; inp: number | null; category: string | null } | null;
+  /** O que mais atrasa o carregamento, segundo o PageSpeed. */
+  opportunities: { title: string; savingsMs: number }[];
+}
+
+export interface PageSpeedScores { performance: number; seo: number | null; vitals: WebsiteVitals }
+
+type Audit = { numericValue?: number; score?: number | null; title?: string; details?: { type?: string; overallSavingsMs?: number } };
+type FieldMetric = { percentile?: number; category?: string };
+
+export function vitalsFrom(body: { lighthouseResult?: { audits?: Record<string, Audit> }; loadingExperience?: { metrics?: Record<string, FieldMetric>; overall_category?: string } } | null): WebsiteVitals {
+  const audits = body?.lighthouseResult?.audits ?? {};
+  const num = (id: string) => (typeof audits[id]?.numericValue === "number" ? audits[id]!.numericValue! : null);
+  const metrics = body?.loadingExperience?.metrics;
+  const fieldValue = (id: string) => (typeof metrics?.[id]?.percentile === "number" ? metrics[id]!.percentile! : null);
+  const fieldCls = fieldValue("CUMULATIVE_LAYOUT_SHIFT_SCORE");
+  const field = metrics && Object.keys(metrics).length
+    ? { lcp: fieldValue("LARGEST_CONTENTFUL_PAINT_MS"), cls: fieldCls === null ? null : fieldCls / 100, inp: fieldValue("INTERACTION_TO_NEXT_PAINT"), category: body?.loadingExperience?.overall_category ?? null }
+    : null;
+  const opportunities = Object.values(audits)
+    .filter((a) => a.details?.type === "opportunity" && (a.details.overallSavingsMs ?? 0) >= 100 && (a.score ?? 1) < 0.9 && a.title)
+    .map((a) => ({ title: a.title!, savingsMs: Math.round(a.details!.overallSavingsMs!) }))
+    .sort((a, b) => b.savingsMs - a.savingsMs)
+    .slice(0, 5);
+  return { lab: { lcp: num("largest-contentful-paint"), cls: num("cumulative-layout-shift"), tbt: num("total-blocking-time"), fcp: num("first-contentful-paint"), si: num("speed-index") }, field, opportunities };
+}
 
 /** Performance e SEO do Lighthouse numa chamada só (mesma cota da PageSpeed API). */
 export async function fetchPageSpeedScores(rawUrl: string): Promise<PageSpeedScores> {
@@ -45,7 +74,7 @@ export async function fetchPageSpeedScores(rawUrl: string): Promise<PageSpeedSco
   if (typeof perf !== "number") throw new Error("O PageSpeed não devolveu uma nota de performance.");
   const seo = body?.lighthouseResult?.categories?.seo?.score;
   const pct = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 100);
-  return { performance: pct(perf), seo: typeof seo === "number" ? pct(seo) : null };
+  return { performance: pct(perf), seo: typeof seo === "number" ? pct(seo) : null, vitals: vitalsFrom(body as Parameters<typeof vitalsFrom>[0]) };
 }
 
 export async function fetchPageSpeedScore(rawUrl: string): Promise<number> {
@@ -62,7 +91,7 @@ export async function syncCompetitorWebsite(competitorId: string) {
   }
   try {
     const scores = await fetchPageSpeedScores(website);
-    await prisma.competitor.update({ where: { id: competitorId }, data: { websiteScore: scores.performance, websiteSeoScore: scores.seo, websiteScoreAt: new Date(), websiteScoreError: null } });
+    await prisma.competitor.update({ where: { id: competitorId }, data: { websiteScore: scores.performance, websiteSeoScore: scores.seo, websiteVitals: scores.vitals as unknown as object, websiteScoreAt: new Date(), websiteScoreError: null } });
     // SEO on-page roda junto: mesmo site, mesmo botão "Medir site".
     await syncCompetitorSeo(competitorId, website).catch((error) => console.error("competitor_seo_sync_failed", competitorId, error));
     return { score: scores.performance };

@@ -16,7 +16,7 @@ import { CompetitorMonthlyReports } from "./CompetitorMonthlyReports";
 import { GoogleReviewsComparison, GoogleReviewsPanel } from "./CompetitorGoogleReviews";
 import { CompetitorWebsiteScores } from "./CompetitorWebsiteScores";
 import { CompetitorWebsiteEditor } from "./CompetitorWebsiteEditor";
-import { GoogleProfileCard, WebsiteSeoCard } from "./CompetitorSeoPanel";
+import { GoogleProfileCard, WebsiteSeoCard, WebsiteVitalsCard } from "./CompetitorSeoPanel";
 import { CompetitorContentIdeas } from "./CompetitorContentIdeas";
 import { CompetitorTabs, type CompetitorTab } from "./CompetitorTabs";
 import { ScoreExplainer } from "./ScoreExplainer";
@@ -539,6 +539,7 @@ export default async function ConcorrentesPage({ searchParams }: { searchParams:
                 <Stat label="SEO (PageSpeed)" value={current.p.websiteSeoScore !== null ? `${current.p.websiteSeoScore}/100` : "Ainda não medido"} />
               </div>
               <PositionLine items={[{ label: "Velocidade", value: (p) => p.websiteScore }, { label: "SEO", value: (p) => p.websiteSeoScore }]} current={current.p} profiles={competitiveProfiles} />
+              <WebsiteVitalsCard vitals={current.p.websiteVitals as never} measuredAt={current.p.websiteScoreAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) ?? null} compare={competitiveProfiles.map((profile) => ({ username: profile.igUsername, isOwn: profile.isOwn, current: profile.id === current.p.id, lcp: (profile.websiteVitals as { lab?: { lcp?: number | null } } | null)?.lab?.lcp ?? null }))} />
               <WebsiteSeoCard website={current.p.websiteOverride ?? current.p.website} seoScore={current.p.websiteSeoScore} seoChecks={current.p.seoChecks as never} seoCheckedAt={current.p.seoCheckedAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) ?? null} seoError={current.p.seoError} />
             </>
           )}
