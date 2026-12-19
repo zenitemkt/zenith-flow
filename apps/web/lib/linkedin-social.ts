@@ -13,7 +13,8 @@ const LINKEDIN_VERSION = "202601"; // formato YYYYMM exigido no header LinkedIn-
 const API = "https://api.linkedin.com/rest";
 
 // r_basicprofile: quem conecta a página já fica salvo como opção de marcação (@) nos posts.
-export const LINKEDIN_SOCIAL_SCOPES = ["w_organization_social", "r_organization_social", "rw_organization_admin", "r_basicprofile"] as const;
+// w_organization_social_feed: comentar como a página (primeiro comentário).
+export const LINKEDIN_SOCIAL_SCOPES = ["w_organization_social", "r_organization_social", "rw_organization_admin", "r_basicprofile", "w_organization_social_feed"] as const;
 
 function requireEnv(name: "LINKEDIN_CLIENT_ID" | "LINKEDIN_CLIENT_SECRET"): string {
   const value = process.env[name];
