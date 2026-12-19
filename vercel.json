@@ -1,7 +1,7 @@
 {
   "framework": "nextjs",
   "installCommand": "npm install --legacy-peer-deps",
-  "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then (cd packages/db && npx prisma migrate resolve --rolled-back 20261219150000_youtube_category || true) && npm run migrate:deploy --workspace=packages/db; fi && npm run build --workspace=apps/web",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run migrate:deploy --workspace=packages/db; fi && npm run build --workspace=apps/web",
   "outputDirectory": "apps/web/.next",
   "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':(exclude)docs' ':(exclude).claude' ':(exclude,glob)*.md' ':(exclude,glob)*.pdf'",
   "crons": [
